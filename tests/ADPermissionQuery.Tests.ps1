@@ -299,6 +299,54 @@ Describe 'ADPermissionQuery' {
     }
 
 
+
+    Context '整理與修正（回歸測試）' {
+        It '資料夾沒有 DACL（Access 為 $null）時不會出錯，回傳 0 筆' {
+            Mock -ModuleName ADPermissionQuery Get-Acl {
+                $acl = [pscustomobject]@{ Owner = 'CORP\FileAdmin'; AreAccessRulesProtected = $false; Access = $null }
+                $acl | Add-Member -MemberType ScriptMethod -Name GetAccessRules -Value { param($a, $b, $t) $null }
+                $acl
+            }
+            $r = Get-PathPermission -Path $global:SharePath
+            @($r.Permissions).Count | Should -Be 0
+            $r.Owner | Should -Be 'CORP\FileAdmin'
+        }
+        It '搜尋電腦時不查 IP（避免逐台查 DNS）；查單台詳細資料時才查' {
+            Find-ADComputerByName -Name 'PC' | Out-Null
+            Should -Invoke -ModuleName ADPermissionQuery Get-ADComputer -ParameterFilter { $Filter -and @($Properties) -notcontains 'IPv4Address' } -Times 1 -Exactly
+            Get-ADComputerInfo -Identity 'PC01' | Out-Null
+            Should -Invoke -ModuleName ADPermissionQuery Get-ADComputer -ParameterFilter { $Identity -and @($Properties) -contains 'IPv4Address' } -Times 1 -Exactly
+        }
+        It '匯出時貼上帶引號的資料夾路徑也可以' {
+            $dir = Join-Path $TestDrive 'quoted dir'
+            $global:Answers = New-Object System.Collections.Generic.Queue[string]
+            @('1', "`"$dir`"") | ForEach-Object { $global:Answers.Enqueue($_) }
+            Mock -ModuleName ADPermissionQuery Read-Host { $global:Answers.Dequeue() }
+            Mock -ModuleName ADPermissionQuery Write-Host { }
+            InModuleScope ADPermissionQuery { Read-ExportChoice -Rows @([pscustomobject]@{ Field = 'a'; Value = 'b' }) -Kind Info -Title 't' }
+            @(Get-ChildItem -LiteralPath $dir -Filter '*.csv').Count | Should -Be 1
+        }
+        It '選擇清單超過一頁時不分頁，第一次輸入的編號就會被採用' {
+            Mock -ModuleName ADPermissionQuery Get-ConsoleHeight { 20 }
+            Mock -ModuleName ADPermissionQuery Write-Host { }
+            Mock -ModuleName ADPermissionQuery Read-Host { '20' }
+            $items = 1..30 | ForEach-Object { [pscustomobject]@{ Name = "g$_"; SamAccountName = "g$_" } }
+            $picked = InModuleScope ADPermissionQuery -Parameters @{ I = $items } { param($I) Select-OneItem -Items $I -Kind Group -Title '選' }
+            $picked.Name | Should -Be 'g20'
+            Should -Invoke -ModuleName ADPermissionQuery Read-Host -Times 1 -Exactly
+        }
+        It '成員清單中沒有使用者時，[V] 會提示而不是開一個空的選單' {
+            $global:HostOutput = New-Object System.Collections.Generic.List[string]
+            Mock -ModuleName ADPermissionQuery Write-Host { $global:HostOutput.Add([string]$Object) }
+            $global:Answers = New-Object System.Collections.Generic.Queue[string]
+            @('n', 'V', 'B') | ForEach-Object { $global:Answers.Enqueue($_) }
+            Mock -ModuleName ADPermissionQuery Read-Host { $global:Answers.Dequeue() }
+            Mock -ModuleName ADPermissionQuery Get-ADGroupMember { Find-FakeAD 'CN=PC01,OU=Computers,DC=corp,DC=local' }
+            InModuleScope ADPermissionQuery { Invoke-MemberMenu -GroupId 'CN=Finance-RO,OU=Groups,DC=corp,DC=local' -Label 'Finance-RO' }
+            ($global:HostOutput -join "`n") | Should -Match '目前的清單中沒有使用者'
+        }
+    }
+
     Context '搜尋與查詢 AD 物件' {
         It '用部分名稱搜尋群組，結果依名稱排序，且會跳脫單引號' {
             $g = Find-ADGroupByName -Name 'Finance'
@@ -568,6 +616,19 @@ Describe 'ADPermissionQuery' {
             Start-ADPermissionQuery -Path $global:SharePath
             $global:InputQueue.Count | Should -Be 0
             ($global:HostOutput -join "`n") | Should -Match '查詢（唯讀）'
+        }
+
+
+        It '在上層選單中執行時，路徑畫面的 [Q] 離開會回傳 quit；獨立執行時不輸出任何東西' {
+            @('1', $global:SharePath, 'Q') | ForEach-Object { $global:InputQueue.Enqueue($_) }
+            $r = Start-ADPermissionQuery -Embedded
+            $r | Should -Be 'quit'
+            @('1', $global:SharePath, 'Q') | ForEach-Object { $global:InputQueue.Enqueue($_) }
+            $r2 = @(Start-ADPermissionQuery)
+            $r2.Count | Should -Be 0
+            @('Q') | ForEach-Object { $global:InputQueue.Enqueue($_) }
+            @(Start-ADPermissionQuery -Embedded).Count | Should -Be 0       # 主選單的 [Q] 返回上一層：不結束整個工具
+            $global:InputQueue.Count | Should -Be 0
         }
 
         It '有 Out-GridView 時用視窗挑選群組' {

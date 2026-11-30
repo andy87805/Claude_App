@@ -200,10 +200,10 @@ function Get-PathAclInfo {
     param([Parameter(Mandatory)][string]$Path)
 
     $acl = Get-Acl -LiteralPath $Path -ErrorAction Stop
-    $nameRules = @($acl.Access)
+    $nameRules = @($acl.Access | Where-Object { $_ })      # 沒有 DACL 時 Access 是 $null
     $sidRules = @()
     try {
-        $sidRules = @($acl.GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier]))
+        $sidRules = @($acl.GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier]) | Where-Object { $_ })
     }
     catch { $sidRules = @() }
 
@@ -407,8 +407,8 @@ function Get-GroupMemberDetail {
     $root = Get-ADGroup -Identity $Identity @srv -ErrorAction Stop
 
     $results = New-Object System.Collections.Generic.List[object]
-    $userIndex = @{}                                   # DN -> 結果列（同一人經多條途徑時合併）
-    $visited = New-Object System.Collections.Generic.HashSet[string]
+    $userIndex = @{}                                   # DN -> 結果列（同一人經多條途徑時合併；hashtable 鍵不分大小寫）
+    $visited = New-Object System.Collections.Generic.HashSet[string]([System.StringComparer]::OrdinalIgnoreCase)
 
     $queue = New-Object System.Collections.Generic.Queue[object]
     $queue.Enqueue(@{ Group = $root; Chain = @([string]$root.Name) })
@@ -557,7 +557,8 @@ function Find-UserPathAccess {
 # 搜尋 AD 物件、使用者 / 電腦資訊、所屬群組、比較、群組用在哪些資料夾（全部唯讀）
 # ---------------------------------------------------------------------------
 $script:MaxSearchResults = 200
-$script:ComputerProperties = @('DNSHostName', 'OperatingSystem', 'OperatingSystemVersion', 'IPv4Address', 'LastLogonDate',
+# 搜尋清單用的屬性不含 IPv4Address：它要逐台查 DNS，搜尋 200 台時會很慢；查單台詳細資料時才加上
+$script:ComputerProperties = @('DNSHostName', 'OperatingSystem', 'OperatingSystemVersion', 'LastLogonDate',
     'Enabled', 'Description', 'whenCreated', 'PasswordLastSet', 'ManagedBy', 'Location', 'MemberOf', 'PrimaryGroup')
 
 function Get-SamFromInput {
@@ -765,7 +766,7 @@ function Get-ADComputerInfo {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Identity)
     $srv = Get-ADServerParam
-    $c = Get-ADComputer -Identity ("$Identity".Trim()) -Properties $script:ComputerProperties @srv -ErrorAction Stop
+    $c = Get-ADComputer -Identity ("$Identity".Trim()) -Properties ($script:ComputerProperties + 'IPv4Address') @srv -ErrorAction Stop
     $groups = @(Get-PrincipalGroupDetail -Principal $c)
     $pairs = [ordered]@{
         '名稱'       = Format-InfoValue $c.Name
@@ -1242,7 +1243,7 @@ function Show-Table {
         在主控台顯示表格：中文對齊、依視窗寬度自動縮欄、太長的內容截斷（完整內容請用視窗或匯出）、
         整欄空白的欄位不顯示、超過一頁時分頁。
     #>
-    param([object[]]$Rows, [string]$Kind, [string]$Title)
+    param([object[]]$Rows, [string]$Kind, [string]$Title, [switch]$NoPaging)
     if ($Title) { Write-Section $Title }
     if (-not $Rows -or $Rows.Count -eq 0) { Write-Status '（沒有資料）' -Level Hint; return }
 
@@ -1312,7 +1313,7 @@ function Show-Table {
     }
     $pageSize = [Math]::Max(15, (Get-ConsoleHeight) - 8)
     for ($i = 0; $i -lt $data.Count; $i++) {
-        if ($i -gt 0 -and ($i % $pageSize) -eq 0) {
+        if (-not $NoPaging -and $i -gt 0 -and ($i % $pageSize) -eq 0) {
             $more = Read-Host "  -- 已顯示 $i / $($data.Count) 筆，按 Enter 繼續，輸入 Q 停止 --"
             if ("$more".Trim() -match '^(q|quit)$') {
                 Write-Status "其餘 $($data.Count - $i) 筆未顯示，可用 [S] 開視窗或 [E] 匯出查看完整清單。" -Level Hint
@@ -1378,7 +1379,7 @@ function Select-OneItem {
         }
     }
 
-    Show-Table -Rows $Items -Kind $Kind -Title $Title
+    Show-Table -Rows $Items -Kind $Kind -Title $Title -NoPaging     # 不分頁：分頁提示會和「輸入編號」混淆
     while ($true) {
         $ans = Read-Host "  請輸入編號 (1-$($Items.Count))，直接按 Enter 取消"
         if (-not $ans) { return $null }
@@ -1403,7 +1404,7 @@ function Read-ExportChoice {
     $fmt = Read-Host '  匯出格式：[1] CSV  [2] HTML  [3] 兩種都要（預設 3）'
     $format = switch ($fmt) { '1' { 'CSV' } '2' { 'HTML' } default { 'Both' } }
     $def = Get-DefaultExportFolder
-    $folder = Read-Host "  存放資料夾（直接 Enter 使用 $def）"
+    $folder = "$(Read-Host "  存放資料夾（直接 Enter 使用 $def）")".Trim().Trim('"').Trim("'")
     if (-not $folder) { $folder = $def }
     try {
         $files = Export-QueryReport -Kind $Kind -InputObject $Rows -Title $Title -Subtitle $Subtitle -Format $format -Folder $folder
@@ -1574,6 +1575,7 @@ function Invoke-MemberMenu {
         @{ Key = 'V'; Label = '查看某位成員的詳細資料'; Action = {
                 param($cur)
                 $users = @($cur | Where-Object { $_.ObjectClass -eq '使用者' })
+                if ($users.Count -eq 0) { Write-Status '目前的清單中沒有使用者。' -Level Warn; return $null }
                 $u = Select-OneItem -Items $users -Kind Member -Title '請選擇成員'
                 if ($u) { Invoke-UserInfoMenu -UserId $u.DistinguishedName }
                 $null
@@ -1895,15 +1897,17 @@ function Start-ADPermissionQuery {
 
     if (-not (Test-ADModuleAvailable)) { return }
 
+    # 在上層選單中執行（-Embedded）時，回傳 'quit' 讓上層選單也一起結束；獨立執行時不輸出任何東西
+    # （注意：不能寫 return $null，那樣會輸出一個空值）
     if ($Path) {
-        if ((Invoke-PathFlow -Path $Path) -eq 'quit') { return }
+        if ((Invoke-PathFlow -Path $Path) -eq 'quit') { if ($Embedded) { return 'quit' }; return }
     }
 
     while ($true) {
         if ($Embedded) { Show-MainMenu -QuitLabel '返回上一層' } else { Show-MainMenu }
         $c = (Read-Choice '請選擇').ToUpperInvariant()
         switch ($c) {
-            '1' { if ((Invoke-PathFlow) -eq 'quit') { return } }
+            '1' { if ((Invoke-PathFlow) -eq 'quit') { if ($Embedded) { return 'quit' }; return } }
             '2' { Invoke-GroupMenu }
             '3' { $u = Select-UserInteractive; if ($u) { Invoke-UserInfoMenu -UserId $u } }
             '4' { Invoke-CompareMenu }
@@ -1926,4 +1930,4 @@ Get-ADComputerInfo, Compare-ADUserGroup, Find-GroupFolderUsage,
 Show-Banner, Test-ADModuleAvailable, Show-Table, Show-Result, Show-Options, Show-InfoBlock, Write-Status, Write-Section,
 Read-Choice, Read-YesNo, Select-OneItem, Select-GroupInteractive, Read-ExportChoice, Write-QueryLog, Get-SamFromInput,
 Get-ADServerParam, Get-DefaultExportFolder, Get-SafeFileName, Get-DisplayWidth, Format-Cell, ConvertTo-LdapFilterValue,
-Invoke-ListMenu, Get-GroupMemberDetail
+Invoke-ListMenu

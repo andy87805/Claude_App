@@ -190,6 +190,18 @@ Describe '啟動腳本：沒有管理模組時說明原因' {
     }
 }
 
+Describe '啟動腳本：訊息使用正確的檔名' {
+    It '管理模組有亂碼時，警告訊息寫的是 ADManagement.psm1' {
+        $dir = New-LauncherCopy -Kind 'original'
+        $b = [System.IO.File]::ReadAllBytes((Join-Path $Root 'ADManagement.psm1'))
+        $t = [System.Text.Encoding]::UTF8.GetString($b, 3, $b.Length - 3) + "`n# broken: $([char]0xFFFD)`n"
+        [System.IO.File]::WriteAllText((Join-Path $dir 'ADManagement.psm1'), $t, (New-Object System.Text.UTF8Encoding($true)))
+        $r = Invoke-Launcher -Dir $dir
+        $r.Text | Should -Match 'ADManagement\.psm1 contains broken characters'
+        $r.Text | Should -Not -Match 'ADPermissionQuery\.psm1 contains broken characters'
+    }
+}
+
 Describe '啟動腳本：缺少模組檔' {
     It '顯示清楚的錯誤訊息' {
         $dir = New-LauncherCopy -Kind 'original'

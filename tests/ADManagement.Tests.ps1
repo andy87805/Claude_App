@@ -463,6 +463,92 @@ wb.save(sys.argv[1])
         }
     }
 
+
+    Context '整理與修正（回歸測試）' {
+        It 'CSV：儲存格內有換行與逗號（引號包住）、重複標題、空白列都能正確讀取' {
+            $f = Join-Path $TestDrive 'multi.csv'
+            $csv = "群組,成員,成員`r`nFinance-RW,carol,x`r`n`r`n`"G,1`",`"第一行`r`n第二行`"`r`n"
+            [System.IO.File]::WriteAllText($f, $csv, (New-Object System.Text.UTF8Encoding($true)))
+            $rows = @((Import-Spreadsheet -Path $f)['CSV'])
+            $rows.Count | Should -Be 2
+            $rows[0].'成員' | Should -Be 'carol'                 # 重複的標題只取第一個
+            $rows[1].'群組' | Should -Be 'G,1'
+            $rows[1].'成員' | Should -Be "第一行`r`n第二行"
+            $rows[0].__Row | Should -Be 2
+        }
+        It 'CSV：引號沒有成對時給清楚的錯誤' {
+            $f = Join-Path $TestDrive 'bad.csv'
+            [System.IO.File]::WriteAllText($f, "群組,成員`r`n`"Finance-RW,carol`r`n", (New-Object System.Text.UTF8Encoding($true)))
+            { Import-Spreadsheet -Path $f } | Should -Throw '*格式有誤*'
+        }
+        It 'Excel：列缺少列號屬性時依順序推算' {
+            $f = Join-Path $TestDrive 'nor.xlsx'
+            InModuleScope ADManagement -Parameters @{ P = $f } {
+                param($P)
+                New-XlsxWorkbook -Path $P -Sheets @(@{ Name = '群組成員'; Header = @('群組', '成員'); Rows = @(@('A', 'x'), @('B', 'y')) })
+            }
+            # 拿掉 <row r="..."> 的 r 屬性（儲存格的 r 保留）
+            Add-Type -AssemblyName System.IO.Compression
+            $fs = [System.IO.File]::Open($f, 'Open', 'ReadWrite')
+            $zip = New-Object System.IO.Compression.ZipArchive($fs, [System.IO.Compression.ZipArchiveMode]::Update)
+            $e = $zip.GetEntry('xl/worksheets/sheet1.xml')
+            $sr = New-Object System.IO.StreamReader($e.Open()); $xml = $sr.ReadToEnd(); $sr.Dispose()
+            $e.Delete()
+            $n = $zip.CreateEntry('xl/worksheets/sheet1.xml')
+            $sw = New-Object System.IO.StreamWriter($n.Open()); $sw.Write(($xml -replace '<row r="\d+">', '<row>')); $sw.Dispose()
+            $zip.Dispose(); $fs.Dispose()
+            $rows = @((Import-Spreadsheet -Path $f)['群組成員'])
+            $rows.__Row | Should -Be @(2, 3)
+            $rows[1].'成員' | Should -Be 'y'
+        }
+        It '群組名稱、顯示名稱超過 64 個字時，預覽就會擋下' {
+            $long = 'X' * 65
+            $plan = New-ChangePlan -GroupRows @(New-Row @{ Source = 'A'; Name = $long; SamAccountName = 'g-long'; Path = 'Groups' }) `
+                -UserRows @(New-Row @{ Source = 'B'; SamAccountName = 'u.long'; DisplayName = $long; Path = 'Users' }) -Password $global:Pw
+            ($plan | Where-Object Source -eq 'A').Reason | Should -Match '群組名稱超過 64 個字'
+            ($plan | Where-Object Source -eq 'B').Reason | Should -Match '顯示名稱超過 64 個字'
+        }
+        It '帳號已建立但設定密碼失敗時（例如細部密碼原則），列入還原清單並說明' {
+            Mock -ModuleName ADManagement New-ADUser {
+                # 模擬 New-ADUser：先建立帳號，設定密碼時才失敗
+                Add-FakeAD (New-FakeADObject user $SamAccountName $Name "CN=$Name,$Path" 'S-1-5-21-9-88')
+                throw 'The password does not meet the length, complexity, or history requirement of the domain.'
+            }
+            $plan = New-ChangePlan -UserRows @(New-Row @{ Source = 'A'; SamAccountName = 'u.half'; Path = 'Users' }) -Password $global:Pw
+            $res = InModuleScope ADManagement -Parameters @{ Plan = $plan; Pw = $global:Pw; F = $TestDrive } { param($Plan, $Pw, $F) Invoke-ADChangePlan -Plan $Plan -Password $Pw -Folder $F }
+            $it = $res.Items[0]
+            $it.Result | Should -Be '失敗'
+            $it.Message | Should -Match 'password does not meet'
+            $it.Message | Should -Match '已列入還原清單'
+            $undo = @(Import-Csv -LiteralPath $res.UndoPath)
+            $undo[0].'動作' | Should -Be '刪除使用者'
+            $undo[0].ObjectGUID | Should -Be (Find-FakeAD 'u.half').objectGUID
+        }
+        It '建立失敗且物件沒有被建立時，不列入還原清單' {
+            Mock -ModuleName ADManagement New-ADGroup { throw 'Access is denied' }
+            $plan = New-ChangePlan -GroupRows @(New-Row @{ Source = 'A'; Name = 'G-Denied'; Path = 'Groups' })
+            $res = InModuleScope ADManagement -Parameters @{ Plan = $plan; F = $TestDrive } { param($Plan, $F) Invoke-ADChangePlan -Plan $Plan -Folder $F }
+            $res.Items[0].Result | Should -Be '失敗'
+            $res.Items[0].Message | Should -Not -Match '還原清單'
+            $res.UndoPath | Should -BeNullOrEmpty
+        }
+        It '產生範本時輸入資料夾，會存成資料夾中的 AD匯入範本.xlsx' {
+            Mock -ModuleName ADPermissionQuery Write-Host { }
+            Mock -ModuleName ADPermissionQuery Read-Host { $TestDrive }
+            InModuleScope ADManagement { Invoke-TemplateMenu }
+            Test-Path -LiteralPath (Join-Path $TestDrive 'AD匯入範本.xlsx') | Should -BeTrue
+        }
+        It '上層選單：在查詢畫面選「離開」時整個工具一起結束' {
+            Mock -ModuleName ADManagement Start-ADPermissionQuery { 'quit' }
+            Mock -ModuleName ADPermissionQuery Write-Host { }
+            $global:Answers = New-Object System.Collections.Generic.Queue[string]
+            @('1') | ForEach-Object { $global:Answers.Enqueue($_) }
+            Mock -ModuleName ADPermissionQuery Read-Host { if ($global:Answers.Count -eq 0) { throw '不應該再要求輸入' }; $global:Answers.Dequeue() }
+            { Start-ADTool } | Should -Not -Throw
+            $global:Answers.Count | Should -Be 0
+        }
+    }
+
     Context '執行與還原' {
         It '依順序執行（先建群組、再建使用者、最後加成員），單筆失敗不影響其他' {
             $plan = New-ChangePlan -GroupRows @(New-Row @{ Source = 'A'; Name = 'G-New'; Path = 'OU=Groups,DC=corp,DC=local'; Description = 'D1'; Info = 'N1' }) `

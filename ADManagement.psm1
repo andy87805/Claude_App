@@ -174,8 +174,12 @@ function Read-XlsxWorkbook {
             if (-not $sx) { continue }
 
             $rows = New-Object System.Collections.Generic.List[object]
+            $lastRow = 0
             foreach ($row in $sx.GetElementsByTagName('row')) {
-                $rowNum = [int]$row.GetAttribute('r')
+                # r 屬性可以省略（少數軟體產生的檔案），這時就是上一列的下一列
+                $rowNum = 0
+                if (-not [int]::TryParse($row.GetAttribute('r'), [ref]$rowNum) -or $rowNum -le 0) { $rowNum = $lastRow + 1 }
+                $lastRow = $rowNum
                 $cells = @{}
                 $auto = 0
                 foreach ($c in $row.ChildNodes) {
@@ -254,21 +258,26 @@ function Read-CsvFile {
             $text = [System.Text.Encoding]::GetEncoding($cp).GetString($bytes)
         }
     }
-    $lines = @($text -split "`r?`n" | Where-Object { $_ -ne '' })
-    $data = @($lines | ConvertFrom-Csv)
-    $n = 1
-    $rows = foreach ($d in $data) {
-        $n++
-        $o = [ordered]@{ __Row = $n }
-        $empty = $true
-        foreach ($p in $d.PSObject.Properties) {
-            $v = "$($p.Value)".Trim()
-            if ($v) { $empty = $false }
-            $o[$p.Name.Trim()] = $v
+    # 用 TextFieldParser 解析：引號內的逗號與換行（Excel 儲存格中按 Alt+Enter）都能正確處理
+    Add-Type -AssemblyName Microsoft.VisualBasic
+    $parser = New-Object Microsoft.VisualBasic.FileIO.TextFieldParser([System.IO.StringReader]$text)
+    $parser.SetDelimiters(',')
+    $parser.HasFieldsEnclosedInQuotes = $true
+    $parser.TrimWhiteSpace = $false
+    $cells = New-Object System.Collections.Generic.List[object]
+    try {
+        while (-not $parser.EndOfData) {
+            $lineNo = $parser.LineNumber
+            $fields = $parser.ReadFields()
+            $h = @{}
+            for ($i = 0; $i -lt $fields.Count; $i++) { $h[$i] = [string]$fields[$i] }
+            $cells.Add([pscustomobject]@{ Row = $lineNo; Cells = $h })
         }
-        if (-not $empty) { [pscustomobject]$o }
     }
-    return , @($rows)
+    catch { throw "CSV 第 $($parser.ErrorLineNumber) 列格式有誤（可能是引號沒有成對）：$($_.Exception.Message)" }
+    finally { $parser.Dispose() }
+    # 和 Excel 相同的規則：第一個非空白列是標題、整列空白略過、重複的標題只取第一個
+    return , (ConvertFrom-CellRows -Rows $cells.ToArray())
 }
 
 function Import-Spreadsheet {
@@ -725,6 +734,7 @@ function Add-GroupPlan {
         $cat = ConvertTo-GroupCategoryValue $r.Category
 
         if (-not $name) { $errors.Add('群組名稱是空的') }
+        elseif ($name.Length -gt 64) { $errors.Add('群組名稱超過 64 個字（AD 的名稱上限）') }
         if ($sam -match $script:InvalidSamChars) { $errors.Add('帳號含有不允許的字元（" / \ [ ] : ; | = , + * ? < > @）') }
         if ($sam.Length -gt 64) { $errors.Add('帳號超過 64 個字元') }
         if (-not $scope) { $errors.Add("範圍「$($r.Scope)」無法辨識（全域 / 網域本機 / 萬用）") }
@@ -743,7 +753,7 @@ function Add-GroupPlan {
                 if ($existing.Class -eq 'group') { $skip = '群組已存在（不會變更既有群組）' }
                 else { $errors.Add("帳號「$sam」已被其他物件（$($existing.Class)）使用") }
             }
-            elseif ($Ctx.PlannedCN.ContainsKey("$path|$name".ToLowerInvariant()) -or (Test-NameConflict $Ctx $name $path)) {
+            elseif ($Ctx.PlannedCN.ContainsKey("$path|$name".ToLowerInvariant()) -or (Test-NameConflict -Ctx $Ctx -Name $name -Path $path)) {
                 $errors.Add("這個 OU 中已有名稱為「$name」的物件")
             }
         }
@@ -785,6 +795,7 @@ function Add-UserPlan {
         $ouInfo = Resolve-OUPath $Ctx $ouText
         $path = $ouInfo.DN
 
+        if ($display.Length -gt 64) { $errors.Add('顯示名稱超過 64 個字（AD 的名稱上限）') }
         if (-not $sam) { $errors.Add('帳號是空的') }
         elseif ($sam -match $script:InvalidSamChars) { $errors.Add('帳號含有不允許的字元（" / \ [ ] : ; | = , + * ? < > @）') }
         elseif ($sam.Length -gt 20) { $errors.Add('帳號超過 20 個字元') }
@@ -846,12 +857,12 @@ function Add-UserPlan {
                     catch { $Ctx.Upn[$upn] = $false }
                 }
                 if ($upn -and $Ctx.Upn[$upn]) { $errors.Add("UPN「$upn」已被其他帳號使用") }
-                if ($Ctx.PlannedCN.ContainsKey("$path|$display".ToLowerInvariant()) -or (Test-NameConflict $Ctx $display $path)) {
+                if ($Ctx.PlannedCN.ContainsKey("$path|$display".ToLowerInvariant()) -or (Test-NameConflict -Ctx $Ctx -Name $display -Path $path)) {
                     $errors.Add("這個 OU 中已有名稱為「$display」的物件（可修改顯示名稱）")
                 }
                 if (-not $Ctx.Password) { $errors.Add('沒有輸入初始密碼') }
                 else {
-                    foreach ($p in (Test-PasswordPolicy $Ctx $Ctx.Password $sam $display)) { $errors.Add("初始密碼不符合網域原則：$p") }
+                    foreach ($p in (Test-PasswordPolicy -Ctx $Ctx -Password $Ctx.Password -Sam $sam -DisplayName $display)) { $errors.Add("初始密碼不符合網域原則：$p") }
                 }
             }
         }
@@ -1043,7 +1054,7 @@ function Add-MovePlan {
 
         if ($errors.Count -eq 0) {
             if (Test-SameDN $curParent $tgt.DN) { $skip = '已經在目標 OU' }
-            elseif ((Test-NameConflict $Ctx $obj.Name $tgt.DN) -or $Ctx.PlannedCN.ContainsKey("$($tgt.DN)|$($obj.Name)".ToLowerInvariant())) {
+            elseif ((Test-NameConflict -Ctx $Ctx -Name $obj.Name -Path $tgt.DN) -or $Ctx.PlannedCN.ContainsKey("$($tgt.DN)|$($obj.Name)".ToLowerInvariant())) {
                 $errors.Add("目標 OU 已有名稱為「$($obj.Name)」的物件")
             }
             elseif ($srcText) {
@@ -1116,8 +1127,8 @@ function New-ChangePlan {
     Add-GroupPlan $ctx $GroupRows
     Add-UserPlan $ctx $UserRows
     [object[]]$memberRows = [object[]]$ctx.MemberRows.ToArray() + [object[]]@($AddMemberRows)
-    Add-MembershipPlan $ctx $memberRows 'Add'
-    Add-MembershipPlan $ctx $RemoveMemberRows 'Remove'
+    Add-MembershipPlan -Ctx $ctx -Rows $memberRows -Mode 'Add'
+    Add-MembershipPlan -Ctx $ctx -Rows $RemoveMemberRows -Mode 'Remove'
     Add-MovePlan $ctx $MoveRows
     Write-QueryLog -Action '建立變更預覽' -Target "共 $($ctx.Items.Count) 筆"
     return (Complete-Plan $ctx)
@@ -1168,9 +1179,9 @@ function New-UndoPlan {
             default { $ctx.Items.Add((New-PlanItem -Source $src -Action "$act" -Target "$($r.'對象')" -Detail '' -Errors @("無法辨識的動作「$act」"))) }
         }
     }
-    Add-MembershipPlan $ctx $addRows.ToArray() 'Add'
+    Add-MembershipPlan -Ctx $ctx -Rows $addRows.ToArray() -Mode 'Add'
     Add-MovePlan $ctx $moveRows.ToArray()
-    Add-MembershipPlan $ctx $removeRows.ToArray() 'Remove'
+    Add-MembershipPlan -Ctx $ctx -Rows $removeRows.ToArray() -Mode 'Remove'
     Write-QueryLog -Action '建立還原預覽' -Target $Path
     return (Complete-Plan $ctx)
 }
@@ -1236,6 +1247,19 @@ function Invoke-ADChangeItem {
     }
 }
 
+function Find-CreatedObject {
+    <# 用帳號查物件的 ObjectGUID（唯讀查詢）；找不到回傳 $null #>
+    param([string]$SamAccountName)
+    if (-not $SamAccountName) { return $null }
+    $srv = Get-ADServerParam
+    try {
+        $o = Get-ADObject -Filter "sAMAccountName -eq '$(ConvertTo-LdapFilterValue $SamAccountName)'" -Properties objectGUID @srv -ErrorAction Stop | Select-Object -First 1
+        if ($o) { return [string]$o.objectGUID }
+    }
+    catch { Write-Verbose "查詢 $SamAccountName 失敗：$($_.Exception.Message)" }
+    return $null
+}
+
 function Invoke-ADChangePlan {
     <# 依序執行計畫中「將執行」的項目，回傳 @{ Items; UndoPath; ReportFiles } #>
     param([Parameter(Mandatory)][object[]]$Plan, [securestring]$Password, [string]$Folder)
@@ -1255,6 +1279,16 @@ function Invoke-ADChangePlan {
         catch {
             $it.Result = '失敗'
             $it.Message = $_.Exception.Message
+            # New-ADUser 會先建立帳號再設定密碼：密碼被擋下時，帳號已經以「停用」狀態建立。
+            # 這種情況要把物件列入還原清單，才能用 [8] 刪除後修正再匯入。
+            if ($it.Action -eq '新增使用者' -or $it.Action -eq '新增群組') {
+                $left = Find-CreatedObject -SamAccountName $it.Data.SamAccountName
+                if ($left) {
+                    $it | Add-Member -NotePropertyName CreatedGuid -NotePropertyValue $left -Force
+                    $it.Message += '（物件已建立但沒有完成設定，已列入還原清單；可用管理選單 [8] 刪除後修正再匯入）'
+                    $done.Add($it)
+                }
+            }
         }
         Write-QueryLog -Action "AD 變更：$($it.Action)（$($it.Result)）" -Target "$($it.Target) $($it.Detail)"
     }
@@ -1601,7 +1635,7 @@ function Invoke-ImportMenu {
     $defaultOU = ''
     $needOU = @(@($data.Group) + @($data.User) | Where-Object { -not $_.Path }).Count
     if ($needOU -gt 0) {
-        $defaultOU = Read-Choice "有 $needOU 列沒有填 OU，要使用哪個預設 OU？（例如 台北/財務部/帳號，或完整的 DN；直接按 Enter 表示不指定，這些列會顯示錯誤）"
+        $defaultOU = (Read-Choice "有 $needOU 列沒有填 OU，要使用哪個預設 OU？（例如 台北/財務部/帳號，或完整的 DN；直接按 Enter 表示不指定，這些列會顯示錯誤）").Trim('"')
     }
     $pw = $null
     if ($data.User.Count -gt 0) {
@@ -1620,7 +1654,8 @@ function Invoke-TemplateMenu {
     $def = Join-Path (Get-DefaultExportFolder) 'AD匯入範本.xlsx'
     $p = (Read-Choice "範本要存到哪裡？（直接按 Enter = $def）").Trim('"')
     if (-not $p) { $p = $def }
-    if ([System.IO.Path]::GetExtension($p) -ne '.xlsx') { $p += '.xlsx' }
+    if (Test-Path -LiteralPath $p -PathType Container) { $p = Join-Path $p 'AD匯入範本.xlsx' }   # 輸入的是資料夾
+    elseif ([System.IO.Path]::GetExtension($p) -ne '.xlsx') { $p += '.xlsx' }
     if ((Test-Path -LiteralPath $p) -and -not (Read-YesNo -Prompt "檔案已存在，要覆蓋嗎？" -Default $false)) { return }
     try {
         $f = New-ImportTemplate -Path $p
@@ -1650,7 +1685,7 @@ function Show-ManagementMenu {
         [pscustomobject]@{ Key = '4'; Label = '從群組移除成員'; Hint = '從目前成員中挑選' }
         [pscustomobject]@{ Key = '5'; Label = '搬移物件到其他 OU'; Hint = '使用者、群組、電腦；自動查出目前位置' }
         [pscustomobject]@{ Key = '6'; Label = '從 Excel 批次匯入'; Hint = '群組、使用者、加入 / 移除成員、搬移（.xlsx / .csv）' }
-        [pscustomobject]@{ Key = '7'; Label = '產生 Excel 範本'; Hint = '含欄位說明與範例' }
+        [pscustomobject]@{ Key = '7'; Label = '產生 Excel 範本'; Hint = '空白範本，含各欄位的填法說明' }
         [pscustomobject]@{ Key = '8'; Label = '用還原清單復原'; Hint = '復原先前執行的變更' }
         [pscustomobject]@{ Key = 'Q'; Label = '返回上一層'; Hint = '' }
     )
@@ -1707,7 +1742,7 @@ function Start-ADTool {
     Write-Host "  $bar" -ForegroundColor Cyan
     Write-Host '    查詢功能唯讀；管理功能會修改 AD，執行前一律先預覽' -ForegroundColor DarkGray
     if (-not (Test-ADModuleAvailable)) { return }
-    if ($Path) { Start-ADPermissionQuery -Path $Path -Embedded }
+    if ($Path -and (Start-ADPermissionQuery -Path $Path -Embedded) -eq 'quit') { return }
     while ($true) {
         Write-Section '請選擇功能'
         $top = @(
@@ -1723,7 +1758,7 @@ function Start-ADTool {
         }
         $c = (Read-Choice '請選擇').ToUpperInvariant()
         switch ($c) {
-            '1' { Start-ADPermissionQuery -Embedded }
+            '1' { if ((Start-ADPermissionQuery -Embedded) -eq 'quit') { return } }
             '2' { Start-ADManagement }
             'Q' { return }
             default { Write-Status '請輸入選單上的代號。' -Level Warn }

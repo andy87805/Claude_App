@@ -87,8 +87,9 @@ function Read-ModuleSource {
     param([Parameter(Mandatory)][string]$File)
 
     $bytes = [System.IO.File]::ReadAllBytes($File)
+    $fileName = Split-Path -Path $File -Leaf
     $kind = Get-TextEncodingName -Bytes $bytes
-    Write-Verbose "ADPermissionQuery.psm1 encoding: $kind"
+    Write-Verbose "$fileName encoding: $kind"
     switch ($kind) {
         'utf8'    { $text = (New-Object System.Text.UTF8Encoding($false)).GetString($bytes) }
         'utf16le' { $text = [System.Text.Encoding]::Unicode.GetString($bytes) }
@@ -110,7 +111,7 @@ function Read-ModuleSource {
         elseif ($text.StartsWith($mojibakeBom)) { $text = $text.Substring(3); $changed = $true }
     }
     if ($text.IndexOf([char]0xFFFD) -ge 0) {
-        Write-Warning 'ADPermissionQuery.psm1 contains broken characters; Chinese text may be garbled. Please re-download the file (see README).'
+        Write-Warning "$fileName contains broken characters; Chinese text may be garbled. Please re-download the file (see README)."
     }
     # '#Requires' is already declared by this launcher.
     [pscustomobject]@{
@@ -168,7 +169,7 @@ else {
     # ADManagement.psm1 not found: tell the user why only the query part is shown
     # (and point out a file with a similar name, e.g. "ADManagement.psm1.txt" saved by a browser).
     $similar = @(Get-ChildItem -LiteralPath $PSScriptRoot -File -ErrorAction SilentlyContinue |
-        Where-Object { $_.Name -like 'ADManagement*' -or $_.Name -like 'ADManagement*.*' } | ForEach-Object { $_.Name })
+        Where-Object { $_.Name -like 'ADManagement*' } | ForEach-Object { $_.Name })
     Start-ADPermissionQuery -Path $Path -ManagementMissing -ManagementFolder $PSScriptRoot -SimilarFiles $similar
 }
 
