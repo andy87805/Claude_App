@@ -33,7 +33,7 @@ BeforeAll {
             'original'  { }
             'nobom'     { $modBytes = $modNoBom }
             # 從 GitHub 網頁複製貼上、再用記事本存成「UTF-8 with BOM」：
-            # 模組檔原本就有 BOM → 變成兩個；啟動腳本是純 ASCII，原本沒有 BOM → 只會有一個
+            # 模組檔與啟動腳本原本都有 BOM → 各變成兩個（雙擊 AD工具.cmd 時仍要能啟動）
             'doublebom' { $modBytes = $Bom + $modBytes; $startBytes = $Bom + $startBytes }
             'mojibake'  {
                 $prefix = [System.Text.Encoding]::UTF8.GetBytes([string]::new([char[]](0xEF, 0xBB, 0xBF)))
@@ -43,15 +43,15 @@ BeforeAll {
             'crlf'      {
                 $t = [System.Text.Encoding]::UTF8.GetString($modNoBom) -replace "`r?`n", "`r`n"
                 $modBytes = $Bom + [System.Text.Encoding]::UTF8.GetBytes($t)
-                $s = [System.Text.Encoding]::ASCII.GetString($startBytes) -replace "`r?`n", "`r`n"
-                $startBytes = [System.Text.Encoding]::ASCII.GetBytes($s)
+                $s = [System.Text.Encoding]::UTF8.GetString($startBytes, 3, $startBytes.Length - 3) -replace "`r?`n", "`r`n"
+                $startBytes = $Bom + [System.Text.Encoding]::UTF8.GetBytes($s)
             }
             'utf16le'       { $modBytes = [byte[]](0xFF, 0xFE) + [System.Text.Encoding]::Unicode.GetBytes([System.Text.Encoding]::UTF8.GetString($modNoBom)) }
             'utf16le-nobom' { $modBytes = [System.Text.Encoding]::Unicode.GetBytes([System.Text.Encoding]::UTF8.GetString($modNoBom)) }
             'utf16be'       { $modBytes = [byte[]](0xFE, 0xFF) + [System.Text.Encoding]::BigEndianUnicode.GetBytes([System.Text.Encoding]::UTF8.GetString($modNoBom)) }
             'utf16le-both'  {
                 $modBytes = [byte[]](0xFF, 0xFE) + [System.Text.Encoding]::Unicode.GetBytes([System.Text.Encoding]::UTF8.GetString($modNoBom))
-                $startBytes = [byte[]](0xFF, 0xFE) + [System.Text.Encoding]::Unicode.GetBytes([System.Text.Encoding]::ASCII.GetString($startBytes))
+                $startBytes = [byte[]](0xFF, 0xFE) + [System.Text.Encoding]::Unicode.GetBytes([System.Text.Encoding]::UTF8.GetString($startBytes, 3, $startBytes.Length - 3))
             }
             'damaged'   {
                 # 用錯誤編碼讀取後又存回去（例如 Big5 讀 UTF-8 檔再存成 UTF-8），內容已無法還原
@@ -70,12 +70,19 @@ BeforeAll {
         return $dir
     }
 
+    # 從 AD工具.cmd 取出它實際執行的 PowerShell 指令（-Command "..." 的內容），測試時用一樣的方式啟動
+    $cmdLine = (Get-Content -LiteralPath (Join-Path $Root 'AD工具.cmd') | Where-Object { $_ -like 'powershell.exe *' } | Select-Object -First 1)
+    $script:CmdCommand = [regex]::Match($cmdLine, '-Command "(.*)"$').Groups[1].Value
+
     function Invoke-Launcher {
+        <# 模擬雙擊 AD工具.cmd：設定 AD_TOOL_ROOT、SCRIPT 環境變數，執行 .cmd 中的同一段指令（%* 換成 -NoLog） #>
         param([string]$Dir, [string]$Culture = 'zh-TW')
-        $script = Join-Path $Dir 'Start-ADPermissionQuery.ps1'
-        $cmd = "& '$script' -NoLog; exit `$LASTEXITCODE"
+        $env:AD_TOOL_ROOT = (Join-Path $Dir '') 
+        $env:SCRIPT = Join-Path $Dir 'Start-ADPermissionQuery.ps1'
+        $cmd = $CmdCommand.Replace('%*', '-NoLog')
         if ($Culture) { $cmd = "[System.Globalization.CultureInfo]::CurrentCulture = '$Culture'; $cmd" }
-        $out = & $Pwsh -NoLogo -NoProfile -NonInteractive -Command $cmd 2>&1
+        try { $out = & $Pwsh -NoLogo -NoProfile -NonInteractive -Command $cmd 2>&1 }
+        finally { Remove-Item Env:AD_TOOL_ROOT, Env:SCRIPT -ErrorAction SilentlyContinue }
         [pscustomobject]@{ ExitCode = $LASTEXITCODE; Text = ($out | Out-String) }
     }
 }
@@ -87,7 +94,7 @@ Describe '啟動腳本：<Variant>' -ForEach $Variants {
         $r.Text | Should -Not -Match 'ParserError|UnexpectedAttribute|未預期|Unexpected'
         $r.Text | Should -Match 'AD 權限查詢工具（唯讀，不會修改 AD）'
         $r.Text | Should -Match '找不到 ActiveDirectory 模組'
-        $r.Text | Should -Not -Match 'broken characters'
+        $r.Text | Should -Not -Match '無法辨識的字元'
         $r.ExitCode | Should -Be 2      # 2 = 沒有安裝 RSAT（測試環境沒有 ActiveDirectory 模組）
     }
 }
@@ -105,8 +112,8 @@ Describe '啟動腳本：模組檔已損壞' {
     It '只顯示一則清楚的說明，不會噴出大量剖析錯誤' {
         $dir = New-LauncherCopy -Kind 'damaged'
         $r = Invoke-Launcher -Dir $dir
-        $r.Text | Should -Match 'could not be read correctly'
-        $r.Text | Should -Match 'download it again'
+        $r.Text | Should -Match '無法正確讀取'
+        $r.Text | Should -Match '請重新下載'
         $r.Text | Should -Not -Match 'Set-ADPermissionQueryOption'
         $r.Text | Should -Not -Match 'Not all parse errors were reported'
     }
@@ -117,7 +124,7 @@ Describe '啟動腳本：同時有管理模組' {
         $dir = New-LauncherCopy -Kind 'original'
         Copy-Item -LiteralPath (Join-Path $Root 'ADManagement.psm1') -Destination $dir
         $r = Invoke-Launcher -Dir $dir
-        $r.Text | Should -Not -Match 'ParserError|could not be read'
+        $r.Text | Should -Not -Match 'ParserError|無法正確讀取'
         $r.Text | Should -Match 'AD 權限查詢與管理工具'
         $r.Text | Should -Match '找不到 ActiveDirectory 模組'
     }
@@ -154,11 +161,15 @@ Describe '雙擊啟動檔 AD工具.cmd' {
     }
     It '用 -ExecutionPolicy Bypass 執行同資料夾的啟動腳本，並傳遞參數' {
         $CmdText | Should -Match 'set "SCRIPT=%~dp0Start-ADPermissionQuery\.ps1"'
-        $CmdText | Should -Match 'powershell\.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File "%SCRIPT%" %\*'
+        $CmdText | Should -Match 'set "AD_TOOL_ROOT=%~dp0"'
+        $CmdText | Should -Match 'powershell\.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -Command "'
+        $CmdText | Should -Match 'TrimStart\(\[char\]0xFEFF\)'
+        $CmdText | Should -Match '%\*; exit \$LASTEXITCODE"'
+        $CmdCommand | Should -Not -BeNullOrEmpty
         $CmdText | Should -Match 'if errorlevel 1 \('
         $CmdText | Should -Match 'pause'
     }
-    It '用與 .cmd 相同的方式執行時，錯誤碼會傳回（讓視窗停住顯示訊息）' {
+    It '直接用 PowerShell 執行（-File）時，結束代碼一樣會傳回' {
         $dir = New-LauncherCopy -Kind 'original'
         & $Pwsh -NoLogo -NoProfile -ExecutionPolicy Bypass -File (Join-Path $dir 'Start-ADPermissionQuery.ps1') -NoLog | Out-Null
         $LASTEXITCODE | Should -Be 2
@@ -197,8 +208,27 @@ Describe '啟動腳本：訊息使用正確的檔名' {
         $t = [System.Text.Encoding]::UTF8.GetString($b, 3, $b.Length - 3) + "`n# broken: $([char]0xFFFD)`n"
         [System.IO.File]::WriteAllText((Join-Path $dir 'ADManagement.psm1'), $t, (New-Object System.Text.UTF8Encoding($true)))
         $r = Invoke-Launcher -Dir $dir
-        $r.Text | Should -Match 'ADManagement\.psm1 contains broken characters'
-        $r.Text | Should -Not -Match 'ADPermissionQuery\.psm1 contains broken characters'
+        $r.Text | Should -Match 'ADManagement\.psm1 有無法辨識的字元'
+        $r.Text | Should -Not -Match 'ADPermissionQuery\.psm1 有無法辨識的字元'
+    }
+}
+
+Describe '雙擊 AD工具.cmd 的啟動方式' {
+    It '結束代碼會傳回（沒有 RSAT = 2、缺少模組檔 = 1），讓 .cmd 視窗停住' {
+        $dir = New-LauncherCopy -Kind 'original'
+        (Invoke-Launcher -Dir $dir).ExitCode | Should -Be 2
+        Remove-Item -LiteralPath (Join-Path $dir 'ADPermissionQuery.psm1')
+        (Invoke-Launcher -Dir $dir).ExitCode | Should -Be 1
+    }
+    It '啟動腳本被存成 ANSI（Big5）時，中文註解變亂碼也不影響啟動' {
+        $dir = New-LauncherCopy -Kind 'original'
+        [System.Text.Encoding]::RegisterProvider([System.Text.CodePagesEncodingProvider]::Instance)
+        $sb = [System.IO.File]::ReadAllBytes((Join-Path $dir 'Start-ADPermissionQuery.ps1'))
+        $t = [System.Text.Encoding]::UTF8.GetString($sb, 3, $sb.Length - 3)
+        [System.IO.File]::WriteAllBytes((Join-Path $dir 'Start-ADPermissionQuery.ps1'), [System.Text.Encoding]::GetEncoding(950).GetBytes($t))
+        $r = Invoke-Launcher -Dir $dir
+        $r.Text | Should -Match '找不到 ActiveDirectory 模組'
+        $r.ExitCode | Should -Be 2
     }
 }
 
@@ -207,6 +237,6 @@ Describe '啟動腳本：缺少模組檔' {
         $dir = New-LauncherCopy -Kind 'original'
         Remove-Item -LiteralPath (Join-Path $dir 'ADPermissionQuery.psm1')
         $r = Invoke-Launcher -Dir $dir
-        $r.Text | Should -Match 'Cannot find ADPermissionQuery\.psm1'
+        $r.Text | Should -Match '找不到 ADPermissionQuery\.psm1'
     }
 }

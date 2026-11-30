@@ -91,17 +91,10 @@ Describe '唯讀檢查：<Name>' -ForEach $Files {
         }
     }
 
-    It '檔案編碼：啟動腳本只含 ASCII；模組為 UTF-8 with BOM' {
+    It '檔案編碼：UTF-8 with BOM（Windows PowerShell 5.1 才能正確讀取中文）' {
         $bytes = [System.IO.File]::ReadAllBytes($File)
-        if ($Name -eq 'Start-ADPermissionQuery.ps1') {
-            # 純 ASCII：不論用什麼方式下載、存檔（有無 BOM、UTF-8 / ANSI）都能正確解析
-            @($bytes | Where-Object { $_ -ge 0x80 }).Count | Should -Be 0
-        }
-        else {
-            # BOM 讓直接 Import-Module 的 Windows PowerShell 5.1 也能正確讀中文
-            $bytes[0..2] | Should -Be @(0xEF, 0xBB, 0xBF)
-            $strict = New-Object System.Text.UTF8Encoding($false, $true)
-            { $strict.GetString($bytes) } | Should -Not -Throw
-        }
+        $bytes[0..2] | Should -Be @(0xEF, 0xBB, 0xBF)
+        $strict = New-Object System.Text.UTF8Encoding($false, $true)
+        { $strict.GetString($bytes) } | Should -Not -Throw
     }
 }

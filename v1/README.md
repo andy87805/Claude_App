@@ -254,23 +254,32 @@ Find-GroupFolderUsage -Group 'Finance-RW' -Path '\\fs01\share' -Depth 3
 
 | 檔案 | 做什麼 |
 | --- | --- |
-| `AD工具.cmd` | 雙擊用的啟動檔。用 `-ExecutionPolicy Bypass`（只對這次執行有效）執行同資料夾的 `Start-ADPermissionQuery.ps1`；程式出錯時讓視窗停住顯示訊息 |
+| `AD工具.cmd` | 雙擊用的啟動檔。用 UTF-8 讀取 `Start-ADPermissionQuery.ps1`（自動去掉多餘的 BOM）後，以 `-ExecutionPolicy Bypass`（只對這次執行有效）執行；程式出錯時讓視窗停住顯示訊息 |
 | `Start-ADPermissionQuery.ps1` | 啟動腳本。自動判斷模組檔的編碼（UTF-8 / UTF-16 / Big5）後載入；有 `ADManagement.psm1` 時顯示「查詢 / 管理」上層選單，沒有時只啟動查詢並說明原因 |
 | `ADPermissionQuery.psm1` | 查詢功能（唯讀），也提供共用的顯示 / 輸入函式 |
 | `ADManagement.psm1` | 管理功能（會修改 AD） |
 | `tests\` | 自動測試（使用模擬的 AD 資料，不會連到真正的 AD） |
 
-> `AD工具.cmd` 與 `Start-ADPermissionQuery.ps1` 刻意只用英文（ASCII）撰寫與註解：Windows 用不同方式下載、存檔時，這兩個檔案裡的中文可能變成亂碼並導致無法啟動。各段落的中文說明整理在下方。
+所有 `.ps1`、`.psm1` 檔案都有繁體中文註解（每一段、每個函式在做什麼），並存成 **UTF-8 with BOM**。
+`AD工具.cmd` 是唯一用英文註解的檔案：cmd.exe 無法穩定讀取 UTF-8 中文，檔案中有中文反而可能無法執行；它的中文說明如下。
+
+### 雙擊啟動檔 `AD工具.cmd` 做的事
+
+1. 記下自己所在的資料夾（`AD_TOOL_ROOT`），找到同資料夾的 `Start-ADPermissionQuery.ps1`；找不到時顯示說明並停住
+2. 用 UTF-8 讀取啟動腳本、去掉多餘的 BOM，再交給 PowerShell 執行（`-ExecutionPolicy Bypass` 只對這次有效）。
+   所以就算啟動腳本被另存、BOM 重複，或被存成 Big5（中文註解變亂碼），雙擊仍然可以正常啟動
+3. 程式結束代碼不是 0（例如沒有安裝 RSAT、模組檔損壞）時，讓視窗停住，讓你看完訊息
 
 ### 啟動腳本 `Start-ADPermissionQuery.ps1` 各段落
 
 1. **參數**：`-Path`、`-Server`、`-InactiveDays`、`-LogPath`、`-NoLog`、`-NoGui`、`-QueryOnly`（見上方「參數」）
-2. **Get-TextEncodingName**：看檔案開頭的 BOM 與 0x00 位元組分布，判斷模組檔是 UTF-8、UTF-16LE / BE，或系統 ANSI 編碼（Big5）
-3. **Read-ModuleSource**：用判斷出的編碼讀取模組檔，去掉重複或變成亂碼的 BOM；有無法辨識的字元時提醒重新下載
-4. **Import-ToolModule**：先檢查模組語法，檔案損壞時只顯示一則清楚的說明；沒問題才載入
-5. **載入流程**：載入 ActiveDirectory 模組 → 載入查詢模組 → 有管理模組（且沒有 `-QueryOnly`）時一併載入 → 套用參數設定
-6. **啟動**：有管理模組 → 上層選單（`Start-ADTool`）；沒有 → 只啟動查詢，並說明找不到 `ADManagement.psm1` 的原因（例如檔名被存成 `.txt`）
-7. **結束代碼**：0 = 正常、1 = 模組檔缺少或損壞、2 = 沒有安裝 RSAT；`AD工具.cmd` 遇到非 0 時讓視窗停住
+2. **決定工具資料夾**：直接執行時用本檔所在資料夾；從 `AD工具.cmd` 啟動時用它設定的 `AD_TOOL_ROOT`
+3. **Get-TextEncodingName**：看檔案開頭的 BOM 與 0x00 位元組分布，判斷模組檔是 UTF-8、UTF-16LE / BE，或系統 ANSI 編碼（Big5）
+4. **Read-ModuleSource**：用判斷出的編碼讀取模組檔，去掉重複或變成亂碼的 BOM；有無法辨識的字元時提醒重新下載
+5. **Import-ToolModule**：先檢查模組語法，檔案損壞時只顯示一則清楚的說明；沒問題才載入
+6. **載入模組並套用參數設定**：ActiveDirectory 模組 → 查詢模組 → 管理模組（有檔案且沒有 `-QueryOnly` 時）→ 套用參數
+7. **開啟選單**：有管理模組 → 上層選單；沒有 → 只啟動查詢，並說明找不到 `ADManagement.psm1` 的原因（例如檔名被存成 `.txt`）
+8. **結束代碼**：0 = 正常、1 = 模組檔缺少或損壞、2 = 沒有安裝 RSAT
 
 ### 查詢模組 `ADPermissionQuery.psm1` 各段落
 

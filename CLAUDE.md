@@ -7,12 +7,12 @@
 1. **不要修改既有的版本資料夾。** 先把最新版本整個複製成下一個版本（例如 `v1/` → `v2/`），只在新資料夾中修改。
 2. 更新新版本中的版本號：
    - `ADPermissionQuery.psm1` 的 `$script:ToolVersion = 'vN'`
-   - `ADPermissionQuery.psm1`、`ADManagement.psm1` 開頭註解中的「版本：vN」
+   - `ADPermissionQuery.psm1`、`ADManagement.psm1`、`Start-ADPermissionQuery.ps1` 開頭註解中的「版本：vN」
    - 新版本資料夾內 `README.md` 的標題（`— vN`）與第一段說明
 3. 更新最上層 `README.md`：「目前版本」的連結，以及「版本紀錄」表格（新增一列：版本、日期、修改內容）。
 4. 程式註解使用**繁體中文**，每個函式開頭說明：做什麼、傳入什麼、回傳什麼。
-   例外：`AD工具.cmd` 與 `Start-ADPermissionQuery.ps1` 必須維持**純 ASCII**（避免下載 / 存檔時編碼出錯導致無法啟動），它們的中文說明寫在該版本的 README「程式結構」中。
-5. 模組檔（`.psm1`）與測試檔必須是 **UTF-8 with BOM**（Windows PowerShell 5.1 才能正確讀取中文）。
+   例外：`AD工具.cmd` 必須維持**純 ASCII**（cmd.exe 無法穩定讀取 UTF-8），它的中文說明寫在該版本的 README「程式結構」中。
+5. 所有 `.ps1`、`.psm1`（含測試檔）必須是 **UTF-8 with BOM**（Windows PowerShell 5.1 才能正確讀取中文）。
 6. 修改後在新版本資料夾中執行全部測試，必須全部通過（`tests/Version.Tests.ps1` 會檢查第 2、3 點的版本號是否都改好）：
    `Invoke-Pester -Path .\vN\tests -Output Detailed`
 7. 安全規則（測試會檢查）：

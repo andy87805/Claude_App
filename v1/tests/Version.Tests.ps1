@@ -22,8 +22,8 @@ Describe '版本一致性' {
         }
         finally { Remove-Module ADPermissionQuery -ErrorAction SilentlyContinue }
     }
-    It '兩個模組開頭註解中的版本與資料夾名稱相同' {
-        foreach ($f in 'ADPermissionQuery.psm1', 'ADManagement.psm1') {
+    It '模組與啟動腳本開頭註解中的版本與資料夾名稱相同' {
+        foreach ($f in 'ADPermissionQuery.psm1', 'ADManagement.psm1', 'Start-ADPermissionQuery.ps1') {
             $head = (Get-Content -LiteralPath (Join-Path $Root $f) -TotalCount 5 -Encoding UTF8) -join "`n"
             $head | Should -Match "版本：$Folder\b" -Because "$f 的檔頭要寫「版本：$Folder」"
         }
