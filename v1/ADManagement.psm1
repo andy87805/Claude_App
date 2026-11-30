@@ -1,23 +1,39 @@
 ﻿#Requires -Version 5.1
 <#
-    ADManagement.psm1
-    AD 管理功能：新增群組 / 使用者、加入 / 移除群組成員、從 Excel / CSV 批次匯入、用還原清單復原。
+    ADManagement.psm1 — AD 管理模組（會修改 AD）　版本：v1
+    功能：新增群組 / 使用者、加入 / 移除群組成員、搬移物件到其他 OU、從 Excel / CSV 批次匯入、用還原清單復原。
 
     ★ 這個模組「會修改 AD」，因此：
-      1. 所有動作都先建立「變更計畫」並預覽（dry run）：每一筆會做什麼、略過什麼、哪裡有錯，預覽時不會修改 AD。
+      1. 所有動作都先建立「變更預覽」（dry run）：每一筆會做什麼、略過什麼、哪裡有錯，預覽時只查詢 AD、不會修改。
       2. 確認後要輸入大寫 YES 才會執行；執行後產生結果報表與還原清單。
       3. 會修改 AD 的指令只出現在 Invoke-ADChangeItem 這一個函式中
          （tests\ManagementSafety.Tests.ps1 會靜態掃描確認，並檢查只有輸入 YES 後才會執行）。
-    ★ 需要先載入 ADPermissionQuery.psm1（共用顯示 / 查詢函式）。
+    ★ 需要先載入 ADPermissionQuery.psm1（共用的顯示 / 查詢函式）。
+
+    ■ 處理流程
+      讀取資料（Excel / CSV / 單筆輸入）→ 轉成標準欄位 → 建立變更預覽（只查詢）→
+      使用者檢視、確認（必要時詢問「需確認」的項目）→ 輸入 YES → 依序執行 → 結果報表 + 還原清單
+
+    ■ 目錄（依檔案中的順序）
+      1. 欄位名稱對照      ：Excel 標題（中文 / 英文）對應到程式內部欄位；工作表名稱對應到資料種類
+      2. 讀取 Excel 與 CSV ：不需要安裝 Excel，直接解析 .xlsx（zip + XML）；CSV 自動判斷編碼
+      3. 產生 Excel 範本   ：空白範本與「說明」工作表；寫出 .xlsx 檔
+      4. 變更預覽（dry run）：檢查每一筆資料、查詢 AD 現況，標示將執行 / 需確認 / 略過 / 錯誤（只查詢、不修改）
+      5. 還原清單          ：產生與讀取還原清單，建立復原用的預覽
+      6. 執行（★唯一會修改 AD 的地方）：Invoke-ADChangeItem、Invoke-ADChangePlan
+      7. 預覽與確認畫面    ：顯示預覽、詢問確認、輸入 YES 後執行並顯示結果
+      8. 管理選單          ：單筆輸入表單、批次匯入、範本、還原，以及最上層的「查詢 / 管理」選單
 #>
 
+# 這次執行中記住的資料：最後一份還原清單、單筆輸入時上一次輸入的 OU（LastOU_群組 等）
 $script:Mgmt = @{
     LastUndoPath = $null
 }
+# 一次匯入的資料上限（避免不小心匯入過大的檔案）
 $script:MaxBatchRows = 5000
 
 # ---------------------------------------------------------------------------
-# 欄位名稱對照（Excel 標題可用中文或英文，標題後面的 * 會被忽略）
+# 1. 欄位名稱對照（Excel 標題可用中文或英文，標題後面的 * 與空白會被忽略）
 # ---------------------------------------------------------------------------
 $script:FieldAliases = @{
     Group      = [ordered]@{
@@ -75,9 +91,12 @@ $script:SheetKinds = [ordered]@{
 }
 
 # ---------------------------------------------------------------------------
-# 讀取 Excel（.xlsx）與 CSV —— 不需要安裝 Excel 或其他模組
+# 2. 讀取 Excel（.xlsx）與 CSV —— 不需要安裝 Excel 或其他模組
 # ---------------------------------------------------------------------------
 function Get-XmlChildText {
+    <#
+        取出 XML 節點底下第一個指定名稱子節點的文字（讀 Excel 內部 XML 用）。
+    #>
     param($Node, [string]$LocalName)
     foreach ($c in $Node.ChildNodes) { if ($c.LocalName -eq $LocalName) { return $c.InnerText } }
     return $null
@@ -95,6 +114,9 @@ function Get-SharedStringText {
 }
 
 function ConvertFrom-ColumnLetter {
+    <#
+        把 Excel 儲存格位置的欄位字母轉成從 0 開始的欄號，例如 A1 → 0、C5 → 2、AA3 → 26。
+    #>
     param([string]$Ref)
     $letters = ($Ref -replace '[0-9]', '').ToUpperInvariant()
     $n = 0
@@ -103,6 +125,10 @@ function ConvertFrom-ColumnLetter {
 }
 
 function Read-ZipEntryXml {
+    <#
+        讀取 .xlsx（其實是 zip 壓縮檔）裡的某個 XML 檔；檔案不存在時回傳 $null。
+        參數 Zip：已開啟的 ZipArchive；Name：檔案在壓縮檔中的路徑，例如 xl/workbook.xml
+    #>
     param($Zip, [string]$Name)
     $e = $Zip.GetEntry($Name)
     if (-not $e) { return $null }
@@ -326,6 +352,10 @@ function ConvertTo-FieldRows {
 }
 
 function Get-SheetKind {
+    <#
+        依工作表名稱判斷資料種類：群組 → Group、使用者 → User、群組成員 → AddMember、
+        移除成員 → RemoveMember、搬移 → Move；不是匯入用的工作表回傳 $null。
+    #>
     param([string]$SheetName)
     foreach ($k in $script:SheetKinds.Keys) {
         foreach ($n in $script:SheetKinds[$k]) { if ($SheetName.Trim() -ieq $n) { return $k } }
@@ -334,14 +364,21 @@ function Get-SheetKind {
 }
 
 # ---------------------------------------------------------------------------
-# 產生 Excel 範本
+# 3. 產生 Excel 範本
 # ---------------------------------------------------------------------------
 function ConvertTo-XmlText {
+    <#
+        把文字中的 < > & " ' 轉成 XML 可用的寫法（寫 Excel 檔用）。
+    #>
     param([string]$Text)
     return [System.Security.SecurityElement]::Escape($Text)
 }
 
 function New-SheetXml {
+    <#
+        產生一個工作表的 XML 內容：第 1 列是標題（套用粗體藍底樣式並凍結），之後是資料列。
+        參數 Header：標題文字陣列；Rows：資料列（每列是一個陣列）；Widths：每欄寬度
+    #>
     param([string[]]$Header, [object[]]$Rows, [int[]]$Widths)
     $sb = New-Object System.Text.StringBuilder
     [void]$sb.Append('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>')
@@ -459,13 +496,18 @@ function New-XlsxWorkbook {
 }
 
 # ---------------------------------------------------------------------------
-# 變更計畫（預覽 / dry run）—— 這一段只會「查詢」AD，不會修改任何東西
+# 4. 變更預覽（dry run）—— 這一段只會「查詢」AD，不會修改任何東西
 # ---------------------------------------------------------------------------
 # 執行順序：搬移放最後，前面的成員變更才能用搬移前的 DN
 $script:ActionOrder = @{ '新增群組' = 1; '新增使用者' = 2; '加入成員' = 3; '移除成員' = 4; '刪除使用者' = 5; '刪除群組' = 6; '搬移物件' = 7 }
 $script:InvalidSamChars = '["/\\\[\]:;|=,+*?<>@]'
 
 function New-PlanContext {
+    <#
+        建立一次「變更預覽」用的工作狀態，記錄這次要新增的物件、已查過的 AD 資料（快取）等，
+        避免同一個物件重複查詢 AD。
+        參數 Password：新帳號的初始密碼；DefaultOU：沒有填 OU 時使用的預設 OU
+    #>
     param([securestring]$Password, [string]$DefaultOU)
     @{
         Password   = $Password
@@ -487,6 +529,11 @@ function New-PlanContext {
 }
 
 function New-PlanItem {
+    <#
+        建立預覽清單中的一筆項目，並依情況決定預覽結果：
+        有錯誤 → 「錯誤」、有略過原因 → 「略過」、其他 → 「將執行」。
+        參數 Data：執行時需要的資料（例如要建立的名稱、OU、成員 DN），由 Invoke-ADChangeItem 使用
+    #>
     param([string]$Source, [string]$Action, [string]$Target, [string]$Detail, [string[]]$Errors = @(), [string]$Skip = '', [string]$Note = '', [hashtable]$Data = @{})
     $status = '將執行'; $reason = $Note
     if ($Errors.Count -gt 0) { $status = '錯誤'; $reason = ($Errors -join '；') }
@@ -498,6 +545,9 @@ function New-PlanItem {
 }
 
 function Split-NameList {
+    <#
+        把「alice;bob、carol」這類多個名稱的文字拆成陣列；分隔符號可用 ; , ；，、 或換行。
+    #>
     param([string]$Text)
     @("$Text" -split '[;,；，、\r\n]+' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 }
@@ -559,6 +609,10 @@ function Test-NameConflict {
 }
 
 function Get-DirectMemberSet {
+    <#
+        取得群組目前的直接成員（DN 集合，不分大小寫），用來判斷「已經是成員」或「不是成員」。
+        同一次預覽中會快取，避免重複查詢。
+    #>
     param($Ctx, [string]$GroupDN)
     if (-not $Ctx.Members.ContainsKey($GroupDN)) {
         $srv = Get-ADServerParam
@@ -588,6 +642,9 @@ function Get-DomainInfo {
 }
 
 function Get-UpnSuffix {
+    <#
+        新帳號沒有填 UPN 時使用的網域後綴，例如 corp.local（帳號@corp.local）。
+    #>
     param($Ctx)
     return (Get-DomainInfo $Ctx).DNS
 }
@@ -651,6 +708,9 @@ function Resolve-OUPath {
 }
 
 function ConvertFrom-SecurePlain {
+    <#
+        把 SecureString 轉回一般文字，只用在「比對兩次輸入的密碼」與「檢查密碼原則」，不會存檔或顯示。
+    #>
     param([securestring]$Secure)
     if (-not $Secure) { return '' }
     return (New-Object System.Net.NetworkCredential('', $Secure)).Password
@@ -688,6 +748,10 @@ function Test-PasswordPolicy {
 }
 
 function ConvertTo-GroupScopeValue {
+    <#
+        把 Excel 填的群組範圍轉成 AD 的值：全域 → Global、網域本機 → DomainLocal、萬用 → Universal。
+        空白時為 Global；無法辨識時回傳 $null（預覽會顯示錯誤）。
+    #>
     param([string]$Text)
     switch -Regex ("$Text".Trim()) {
         '^$'                                  { return 'Global' }
@@ -699,6 +763,10 @@ function ConvertTo-GroupScopeValue {
 }
 
 function ConvertTo-GroupCategoryValue {
+    <#
+        把 Excel 填的群組類型轉成 AD 的值：安全性 → Security、發佈 → Distribution。
+        空白時為 Security；無法辨識時回傳 $null。
+    #>
     param([string]$Text)
     switch -Regex ("$Text".Trim()) {
         '^$'                             { return 'Security' }
@@ -709,6 +777,10 @@ function ConvertTo-GroupCategoryValue {
 }
 
 function ConvertTo-BoolValue {
+    <#
+        把「是 / 否」「Y / N」「true / false」等文字轉成 $true / $false；
+        空白時回傳 Default；無法辨識時回傳 $null。
+    #>
     param([string]$Text, [bool]$Default = $true)
     switch -Regex ("$Text".Trim()) {
         '^$'                           { return $Default }
@@ -719,12 +791,18 @@ function ConvertTo-BoolValue {
 }
 
 function Add-GroupPlan {
+    <#
+        預覽「新增群組」：逐列檢查名稱、帳號、範圍、類型、OU，以及群組是否已存在、OU 內是否有同名物件。
+        通過的列標示「將執行」，並把「成員」「加入到群組」欄位轉成加入成員的項目。
+        參數 Ctx：New-PlanContext 建立的狀態；Rows：ConvertTo-FieldRows 轉換後的資料列
+    #>
     param($Ctx, [object[]]$Rows)
     $seen = @{}
     $scopeText = @{ Global = '全域'; DomainLocal = '網域本機'; Universal = '萬用' }
     $catText = @{ Security = '安全性'; Distribution = '發佈' }
     foreach ($r in $Rows) {
         $errors = New-Object System.Collections.Generic.List[string]
+        # (1) 讀取這一列：帳號沒填時用群組名稱；OU 沒填時用預設 OU，並把「台北/財務部」這類寫法轉成 DN
         $name = "$($r.Name)".Trim()
         $sam = if ("$($r.SamAccountName)".Trim()) { "$($r.SamAccountName)".Trim() } else { $name }
         $ouText = if ("$($r.Path)".Trim()) { "$($r.Path)".Trim() } else { "$($Ctx.DefaultOU)" }
@@ -733,6 +811,7 @@ function Add-GroupPlan {
         $scope = ConvertTo-GroupScopeValue $r.Scope
         $cat = ConvertTo-GroupCategoryValue $r.Category
 
+        # (2) 檢查欄位格式（名稱、帳號字元與長度、範圍、類型、OU 是否存在）
         if (-not $name) { $errors.Add('群組名稱是空的') }
         elseif ($name.Length -gt 64) { $errors.Add('群組名稱超過 64 個字（AD 的名稱上限）') }
         if ($sam -match $script:InvalidSamChars) { $errors.Add('帳號含有不允許的字元（" / \ [ ] : ; | = , + * ? < > @）') }
@@ -742,10 +821,12 @@ function Add-GroupPlan {
         if (-not $ouText) { $errors.Add('沒有指定 OU') }
         elseif ($ouInfo.Error) { $errors.Add("OU 有誤：$($ouInfo.Display)，$($ouInfo.Error)") }
         elseif (-not (Test-ADContainer $Ctx $path)) { $errors.Add("OU 不存在：$path") }
+        # (3) 同一次匯入中，帳號不能重複
         $key = $sam.ToLowerInvariant()
         if ($sam -and $seen.ContainsKey($key)) { $errors.Add("與 $($seen[$key]) 重複") }
         if ($sam) { $seen[$key] = $r.Source }
 
+        # (4) 查詢 AD：群組已存在就略過（不修改既有群組）；帳號被其他物件用掉或 OU 內有同名物件就是錯誤
         $skip = ''
         if ($errors.Count -eq 0) {
             $existing = Find-ADPrincipal $Ctx $sam
@@ -758,6 +839,7 @@ function Add-GroupPlan {
             }
         }
 
+        # (5) 組出預覽「內容」欄的說明，建立預覽項目（Data 是執行時傳給 New-ADGroup 的資料）
         $parts = @("OU：$(if ($ouInfo.Display) { $ouInfo.Display } else { $path })")
         if ($scope) { $parts += "範圍：$($scopeText[$scope])" }
         if ($cat) { $parts += "類型：$($catText[$cat])" }
@@ -768,11 +850,13 @@ function Add-GroupPlan {
             DisplayName = "$($r.DisplayName)".Trim(); Description = "$($r.Description)".Trim(); Info = "$($r.Info)".Trim()
         }
         $Ctx.Items.Add($item)
+        # (6) 記下這次要新增的群組：後面的「加入成員」與同名檢查會用到
         if ($item.Status -eq '將執行') {
             $Ctx.Order++
             $Ctx.Planned[$key] = @{ Exists = $false; Class = 'group'; Sam = $sam; Name = $name; DN = "CN=$name,$path"; Order = $Ctx.Order }
             $Ctx.PlannedCN["$path|$name".ToLowerInvariant()] = $r.Source
         }
+        # (7) 這一列的「成員」「加入到群組」欄位轉成加入成員的項目（之後由 Add-MembershipPlan 檢查）
         if ($item.Status -ne '錯誤') {
             foreach ($m in (Split-NameList $r.Members)) { $Ctx.MemberRows.Add([pscustomobject]@{ Source = $r.Source; Group = $sam; Member = $m }) }
             foreach ($g in (Split-NameList $r.MemberOf)) { $Ctx.MemberRows.Add([pscustomobject]@{ Source = $r.Source; Group = $g; Member = $sam }) }
@@ -781,11 +865,17 @@ function Add-GroupPlan {
 }
 
 function Add-UserPlan {
+    <#
+        預覽「新增使用者」：逐列檢查帳號格式、OU、UPN、Email、啟用、到期日、主管，
+        以及帳號 / UPN 是否已被使用、OU 內是否有同名物件、初始密碼是否符合網域原則。
+        通過的列標示「將執行」，並把「加入群組」欄位轉成加入成員的項目。
+    #>
     param($Ctx, [object[]]$Rows)
     $seen = @{}
     $seenUpn = @{}
     foreach ($r in $Rows) {
         $errors = New-Object System.Collections.Generic.List[string]
+        # (1) 讀取這一列：顯示名稱沒填時用「姓 + 名」，再沒有就用帳號；OU 轉成 DN
         $sam = Get-SamFromInput "$($r.SamAccountName)"
         $given = "$($r.GivenName)".Trim(); $sur = "$($r.Surname)".Trim()
         $display = "$($r.DisplayName)".Trim()
@@ -795,6 +885,7 @@ function Add-UserPlan {
         $ouInfo = Resolve-OUPath $Ctx $ouText
         $path = $ouInfo.DN
 
+        # (2) 檢查帳號、顯示名稱、OU 格式
         if ($display.Length -gt 64) { $errors.Add('顯示名稱超過 64 個字（AD 的名稱上限）') }
         if (-not $sam) { $errors.Add('帳號是空的') }
         elseif ($sam -match $script:InvalidSamChars) { $errors.Add('帳號含有不允許的字元（" / \ [ ] : ; | = , + * ? < > @）') }
@@ -804,6 +895,7 @@ function Add-UserPlan {
         elseif ($ouInfo.Error) { $errors.Add("OU 有誤：$($ouInfo.Display)，$($ouInfo.Error)") }
         elseif (-not (Test-ADContainer $Ctx $path)) { $errors.Add("OU 不存在：$path") }
 
+        # (3) UPN 沒填時自動產生「帳號@網域」；檢查 UPN、Email、啟用、到期日的格式
         $upn = "$($r.UserPrincipalName)".Trim()
         if (-not $upn -and $sam) {
             $suffix = Get-UpnSuffix $Ctx
@@ -826,6 +918,7 @@ function Add-UserPlan {
             else { $errors.Add("帳號到期日「$($r.AccountExpirationDate)」格式不正確（例如 2026-12-31）") }
         }
 
+        # (4) 同一次匯入中，帳號與 UPN 不能重複
         $key = "$sam".ToLowerInvariant()
         if ($sam -and $seen.ContainsKey($key)) { $errors.Add("與 $($seen[$key]) 重複") }
         if ($sam) { $seen[$key] = $r.Source }
@@ -835,6 +928,7 @@ function Add-UserPlan {
             $seenUpn[$uk] = $r.Source
         }
 
+        # (5) 主管必須是已存在的使用者，或這次匯入中排在前面的新使用者
         $managerRef = ''
         if ("$($r.Manager)".Trim()) {
             $mgr = Find-ADPrincipal $Ctx $r.Manager
@@ -843,6 +937,7 @@ function Add-UserPlan {
             else { $managerRef = $mgr.DN }
         }
 
+        # (6) 查詢 AD：帳號已存在就略過（不修改既有帳號）；UPN 被用掉、OU 內同名、初始密碼不符合原則都是錯誤
         $skip = ''
         if ($errors.Count -eq 0) {
             $existing = Find-ADPrincipal $Ctx $sam
@@ -867,6 +962,7 @@ function Add-UserPlan {
             }
         }
 
+        # (7) 組出預覽「內容」欄的說明，建立預覽項目（Data 是執行時傳給 New-ADUser 的資料）
         $parts = @("OU：$(if ($ouInfo.Display) { $ouInfo.Display } else { $path })")
         if ($upn) { $parts += "UPN：$upn" }
         foreach ($f in @(@('部門', $r.Department), @('職稱', $r.Title), @('Email', $r.EmailAddress), @('主管', $r.Manager), @('描述', $r.Description), @('附註', $r.Info))) {
@@ -881,6 +977,7 @@ function Add-UserPlan {
             Manager = $managerRef; Description = "$($r.Description)".Trim(); Info = "$($r.Info)".Trim(); AccountExpirationDate = $expires; Enabled = $enabled
         }
         $Ctx.Items.Add($item)
+        # (8) 記下這次要新增的使用者，並把「加入群組」欄位轉成加入成員的項目
         if ($item.Status -eq '將執行') {
             $Ctx.Order++
             $Ctx.Planned[$key] = @{ Exists = $false; Class = 'user'; Sam = $sam; Name = $display; DN = "CN=$display,$path"; Order = $Ctx.Order }
@@ -893,6 +990,11 @@ function Add-UserPlan {
 }
 
 function Add-MembershipPlan {
+    <#
+        預覽「加入成員」或「移除成員」：檢查群組與成員是否存在、是否已經是 / 不是成員、是否重複。
+        群組或成員是這次才要新增的，會在建立之後再加入。
+        參數 Mode：Add（加入）或 Remove（移除）
+    #>
     param($Ctx, [object[]]$Rows, [ValidateSet('Add', 'Remove')][string]$Mode)
     $action = if ($Mode -eq 'Add') { '加入成員' } else { '移除成員' }
     $classText = @{ user = '使用者'; inetOrgPerson = '使用者'; group = '群組'; computer = '電腦'; foreignSecurityPrincipal = '外部安全主體' }
@@ -958,6 +1060,9 @@ function ConvertTo-OUPathText {
 }
 
 function Test-SameDN {
+    <#
+        比較兩個 DN 是否相同（不分大小寫，忽略逗號後的空白）。
+    #>
     param([string]$A, [string]$B)
     if (-not $A -or -not $B) { return $false }
     return (($A -replace ',\s+', ',').Trim() -ieq ($B -replace ',\s+', ',').Trim())
@@ -1098,6 +1203,9 @@ function Confirm-PendingMove {
 }
 
 function Complete-Plan {
+    <#
+        預覽完成：替每一筆項目編上序號，回傳預覽清單（陣列）。
+    #>
     param($Ctx)
     $n = 0
     [object[]]$items = $Ctx.Items.ToArray()
@@ -1135,7 +1243,7 @@ function New-ChangePlan {
 }
 
 # ---------------------------------------------------------------------------
-# 還原清單
+# 5. 還原清單
 # ---------------------------------------------------------------------------
 function New-UndoPlan {
     <#
@@ -1187,6 +1295,13 @@ function New-UndoPlan {
 }
 
 function Save-UndoList {
+    <#
+        執行後產生還原清單 CSV：依「最後做的最先還原」的順序，記錄每一筆變更的反向動作：
+        新增群組 → 刪除群組、新增使用者 → 刪除使用者（以 ObjectGUID 識別）、
+        加入成員 → 移除成員、移除成員 → 加入成員、搬移物件 → 搬回原本的 OU。
+        參數 Done：已成功（或已部分建立）的項目；Folder：存放資料夾
+        回傳：還原清單的路徑；沒有任何可還原的變更時回傳 $null
+    #>
     param([object[]]$Done, [string]$Folder)
     $entries = New-Object System.Collections.Generic.List[object]
     $now = Get-Date -Format 'yyyy-MM-dd HH:mm:ss'
@@ -1213,7 +1328,7 @@ function Save-UndoList {
 }
 
 # ---------------------------------------------------------------------------
-# 執行 —— ★ 只有這一段會修改 AD
+# 6. 執行 —— ★ 只有這一段會修改 AD
 # ---------------------------------------------------------------------------
 function Invoke-ADChangeItem {
     <# ★ 整個工具中唯一會修改 AD 的函式（tests\ManagementSafety.Tests.ps1 會檢查） #>
@@ -1304,9 +1419,12 @@ function Invoke-ADChangePlan {
 }
 
 # ---------------------------------------------------------------------------
-# 預覽與確認畫面
+# 7. 預覽與確認畫面
 # ---------------------------------------------------------------------------
 function Write-PlanSummary {
+    <#
+        在預覽清單下方顯示統計：共幾筆、將執行、需確認、略過、錯誤各幾筆（不同顏色）。
+    #>
     param([object[]]$Plan)
     $run = @($Plan | Where-Object Status -eq '將執行').Count
     $skip = @($Plan | Where-Object Status -eq '略過').Count
@@ -1321,6 +1439,9 @@ function Write-PlanSummary {
 }
 
 function Get-ActionSummaryText {
+    <#
+        把要執行的項目統計成一句話，例如「新增群組 1 筆、加入成員 5 筆」，顯示在確認畫面。
+    #>
     param([object[]]$Items)
     $parts = foreach ($a in @('新增群組', '新增使用者', '加入成員', '移除成員', '搬移物件', '刪除使用者', '刪除群組')) {
         $n = @($Items | Where-Object Action -eq $a).Count
@@ -1405,9 +1526,13 @@ function Invoke-PlanReview {
 }
 
 # ---------------------------------------------------------------------------
-# 管理選單
+# 8. 管理選單
 # ---------------------------------------------------------------------------
 function Read-Field {
+    <#
+        單筆輸入表單用：讀取一個欄位；直接按 Enter 時使用預設值。
+        參數 Label：欄位名稱；Default：預設值；Required：必填時在提示中說明「直接按 Enter 取消」
+    #>
     param([string]$Label, [string]$Default = '', [switch]$Required)
     $hint = ''
     if ($Default) { $hint = "（直接按 Enter = $Default）" }
@@ -1418,6 +1543,10 @@ function Read-Field {
 }
 
 function Read-OU {
+    <#
+        單筆輸入表單用：讀取 OU（可用 台北/財務部/帳號 或完整 DN）；會記住上一次輸入的 OU 當預設值。
+        參數 Kind：群組 / 使用者 / 搬移（決定提示中的例子，並分開記住各自上一次的 OU）
+    #>
     param([string]$Kind = '群組')
     $sample = if ($Kind -eq '群組') { '台北/財務部/群組' } else { '台北/財務部/帳號' }
     $def = $script:Mgmt["LastOU_$Kind"]
@@ -1427,6 +1556,9 @@ function Read-OU {
 }
 
 function Invoke-NewGroupForm {
+    <#
+        管理選單 [1] 新增群組（單筆）：逐欄詢問 → 建立預覽 → 確認後執行。
+    #>
     Write-Section '新增群組（單筆）'
     $name = Read-Field -Label '群組名稱' -Required
     if (-not $name) { return }
@@ -1445,6 +1577,9 @@ function Invoke-NewGroupForm {
 }
 
 function Invoke-NewUserForm {
+    <#
+        管理選單 [2] 新增使用者（單筆）：逐欄詢問 → 輸入初始密碼 → 建立預覽 → 確認後執行。
+    #>
     Write-Section '新增使用者（單筆）'
     $sam = Read-Field -Label '帳號（最多 20 個字元）' -Required
     if (-not $sam) { return }
@@ -1468,6 +1603,9 @@ function Invoke-NewUserForm {
 }
 
 function Invoke-AddMemberForm {
+    <#
+        管理選單 [3] 加入成員到群組：選擇群組 → 輸入成員（可多個）→ 建立預覽 → 確認後執行。
+    #>
     Write-Section '加入成員到群組'
     $g = Select-GroupInteractive
     if (-not $g) { return }
@@ -1480,6 +1618,9 @@ function Invoke-AddMemberForm {
 }
 
 function Invoke-RemoveMemberForm {
+    <#
+        管理選單 [4] 從群組移除成員：選擇群組 → 列出目前成員 → 用編號或帳號選擇 → 建立預覽 → 確認後執行。
+    #>
     Write-Section '從群組移除成員'
     $g = Select-GroupInteractive
     if (-not $g) { return }
@@ -1503,6 +1644,9 @@ function Invoke-RemoveMemberForm {
 }
 
 function Invoke-MoveForm {
+    <#
+        管理選單 [5] 搬移物件到其他 OU：輸入物件（可多個）與目標 OU → 建立預覽（會顯示目前位置）→ 確認後執行。
+    #>
     Write-Section '搬移物件到其他 OU'
     $text = Read-Field -Label '要搬移的物件（帳號、電腦名稱、名稱或 DN，多個用 ; 分隔）' -Required
     $names = Split-NameList $text
@@ -1601,6 +1745,11 @@ function Read-FilePath {
 }
 
 function Invoke-ImportMenu {
+    <#
+        管理選單 [6] 從 Excel / CSV 批次匯入：
+        選擇檔案 → 依工作表名稱判斷資料種類並轉換欄位 → 需要時詢問預設 OU 與初始密碼 →
+        建立預覽（只查詢 AD）→ 確認後輸入 YES 執行。
+    #>
     Write-Section '從 Excel / CSV 批次匯入'
     Write-Status 'Excel 可包含「群組」「使用者」「群組成員」「移除成員」「搬移」工作表（可用 [7] 產生範本）；CSV 一次一種資料。' -Level Hint
     $path = Read-FilePath -Prompt '請輸入或貼上檔案路徑（.xlsx / .csv，也可以拖曳檔案進來）' -DialogTitle '選擇要匯入的 Excel 或 CSV'
@@ -1651,6 +1800,9 @@ function Invoke-ImportMenu {
 }
 
 function Invoke-TemplateMenu {
+    <#
+        管理選單 [7] 產生 Excel 範本：詢問存放位置（可輸入檔名或資料夾），已存在時先詢問是否覆蓋。
+    #>
     $def = Join-Path (Get-DefaultExportFolder) 'AD匯入範本.xlsx'
     $p = (Read-Choice "範本要存到哪裡？（直接按 Enter = $def）").Trim('"')
     if (-not $p) { $p = $def }
@@ -1666,6 +1818,9 @@ function Invoke-TemplateMenu {
 }
 
 function Invoke-UndoMenu {
+    <#
+        管理選單 [8] 用還原清單復原：選擇還原清單 → 建立復原預覽 → 確認後執行。
+    #>
     Write-Section '用還原清單復原'
     Write-Status '還原清單是每次執行後自動產生的 CSV（檔名：還原清單_日期時間.csv）。' -Level Hint
     $path = Read-FilePath -Prompt '請輸入還原清單路徑' -Default $script:Mgmt.LastUndoPath -DialogTitle '選擇還原清單' -Filter '還原清單 (還原清單_*.csv)|還原清單_*.csv|CSV (*.csv)|*.csv|所有檔案 (*.*)|*.*'
@@ -1677,6 +1832,9 @@ function Invoke-UndoMenu {
 }
 
 function Show-ManagementMenu {
+    <#
+        顯示管理功能的選單（[1]～[8]）。
+    #>
     Write-Section '管理（會修改 AD；每個動作都會先預覽，輸入 YES 才執行）'
     $items = @(
         [pscustomobject]@{ Key = '1'; Label = '新增群組'; Hint = '單筆輸入' }
@@ -1738,7 +1896,7 @@ function Start-ADTool {
     $bar = '=' * 52
     Write-Host ''
     Write-Host "  $bar" -ForegroundColor Cyan
-    Write-Host '    AD 權限查詢與管理工具' -ForegroundColor Cyan
+    Write-Host "    AD 權限查詢與管理工具　$(Get-ADToolVersion)" -ForegroundColor Cyan
     Write-Host "  $bar" -ForegroundColor Cyan
     Write-Host '    查詢功能唯讀；管理功能會修改 AD，執行前一律先預覽' -ForegroundColor DarkGray
     if (-not (Test-ADModuleAvailable)) { return }
@@ -1766,5 +1924,6 @@ function Start-ADTool {
     }
 }
 
+# 匯出給外部使用的函式（Invoke-ADChangePlan / Invoke-ADChangeItem 刻意不匯出：只能透過預覽畫面確認後執行）
 Export-ModuleMember -Function Start-ADTool, Start-ADManagement, New-ChangePlan, New-UndoPlan, Invoke-PlanReview,
 Import-Spreadsheet, New-ImportTemplate, ConvertTo-FieldRows

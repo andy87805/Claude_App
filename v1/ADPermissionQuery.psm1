@@ -1,17 +1,33 @@
 ﻿#Requires -Version 5.1
 <#
-    ADPermissionQuery.psm1
-    資料夾 / 共用路徑權限查詢工具（AD 環境用）
+    ADPermissionQuery.psm1 — AD 權限查詢模組（唯讀）　版本：v1
 
     ★ 本模組「只讀」：
       - 只使用 Get-Acl、Get-ChildItem、Get-AD* 等查詢指令，不會修改 AD、群組、帳號或任何 NTFS 權限。
       - 唯一會寫入的是「本機」上的查詢紀錄 log 檔與使用者主動匯出的 CSV / HTML 報表。
       - tests\ReadOnly.Tests.ps1 會掃描本檔所有指令與方法呼叫，確保沒有任何異動類指令。
+
+    ■ 目錄（依檔案中的順序）
+      1. 模組設定          ：版本號、伺服器、久未登入天數、log 位置等設定，以及內建帳戶的 SID 對照
+      2. 一般工具函式      ：設定選項、AD 查詢參數、寫入查詢紀錄
+      3. 權限文字轉換      ：把 NTFS 權限數值、繼承旗標轉成中文（完全控制、修改、此資料夾及子資料夾…）
+      4. ACL 讀取與身分解析：讀取資料夾權限，並把帳戶 / SID 對應到 AD 物件（群組、使用者、孤立 SID…）
+      5. 群組成員          ：列出群組成員（可展開巢狀群組）與每個人的帳號狀態
+      6. 反查使用者權限    ：某位使用者在某個路徑透過哪些項目取得權限
+      7. 搜尋與查詢 AD 物件：搜尋群組 / 使用者 / 電腦、使用者與電腦詳細資料、所屬群組、比較兩人群組、群組用在哪些資料夾
+      8. 子資料夾掃描      ：找出中斷繼承或有額外權限的子資料夾
+      9. 顯示、篩選、匯出  ：各種清單的中文欄位、關鍵字篩選、匯出 CSV / HTML
+     10. 主控台排版        ：中文對齊的表格、選單、訊息格式（Show-Table、Show-Options、Write-Status…）
+     11. 互動式介面        ：各個選單畫面（主選單 [1]～[8] 與其下的操作）
+     12. 匯出給其他模組使用的函式（ADManagement.psm1 會用到共用的顯示 / 輸入函式）
 #>
 
 # ---------------------------------------------------------------------------
-# 模組設定
+# 1. 模組設定
 # ---------------------------------------------------------------------------
+# 工具版本：之後每次修改都會放在新的版本資料夾（v1、v2…），並在這裡更新版本號
+$script:ToolVersion = 'v1'
+
 $script:Config = @{
     Server       = $null      # 指定網域控制站（可留空，自動找）
     InactiveDays = 90         # 超過幾天未登入視為「久未登入」
@@ -46,7 +62,7 @@ $script:WellKnownSids = @{
 $script:BuiltinPrefixes = @('BUILTIN\', 'NT AUTHORITY\', 'NT SERVICE\', 'APPLICATION PACKAGE AUTHORITY\', 'CREATOR ', 'EVERYONE')
 
 # ---------------------------------------------------------------------------
-# 一般工具函式
+# 2. 一般工具函式
 # ---------------------------------------------------------------------------
 function Set-ADPermissionQueryOption {
     <# 設定模組選項（只改本工具在記憶體中的設定，不碰 AD） #>
@@ -81,6 +97,11 @@ function ConvertTo-LdapFilterValue {
 }
 
 function Get-DefaultLogPath {
+    <#
+        預設的查詢紀錄檔位置：%LOCALAPPDATA%\ADPermissionQuery\query.log。
+        沒有 LOCALAPPDATA（例如非 Windows）時改放在暫存資料夾。
+        回傳：log 檔的完整路徑（字串）
+    #>
     $base = $env:LOCALAPPDATA
     if (-not $base) { $base = [System.IO.Path]::GetTempPath() }
     return (Join-Path (Join-Path $base 'ADPermissionQuery') 'query.log')
@@ -112,7 +133,7 @@ function Write-QueryLog {
 }
 
 # ---------------------------------------------------------------------------
-# 權限文字轉換
+# 3. 權限文字轉換
 # ---------------------------------------------------------------------------
 function Convert-FileSystemRight {
     <# 把 FileSystemRights 數值轉成中文說明 #>
@@ -181,9 +202,14 @@ function Convert-InheritanceToText {
 }
 
 # ---------------------------------------------------------------------------
-# ACL 讀取與身分解析
+# 4. ACL 讀取與身分解析
 # ---------------------------------------------------------------------------
 function ConvertTo-SidString {
+    <#
+        把帳戶名稱（例如 CORP\jdoe）轉成 SID 字串（例如 S-1-5-21-...）。
+        已經是 SID 時直接回傳；無法轉換（帳戶不存在、非 Windows）時回傳 $null。
+        參數 Identity：帳戶名稱或 SID
+    #>
     param([string]$Identity)
     if (-not $Identity) { return $null }
     if ($Identity -match '^S-1-[0-9-]+$') { return $Identity }
@@ -361,9 +387,15 @@ function Get-PathPermission {
 }
 
 # ---------------------------------------------------------------------------
-# 群組成員
+# 5. 群組成員
 # ---------------------------------------------------------------------------
 function Get-UserStatusText {
+    <#
+        依使用者的屬性產生「帳號狀態」文字，例如「正常」「停用、鎖定」「超過 90 天未登入」。
+        參數 User：Get-ADUser 取得的使用者物件（需含 Enabled、LockedOut、PasswordExpired、LastLogonDate）
+        參數 InactiveDays：超過幾天沒登入算「久未登入」
+        回傳：狀態文字（多個狀態用「、」連接）
+    #>
     param($User, [int]$InactiveDays)
     $flags = New-Object System.Collections.Generic.List[string]
     if ($User.Enabled -eq $false) { $flags.Add('停用') }
@@ -504,7 +536,7 @@ function Get-GroupMemberDetail {
 }
 
 # ---------------------------------------------------------------------------
-# 反查使用者權限
+# 6. 反查使用者權限
 # ---------------------------------------------------------------------------
 function Find-UserPathAccess {
     <#
@@ -554,7 +586,7 @@ function Find-UserPathAccess {
 }
 
 # ---------------------------------------------------------------------------
-# 搜尋 AD 物件、使用者 / 電腦資訊、所屬群組、比較、群組用在哪些資料夾（全部唯讀）
+# 7. 搜尋與查詢 AD 物件：使用者 / 電腦資訊、所屬群組、比較、群組用在哪些資料夾（全部唯讀）
 # ---------------------------------------------------------------------------
 $script:MaxSearchResults = 200
 # 搜尋清單用的屬性不含 IPv4Address：它要逐台查 DNS，搜尋 200 台時會很慢；查單台詳細資料時才加上
@@ -572,18 +604,28 @@ function Get-SamFromInput {
 }
 
 function Get-NameFromDN {
+    <#
+        從 DN 取出物件本身的名稱，例如 CN=Carol Chen,OU=Users,... → Carol Chen。
+        名稱中跳脫的逗號（\,）會還原成逗號。
+    #>
     param([string]$DistinguishedName)
     if ($DistinguishedName -match '^(?:CN|OU)=((?:\\,|[^,])+)') { return ($Matches[1] -replace '\\,', ',') }
     return [string]$DistinguishedName
 }
 
 function Get-OUFromDN {
+    <#
+        從 DN 去掉物件本身那一段，得到所在的 OU，例如 CN=Bob,OU=Users,DC=corp → OU=Users,DC=corp。
+    #>
     param([string]$DistinguishedName)
     if (-not $DistinguishedName) { return '' }
     return ($DistinguishedName -replace '^(?:CN|OU)=(?:\\,|[^,])+,', '')
 }
 
 function Format-InfoValue {
+    <#
+        把屬性值轉成顯示用的文字：$true/$false → 是/否、日期 → yyyy-MM-dd HH:mm、$null → 空字串。
+    #>
     param($Value)
     if ($null -eq $Value) { return '' }
     if ($Value -is [bool]) { if ($Value) { return '是' } else { return '否' } }
@@ -592,6 +634,12 @@ function Format-InfoValue {
 }
 
 function ConvertTo-GroupRow {
+    <#
+        把 AD 群組物件轉成顯示用的一列資料（類型、範圍翻成中文）。
+        參數 Group：Get-ADGroup 取得的群組物件
+        參數 Via：取得方式，例如「直接」「透過 Finance-RW」
+        回傳：含 Name、SamAccountName、Category、Scope、Via、Description、DistinguishedName 的物件
+    #>
     param($Group, [string]$Via = '')
     $cat = switch ([string]$Group.GroupCategory) { 'Security' { '安全性' } 'Distribution' { '發佈' } default { [string]$Group.GroupCategory } }
     $scope = switch ([string]$Group.GroupScope) { 'Global' { '全域' } 'DomainLocal' { '網域本機' } 'Universal' { '萬用' } default { [string]$Group.GroupScope } }
@@ -607,6 +655,11 @@ function ConvertTo-GroupRow {
 }
 
 function ConvertTo-UserRow {
+    <#
+        把 AD 使用者物件轉成顯示用的一列資料（姓名、帳號、部門、職稱、Email、帳號狀態…）。
+        參數 User：Get-ADUserDetail / Get-ADUser 取得的使用者物件
+        參數 Via：在群組成員清單中，這個人是透過哪個群組加入的
+    #>
     param($User, [string]$Via = '')
     [pscustomobject]@{
         Name                 = if ($User.DisplayName) { [string]$User.DisplayName } else { [string]$User.Name }
@@ -628,6 +681,9 @@ function ConvertTo-UserRow {
 }
 
 function Get-ComputerStatusText {
+    <#
+        依電腦帳號的屬性產生狀態文字：停用 / 從未登入 / 超過 N 天未登入 / 正常。
+    #>
     param($Computer)
     if ($Computer.Enabled -eq $false) { return '停用' }
     if (-not $Computer.LastLogonDate) { return '從未登入' }
@@ -637,6 +693,9 @@ function Get-ComputerStatusText {
 }
 
 function ConvertTo-ComputerRow {
+    <#
+        把 AD 電腦物件轉成顯示用的一列資料（名稱、作業系統、狀態、最後登入、所在 OU）。
+    #>
     param($Computer)
     [pscustomobject]@{
         Name              = [string]$Computer.Name
@@ -891,7 +950,7 @@ function Find-GroupFolderUsage {
 }
 
 # ---------------------------------------------------------------------------
-# 子資料夾掃描
+# 8. 子資料夾掃描
 # ---------------------------------------------------------------------------
 function Get-SubfolderPermissionDiff {
     <#
@@ -951,7 +1010,7 @@ function Get-SubfolderPermissionDiff {
 }
 
 # ---------------------------------------------------------------------------
-# 顯示、篩選、匯出
+# 9. 顯示、篩選、匯出
 # ---------------------------------------------------------------------------
 $script:ViewColumns = @{
     Permission = [ordered]@{ Identity = '帳戶'; DisplayName = '顯示名稱'; Category = '類型'; Rights = '權限'; AccessType = '允許/拒絕'; AppliesTo = '套用到'; IsInherited = '繼承'; Note = '備註' }
@@ -1013,6 +1072,9 @@ function Select-ByKeyword {
 }
 
 function Get-SafeFileName {
+    <#
+        把報表標題轉成可以當檔名的文字：不允許的字元（\ / : * ? " < > |）換成底線，最長 80 個字。
+    #>
     param([string]$Name)
     $invalid = [System.IO.Path]::GetInvalidFileNameChars() + [char[]]'\/:*?"<>|'
     $sb = New-Object System.Text.StringBuilder
@@ -1026,6 +1088,9 @@ function Get-SafeFileName {
 }
 
 function Get-DefaultExportFolder {
+    <#
+        預設的報表存放資料夾：「文件\ADPermissionReports」。
+    #>
     $docs = [Environment]::GetFolderPath('MyDocuments')
     if (-not $docs) { $docs = (Get-Location).Path }
     return (Join-Path $docs 'ADPermissionReports')
@@ -1096,21 +1161,27 @@ tr:nth-child(even) td{background:#f5f7fa}
 }
 
 # ---------------------------------------------------------------------------
-# 互動式介面
+# 11. 互動式介面
 # ---------------------------------------------------------------------------
 function Test-GridViewAvailable {
+    <#
+        判斷能不能使用 Out-GridView 視窗（有 -NoGui 或沒有這個指令時回傳 $false）。
+    #>
     if ($script:Config.NoGui) { return $false }
     return [bool](Get-Command -Name Out-GridView -ErrorAction SilentlyContinue)
 }
 
 # ---------------------------------------------------------------------------
-# 主控台排版
+# 10. 主控台排版
 #   - 中日韓文字與全形符號在主控台佔 2 格，自行計算寬度讓表格對齊（Format-Table 在 5.1 會歪）
 #   - 只用 ASCII 的線條（- =）：─、… 這類「寬度不明確」的字元在繁中主控台會佔 2 格而跑版
 # ---------------------------------------------------------------------------
 $script:WideCharPattern = New-Object System.Text.RegularExpressions.Regex('[ᄀ-ᅟ⺀-〾ぁ-㏿㐀-䶿一-鿿ꀀ-꓏가-힣豈-﫿︰-﹏＀-｠￠-￦]')
 
 function Get-ConsoleWidth {
+    <#
+        目前主控台視窗的寬度（字元數）；取不到或太窄時以 120 計算。
+    #>
     $w = 0
     try { $w = [int]$Host.UI.RawUI.WindowSize.Width } catch { $w = 0 }
     if ($w -lt 60) { $w = 120 }
@@ -1118,6 +1189,9 @@ function Get-ConsoleWidth {
 }
 
 function Get-ConsoleHeight {
+    <#
+        目前主控台視窗的高度（列數）；取不到時以 40 計算。用來決定表格多少列分一頁。
+    #>
     $h = 0
     try { $h = [int]$Host.UI.RawUI.WindowSize.Height } catch { $h = 0 }
     if ($h -lt 15) { $h = 40 }
@@ -1400,6 +1474,10 @@ function Show-Result {
 }
 
 function Read-ExportChoice {
+    <#
+        詢問匯出格式（CSV / HTML / 兩種）與存放資料夾，然後匯出報表。
+        參數 Rows：要匯出的資料；Kind：資料種類（決定欄位）；Title：報表標題與檔名；Subtitle：報表副標題
+    #>
     param([object[]]$Rows, [string]$Kind, [string]$Title, [string]$Subtitle)
     $fmt = Read-Host '  匯出格式：[1] CSV  [2] HTML  [3] 兩種都要（預設 3）'
     $format = switch ($fmt) { '1' { 'CSV' } '2' { 'HTML' } default { 'Both' } }
@@ -1416,6 +1494,9 @@ function Read-ExportChoice {
 }
 
 function Read-Choice {
+    <#
+        顯示提示文字並讀取使用者輸入，去掉前後空白後回傳。所有選單的輸入都經過這裡。
+    #>
     param([string]$Prompt)
     return "$(Read-Host "  $Prompt")".Trim()
 }
@@ -1441,6 +1522,10 @@ function Read-PathInput {
 }
 
 function Read-DepthInput {
+    <#
+        詢問要往下掃描幾層子資料夾；輸入不正確或直接按 Enter 時使用預設值。
+        參數 Default：預設層數；Min：最小層數
+    #>
     param([int]$Default = 3, [int]$Min = 1)
     $d = Read-Choice "要往下掃描幾層子資料夾？（$Min-20，預設 $Default；層數越多越久）"
     $n = 0
@@ -1603,6 +1688,10 @@ function Invoke-PrincipalGroupMenu {
 }
 
 function Invoke-UserInfoMenu {
+    <#
+        顯示一位使用者的詳細資料，可選擇匯出，接著進入「所屬群組」清單選單。
+        參數 UserId：使用者的 DN 或帳號
+    #>
     param([Parameter(Mandatory)][string]$UserId)
     try { $r = Get-ADUserInfo -Identity $UserId }
     catch { Write-Status "查詢使用者失敗：$($_.Exception.Message)" -Level Error; return }
@@ -1614,6 +1703,10 @@ function Invoke-UserInfoMenu {
 }
 
 function Invoke-ComputerInfoMenu {
+    <#
+        顯示一台電腦的詳細資料，可選擇匯出，接著進入「所屬群組」清單選單。
+        參數 ComputerId：電腦的 DN 或名稱
+    #>
     param([Parameter(Mandatory)][string]$ComputerId)
     try { $r = Get-ADComputerInfo -Identity $ComputerId }
     catch { Write-Status "查詢電腦失敗：$($_.Exception.Message)" -Level Error; return }
@@ -1625,6 +1718,9 @@ function Invoke-ComputerInfoMenu {
 }
 
 function Invoke-GroupMenu {
+    <#
+        主選單 [2] 查群組成員：輸入群組名稱 → 選擇群組 → 列出成員。
+    #>
     $g = Select-GroupInteractive
     if (-not $g) { return }
     Write-Host ''
@@ -1633,6 +1729,9 @@ function Invoke-GroupMenu {
 }
 
 function Invoke-CompareMenu {
+    <#
+        主選單 [4] 比較兩位使用者的群組：選擇使用者 A、B → 顯示只有 A 有、只有 B 有、兩人都有的群組。
+    #>
     Write-Status '比較兩位使用者所屬的群組（含巢狀），常用於「新人的權限比照某位同事」。' -Level Info
     $a = Select-UserInteractive -Prompt '請輸入使用者 A（帳號或姓名），直接按 Enter 返回'
     if (-not $a) { return }
@@ -1659,6 +1758,9 @@ function Invoke-CompareMenu {
 }
 
 function Invoke-UserSearchMenu {
+    <#
+        主選單 [5] 搜尋帳號：輸入關鍵字 → 顯示符合的使用者，可再查看某人的詳細資料。直接按 Enter 返回。
+    #>
     while ($true) {
         $kw = Read-Choice '請輸入關鍵字（帳號、姓名、部門、職稱、Email、員工編號），直接按 Enter 返回'
         if (-not $kw) { return }
@@ -1699,6 +1801,9 @@ function Show-UserPathAccess {
 }
 
 function Invoke-UserPathAccessMenu {
+    <#
+        主選單 [6] 反查使用者在某個路徑的權限：選擇使用者 → 輸入路徑 → 列出他透過哪些項目取得權限。
+    #>
     $u = Select-UserInteractive
     if (-not $u) { return }
     $path = Read-PathInput
@@ -1712,11 +1817,17 @@ function Invoke-UserPathAccessMenu {
 }
 
 function Invoke-ComputerMenu {
+    <#
+        主選單 [7] 查電腦帳號：輸入電腦名稱 → 選擇電腦 → 顯示詳細資料與所屬群組。
+    #>
     $c = Select-ComputerInteractive
     if ($c) { Invoke-ComputerInfoMenu -ComputerId $c }
 }
 
 function Invoke-GroupUsageMenu {
+    <#
+        主選單 [8] 查群組被用在哪些資料夾：選擇群組 → 輸入起始資料夾與掃描層數 → 列出有給這個群組權限的資料夾。
+    #>
     $g = Select-GroupInteractive
     if (-not $g) { return }
     $path = Read-PathInput -Prompt '請輸入要從哪個資料夾開始找（例如 \\fileserver\share），直接按 Enter 返回'
@@ -1733,6 +1844,11 @@ function Invoke-GroupUsageMenu {
 }
 
 function Invoke-PathMenu {
+    <#
+        主選單 [1] 查詢路徑權限的主畫面：顯示權限清單，並提供看群組成員、反查使用者、掃描子資料夾、匯出等功能。
+        參數 Path：要查詢的資料夾路徑
+        回傳：'next'（查詢其他路徑）、'menu'（回主選單）、'quit'（離開）
+    #>
     param([string]$Path)
     Write-Status "讀取「$Path」的權限中..." -Level Info
     try {
@@ -1819,11 +1935,21 @@ function Invoke-PathFlow {
     }
 }
 
+function Get-ADToolVersion {
+    <#
+        回傳工具的版本號（例如 v1），顯示在標題橫幅；管理模組也用它顯示版本。
+    #>
+    return $script:ToolVersion
+}
+
 function Show-Banner {
+    <#
+        顯示查詢工具的標題橫幅（含版本號）。
+    #>
     $bar = '=' * 52
     Write-Host ''
     Write-Host "  $bar" -ForegroundColor Cyan
-    Write-Host '    AD 權限查詢工具（唯讀，不會修改 AD）' -ForegroundColor Cyan
+    Write-Host "    AD 權限查詢工具（唯讀，不會修改 AD）　$($script:ToolVersion)" -ForegroundColor Cyan
     Write-Host "  $bar" -ForegroundColor Cyan
     Write-Host '    任何清單都可以篩選、匯出；名稱可以只輸入一部分' -ForegroundColor DarkGray
 }
@@ -1854,6 +1980,10 @@ function Test-ADModuleAvailable {
 }
 
 function Show-MainMenu {
+    <#
+        顯示查詢功能的主選單（[1]～[8]）。
+        參數 QuitLabel：[Q] 的文字；從上層選單進入時是「返回上一層」，獨立執行時是「離開」
+    #>
     param([string]$QuitLabel = '離開')
     Write-Section '查詢（唯讀）'
     $items = @(
@@ -1921,13 +2051,18 @@ function Start-ADPermissionQuery {
     }
 }
 
+# ---------------------------------------------------------------------------
+# 12. 匯出給外部使用的函式
+#     前半段是查詢功能（也可以在其他腳本中 Import-Module 後直接呼叫），
+#     後半段是共用的顯示 / 輸入函式，給 ADManagement.psm1 使用。
+# ---------------------------------------------------------------------------
 Export-ModuleMember -Function Start-ADPermissionQuery, Set-ADPermissionQueryOption, Get-PathPermission, Get-GroupMemberDetail,
 Find-UserPathAccess, Get-SubfolderPermissionDiff, Export-QueryReport, Select-ByKeyword, Format-ForDisplay,
 Convert-FileSystemRight, Convert-InheritanceToText, Resolve-AclIdentity, Get-PathAclInfo,
 Find-ADGroupByName, Find-ADUserByKeyword, Find-ADComputerByName, Get-PrincipalGroupDetail, Get-ADUserInfo,
 Get-ADComputerInfo, Compare-ADUserGroup, Find-GroupFolderUsage,
 # 以下為共用的顯示 / 輸入函式，供 ADManagement.psm1 使用
-Show-Banner, Test-ADModuleAvailable, Show-Table, Show-Result, Show-Options, Show-InfoBlock, Write-Status, Write-Section,
+Get-ADToolVersion, Show-Banner, Test-ADModuleAvailable, Show-Table, Show-Result, Show-Options, Show-InfoBlock, Write-Status, Write-Section,
 Read-Choice, Read-YesNo, Select-OneItem, Select-GroupInteractive, Read-ExportChoice, Write-QueryLog, Get-SamFromInput,
 Get-ADServerParam, Get-DefaultExportFolder, Get-SafeFileName, Get-DisplayWidth, Format-Cell, ConvertTo-LdapFilterValue,
 Invoke-ListMenu
