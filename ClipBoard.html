@@ -76,7 +76,7 @@ aside{position:sticky;top:20px;display:flex;flex-direction:column;gap:16px}
 .lbl .add .ic{width:14px;height:14px;stroke-width:2.6}
 
 .cats{position:relative;display:flex;flex-direction:column;gap:2px;margin:0 -8px}
-.cat-pill{position:absolute;left:0;right:0;top:0;height:42px;border-radius:14px;background:var(--ink);transition:transform .7s var(--spring),height .4s var(--smooth);pointer-events:none}
+.cat-pill{position:absolute;left:var(--pl,0px);right:0;top:0;height:42px;border-radius:14px;background:var(--ink);transition:transform .7s var(--spring),height .4s var(--smooth),left .5s var(--spring);pointer-events:none}
 .cat-pill.still{transition:none}
 .cat{position:relative;z-index:1;display:flex;align-items:center;gap:10px;height:42px;padding:0 8px 0 12px;border-radius:14px;font-weight:600;cursor:pointer;transition:color .3s,background .25s,box-shadow .25s;text-align:left;width:100%}
 .cat:not(.on):hover{background:var(--soft)}
@@ -86,6 +86,19 @@ aside{position:sticky;top:20px;display:flex;flex-direction:column;gap:16px}
 .cat[draggable="true"]:active{cursor:grabbing}
 .cat.dragging{opacity:.35}
 .cats.sorting .cat:not(.dragging):hover{background:none}
+.cat.tree{padding-left:calc(12px + var(--d,0)*18px)}
+.cat.pop{animation:pop .5s var(--spring) both}
+.cat .tw{width:18px;height:18px;display:grid;place-items:center;flex:none;border-radius:6px;color:var(--c);transition:background .2s}
+.cat .tw .ic{width:14px;height:14px;stroke-width:3;transition:transform .45s var(--spring)}
+.cat .tw.open .ic{transform:rotate(90deg)}
+.cat .tw:hover{background:var(--soft)}
+.cat.on .tw:hover{background:rgba(127,127,127,.25)}
+.cat.ins-in{box-shadow:inset 0 0 0 2px var(--accent);background:rgba(43,217,107,.12)}
+.cat.ins-before::after,.cat.ins-after::after{content:'';position:absolute;left:calc(8px + var(--d,0)*18px);right:8px;height:3px;border-radius:3px;background:var(--accent);pointer-events:none}
+.cat.ins-before::after{top:-2.5px}
+.cat.ins-after::after{bottom:-2.5px}
+.cat.ins-kid::after{left:calc(8px + (var(--d,0) + 1)*18px)}
+.tag .pp{font-weight:500;opacity:.55}
 .cat .dot{width:10px;height:10px;border-radius:50%;background:var(--c);flex:none;margin:0 4px}
 .cat .ic{width:18px;height:18px}
 .cat .nm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -302,6 +315,11 @@ textarea.inp{height:150px;min-height:110px;max-height:46vh;padding:12px 14px;res
   .cat{flex:none;width:auto;height:38px;padding:0 14px 0 12px;background:var(--soft)}
   .cat.on{background:var(--ink)}
   .cat .ed{display:none}
+  .cat.tree{padding-left:12px}
+  .cat.sub{height:34px;align-self:center;font-size:13px}
+  .cat.ins-before::after,.cat.ins-after::after,.cat.ins-kid::after{top:6px;bottom:6px;width:3px;height:auto;right:auto}
+  .cat.ins-before::after{left:-5px}
+  .cat.ins-after::after,.cat.ins-kid::after{left:auto;right:-5px}
   .keys-card{display:none}
   .tools-card{padding:14px}
   .tools-card .lbl{display:none}
@@ -340,6 +358,7 @@ textarea.inp{height:150px;min-height:110px;max-height:46vh;padding:12px 14px;res
   <symbol id="up" viewBox="0 0 24 24"><path d="M12 15V4M7 9l5-5 5 5M5 20h14"/></symbol>
   <symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
   <symbol id="clip" viewBox="0 0 24 24"><rect x="5.5" y="5" width="13" height="16" rx="2.5"/><rect x="9" y="3" width="6" height="4" rx="1.5"/><path d="M9 12h6M9 16h4"/></symbol>
+  <symbol id="chev" viewBox="0 0 24 24"><path d="M9 5.5l6.5 6.5L9 18.5"/></symbol>
   <symbol id="ext" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v4.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10"/></symbol>
   <symbol id="folder" viewBox="0 0 24 24"><path d="M3.5 7.5a2 2 0 0 1 2-2H10l2 2h6.5a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></symbol>
   <symbol id="file" viewBox="0 0 24 24"><path d="M7 3h7l4 4v14H7zM14 3v4h4"/></symbol>
@@ -384,7 +403,9 @@ textarea.inp{height:150px;min-height:110px;max-height:46vh;padding:12px 14px;res
         <div>卡片間移動<span><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd></span></div>
         <div>編輯／釘選／刪除<span><kbd>E</kbd><kbd>P</kbd><kbd>Del</kbd></span></div>
         <div>分類排序（或直接拖曳）<span><kbd>Alt</kbd><kbd>↑</kbd><kbd>↓</kbd></span></div>
-        <div>逐行模式／開啟連結<span><kbd>L</kbd><kbd>O</kbd></span></div>
+        <div>變成子分類／移回上層<span><kbd>Alt</kbd><kbd>→</kbd><kbd>←</kbd></span></div>
+        <div>展開／收合子分類<span><kbd>→</kbd><kbd>←</kbd></span></div>
+        <div>逐行模式／開啟或複製路徑<span><kbd>L</kbd><kbd>O</kbd></span></div>
         <div>進入逐行、逐行移動<span><kbd>Tab</kbd><kbd>↑</kbd><kbd>↓</kbd></span></div>
       </div>
     </section>
@@ -440,6 +461,10 @@ function normalize(d){
   d.items=Array.isArray(d.items)?d.items.filter(i=>i&&i.id&&typeof i.content==='string'):[];
   d.items.forEach(i=>{i.title=typeof i.title==='string'?i.title:'';i.count=+i.count||0;i.last=+i.last||0;i.created=+i.created||Date.now();i.pin=!!i.pin;i.priv=!!i.priv;i.lines=!!i.lines;if(i.cat&&!d.cats.some(c=>c.id===i.cat))i.cat=null});
   d.cats.forEach((c,k)=>{if(!c.color)c.color=COLORS[k%COLORS.length]});
+  // 階層：上層不存在或指向自己就放回最上層；有循環就打斷
+  const ids=new Set(d.cats.map(c=>c.id));
+  d.cats.forEach(c=>{c.fold=!!c.fold;if(!c.parent||!ids.has(c.parent)||c.parent===c.id)c.parent=null});
+  d.cats.forEach(c=>{const seen=new Set([c.id]);let q=c.parent;while(q){if(seen.has(q)){c.parent=null;break}seen.add(q);q=d.cats.find(x=>x.id===q)?.parent||null}});
   d.prefs=Object.assign({sort:'manual',cat:'all'},d.prefs||{});
   return d;
 }
@@ -483,6 +508,14 @@ function save(){
 }
 
 const catById=id=>db.cats.find(c=>c.id===id);
+/* ---------- 分類階層：parent 指向上層，同一層的順序就是 db.cats 裡的先後 ---------- */
+const kidsOf=pid=>db.cats.filter(c=>(c.parent||null)===(pid||null));
+function catTree(){const out=[];const walk=(pid,d)=>kidsOf(pid).forEach(c=>{out.push({c,d});walk(c.id,d+1)});walk(null,0);return out}
+function descOf(id){const out=[];const walk=p=>kidsOf(p).forEach(c=>{out.push(c.id);walk(c.id)});walk(id);return out}
+function ancOf(id){const out=[];let c=catById(id);while(c&&c.parent&&out.length<64){out.push(c.parent);c=catById(c.parent)}return out}
+const catPath=id=>[...ancOf(id).reverse(),id].map(x=>catById(x)?.name||'').join(' › ');
+// 標籤上的名稱：子分類前面淡淡顯示上層
+const tagName=c=>(c.parent?`<small class="pp">${esc(catPath(c.parent))} › </small>`:'')+esc(c.name);
 const firstLine=s=>(s.split('\n').find(l=>l.trim())||'').trim();
 const titleOf=it=>it.title.trim()||firstLine(it.content).slice(0,40)||'（空白）';
 
@@ -505,7 +538,7 @@ const unq=s=>s.trim().replace(/^"(.+)"$/,'$1').replace(/^'(.+)'$/,'$1');
 // 整段文字是不是一個網址／資料夾／檔案；是的話回傳 {kind,url}
 function linkOf(str){
   const s=unq(str);if(!s||s.includes('\n'))return null;
-  if(/^(https?:\/\/|www\.)\S+$/i.test(s))return {kind:'web',url:/^www\./i.test(s)?'https://'+s:s};
+  if(/^(https?:\/\/|www\.)\S+$/i.test(s))return {kind:'web',url:/^www\./i.test(s)?'https://'+s:s,path:s};
   let url=null;
   if(/^file:\/\/\S/i.test(s))url=s.replace(/ /g,'%20');
   else if(/^[a-zA-Z]:[\\/]/.test(s))url='file:///'+s[0].toUpperCase()+':/'+s.slice(3).split(/[\\/]/).map(encodeURIComponent).join('/');
@@ -513,11 +546,15 @@ function linkOf(str){
   else if(UNIX_ROOT.test(s))url='file://'+s.split('/').map(encodeURIComponent).join('/');
   if(!url)return null;
   const last=s.replace(/[\\/]+$/,'').split(/[\\/]/).pop();
-  return {kind:!/[\\/]$/.test(s)&&/\.[a-z0-9]{1,8}$/i.test(last)?'file':'folder',url};
+  return {kind:!/[\\/]$/.test(s)&&/\.[a-z0-9]{1,8}$/i.test(last)?'file':'folder',url,path:s};
 }
 const firstURL=s=>{const m=s.match(URL_PART);return m?linkOf(m[1]):null};
-const KIND={web:['ext','開啟網頁'],folder:['folder','在瀏覽器開啟這個資料夾'],file:['file','在瀏覽器開啟這個檔案']};
-const linkAttrs=L=>`href="${esc(L.url)}" target="_blank" rel="noopener noreferrer" data-kind="${L.kind}" title="${KIND[L.kind][1]}"`;
+const RUN_TIP=IS_MAC?'在 Finder 按 ⌘⇧G 貼上':'按 Win+R 貼上';
+const KIND={web:['ext','開啟網頁'],folder:['folder',`複製資料夾路徑（${RUN_TIP}就能開啟）`],file:['file',`複製檔案路徑（${RUN_TIP}就能開啟）`]};
+// 網址：新分頁開啟；本機路徑：點一下複製路徑
+const linkAttrs=L=>L.kind==='web'
+  ?`href="${esc(L.url)}" target="_blank" rel="noopener noreferrer" data-kind="web" title="${KIND.web[1]}"`
+  :`href="#" data-kind="${L.kind}" data-path="${esc(L.path)}" title="${KIND[L.kind][1]}"`;
 // 「名稱：內容」→ {k,v}；網址、時間（10:30）、磁碟代號（C:\）不算
 function splitLabel(line){
   const m=line.match(/^\s*([^:：\n]{1,20}?)\s*(?:：|:\s)\s*(\S.*)$/);
@@ -558,13 +595,13 @@ function inCat(it,cat){
   if(cat==='all')return true;
   if(cat==='pin')return it.pin;
   if(cat==='none')return !it.cat;
-  return it.cat===cat;
+  return it.cat===cat||(!!it.cat&&ancOf(it.cat).includes(cat)); // 上層分類也看得到子分類的內容
 }
 function visible(){
   const t=terms();
   let list=db.items.filter(it=>inCat(it,state.cat));
   if(t.length)list=list.filter(it=>{
-    const hay=(it.title+'\n'+(it.priv?'':it.content)+'\n'+(catById(it.cat)?.name||'')).toLowerCase();
+    const hay=(it.title+'\n'+(it.priv?'':it.content)+'\n'+(it.cat?catPath(it.cat):'')).toLowerCase();
     return t.every(w=>hay.includes(w));
   });
   const idx=new Map(db.items.map((it,i)=>[it.id,i]));
@@ -629,11 +666,17 @@ const grid=$('#grid'), catsEl=$('#cats');
 
 function renderCats(){
   const cnt=id=>db.items.filter(it=>inCat(it,id)).length;
+  // 選到的分類被收在裡面時，展開它的上層
+  if(catById(state.cat))ancOf(state.cat).forEach(id=>{const a=catById(id);if(a)a.fold=false});
   const rows=[
     `<button class="cat" data-cat="all" type="button">${ic('i-all')}<span class="nm">全部</span><span class="n num">${db.items.length}</span></button>`,
     `<button class="cat" data-cat="pin" type="button">${ic('star')}<span class="nm">釘選</span><span class="n num">${cnt('pin')}</span></button>`,
     `<i class="sep"></i>`,
-    ...db.cats.map(c=>`<button class="cat" data-cat="${c.id}" type="button" draggable="true" title="拖曳可調整順序（或 Alt＋↑↓）" style="--c:${c.color}"><i class="dot"></i><span class="nm">${esc(c.name)}</span><span class="n num">${cnt(c.id)}</span><span class="ed" data-edit="${c.id}" title="編輯分類">${ic('edit')}</span></button>`),
+    ...catTree().filter(({c})=>!ancOf(c.id).some(id=>catById(id)?.fold)).map(({c,d})=>{
+      const kids=kidsOf(c.id).length;
+      const tw=kids?`<span class="tw${c.fold?'':' open'}" data-fold="${c.id}" title="${c.fold?'展開':'收合'}子分類">${ic('chev')}</span>`:'<i class="dot"></i>';
+      return `<button class="cat tree${d?' sub':''}" data-cat="${c.id}" data-d="${d}" type="button" draggable="true" title="拖曳可調整順序，拖到別的分類中間就變成它的子分類" style="--c:${c.color};--d:${d}">${tw}<span class="nm">${esc(c.name)}</span><span class="n num">${cnt(c.id)}</span><span class="ed" data-edit="${c.id}" title="編輯分類">${ic('edit')}</span></button>`;
+    }),
   ];
   const none=cnt('none');
   if(none)rows.push(`<button class="cat" data-cat="none" type="button" style="--c:var(--mute)"><i class="dot"></i><span class="nm">未分類</span><span class="n num">${none}</span></button>`);
@@ -650,6 +693,7 @@ function movePill(instant){
   const on=$('.cat.on',catsEl),pill=$('.cat-pill',catsEl);
   if(!on||!pill)return;
   pill.classList.toggle('still',!!instant);
+  pill.style.setProperty('--pl',(+on.dataset.d||0)*18+'px');
   pill.style.transform=`translateY(${on.offsetTop}px)`;pill.style.height=on.offsetHeight+'px';
   if(instant){pill.offsetWidth;pill.classList.remove('still')}
   if(getComputedStyle(catsEl).flexDirection==='row')on.scrollIntoView({block:'nearest',inline:'nearest',behavior:instant?'auto':'smooth'});
@@ -665,7 +709,7 @@ function cardHTML(it,i,t){
   const multi=linesOf(it.content).length>1, lineMode=it.lines&&multi;
   const L=linkOf(expand(it.content));
   return `<article class="item" tabindex="0" draggable="true" data-id="${it.id}" style="--i:${i}">
-    <div class="it-h">${i<9?`<kbd class="it-k">${i+1}</kbd>`:''}<div class="it-t">${hl(titleOf(it),t)}</div>${showCat?`<span class="it-cat" style="--c:${c.color}"><i></i>${esc(c.name)}</span>`:''}<button class="pin${it.pin?' on':''}" data-act="pin" type="button" title="${it.pin?'取消釘選':'釘選到最前面'}">${ic('star')}</button></div>
+    <div class="it-h">${i<9?`<kbd class="it-k">${i+1}</kbd>`:''}<div class="it-t">${hl(titleOf(it),t)}</div>${showCat?`<span class="it-cat" title="${esc(catPath(c.id))}" style="--c:${c.color}"><i></i>${esc(c.name)}</span>`:''}<button class="pin${it.pin?' on':''}" data-act="pin" type="button" title="${it.pin?'取消釘選':'釘選到最前面'}">${ic('star')}</button></div>
     ${lineMode?`<div class="it-c lines${it.priv?' priv':''}">${previewHTML(it,t)}</div>`:`<div class="it-c${it.priv?' priv':''}"><div class="tx">${previewHTML(it,t)}</div></div>`}
     <div class="it-f"><small class="meta">${metaHTML(it)}</small>${L?`<a class="ib op" ${linkAttrs(L)}>${ic(KIND[L.kind][0])}</a>`:''}${multi?`<button class="ib rows${it.lines?' on':''}" data-act="lines" type="button" title="${it.lines?'改回整段複製':'每行分開複製'}">${ic('rows')}</button>`:''}<button class="ib" data-act="edit" type="button" title="編輯 (E)">${ic('edit')}</button><button class="ib del" data-act="del" type="button" title="刪除 (Del)">${ic('trash')}</button><button class="cp" data-act="copy" type="button"><span class="s1">${ic('copy')}複製</span><span class="s2">${ic('check')}已複製</span></button></div>
   </article>`;
@@ -736,12 +780,16 @@ function toggleLines(it){
   const el=cardOf(it.id);if(el)el.focus({preventScroll:true});
   toast(it.lines?'每一行可以分開複製了':'改回整段複製','check',{key:'lines',ms:1500,sub:it.lines?'「名稱：內容」只會複製冒號後面；Shift＋點一下複製整行':''});
 }
-// 點連結：讓瀏覽器照常開新分頁，本機路徑再補充說明
-function onOpen(a){
+// 點連結：網址照常開新分頁；本機路徑改成複製（網頁無法替你按 Win+R）
+async function onOpen(a,e,it){
   const kind=a.dataset.kind;
   if(kind==='web')return;
-  toast(kind==='folder'?'已在新分頁開啟資料夾':'已在新分頁開啟檔案',KIND[kind][0],{key:'open',ms:4200,
-    sub:IS_MAC?'要用 Finder 開：複製路徑後在 Finder 按 ⌘⇧G 貼上':'要用檔案總管或原本的程式開：複製路徑後按 Win+R 貼上 → Enter'});
+  e.preventDefault();
+  if(!await writeClip(a.dataset.path)){toast('複製失敗，瀏覽器不允許存取剪貼簿','x',{bad:true});return}
+  if(it){it.count++;it.last=Date.now();save();const el=cardOf(it.id);if(el)$('.meta',el).innerHTML=metaHTML(it)}
+  const row=a.closest('.ln');if(row)flashRow(row);
+  toast(kind==='folder'?'已複製資料夾路徑':'已複製檔案路徑',KIND[kind][0],{key:'copy',ms:5000,
+    sub:IS_MAC?'在 Finder 按 ⌘⇧G → 貼上 → Enter 就能前往':'按 Win+R → Ctrl+V → Enter 就能開啟'});
 }
 function togglePin(it){
   it.pin=!it.pin;save();
@@ -789,7 +837,7 @@ ov.addEventListener('click',e=>{if(e.target===ov&&downOnOv){modal&&modal.dirty()
 
 function chipsHTML(sel){
   return [`<button type="button" class="tag${!sel?' on':''}" data-pick="" style="--c:var(--mute)">${ic('check')}<i></i>未分類</button>`,
-    ...db.cats.map(c=>`<button type="button" class="tag${sel===c.id?' on':''}" data-pick="${c.id}" style="--c:${c.color}">${ic('check')}<i></i>${esc(c.name)}</button>`),
+    ...catTree().map(({c})=>`<button type="button" class="tag${sel===c.id?' on':''}" data-pick="${c.id}" style="--c:${c.color}">${ic('check')}<i></i>${tagName(c)}</button>`),
     `<button type="button" class="tag new" data-newchip="1">${ic('plus')}新分類</button>`].join('');
 }
 function openItem(id,preset={}){
@@ -799,7 +847,7 @@ function openItem(id,preset={}){
   const init={title:it?it.title:(preset.title||''),content:it?it.content:(preset.content||'')};
   openModal(`<h3>${it?'編輯內容':'新增內容'}<button class="x" type="button" data-close="1" title="關閉 (Esc)">${ic('x')}</button></h3>
     <div class="fld"><div class="lbl">內容<b class="cnt num" id="mCnt"></b></div><textarea class="inp" id="mContent" placeholder="要複製的文字，可以多行" spellcheck="false"></textarea>
-      <p class="hint">插入會自動帶入的變數：<code data-var="{{date}}">日期</code> <code data-var="{{time}}">時間</code> <code data-var="{{weekday}}">星期</code><br>網址、資料夾或檔案路徑（例如 C:\\報告\\2026.xlsx）會變成可以點的連結</p></div>
+      <p class="hint">插入會自動帶入的變數：<code data-var="{{date}}">日期</code> <code data-var="{{time}}">時間</code> <code data-var="{{weekday}}">星期</code><br>網址點一下就開啟；資料夾或檔案路徑（例如 C:\\報告\\2026.xlsx）點一下會複製，再按 Win+R 貼上就能開啟</p></div>
     <div class="fld"><div class="lbl">標題<b>可留空，會用內容第一行</b></div><input class="inp" id="mTitle" maxlength="80" autocomplete="off"></div>
     <div class="fld"><div class="lbl">分類</div><div class="chips" id="mChips">${chipsHTML(sel)}</div></div>
     <div class="row" id="mLines" style="margin-bottom:8px"><div>每行分開複製<small>每一行都能單獨複製；「名稱：內容」只複製冒號後面</small></div><i class="sw${lines?' on':''}"></i></div>
@@ -873,19 +921,31 @@ function openCat(id){
   const c=id?catById(id):null;
   let color=c?c.color:COLORS[db.cats.length%COLORS.length];
   const n=c?db.items.filter(i=>i.cat===c.id).length:0;
+  const kidN=c?kidsOf(c.id).length:0, up=c&&c.parent?catById(c.parent):null;
+  let parent=c?c.parent||null:null;
+  const no=new Set(c?[c.id,...descOf(c.id)]:[]); // 不能放到自己或自己的子分類底下
+  const cands=catTree().filter(({c:x})=>!no.has(x.id));
+  const parHTML=()=>[`<button type="button" class="tag${!parent?' on':''}" data-par="" style="--c:var(--mute)">${ic('check')}<i></i>最上層</button>`,
+    ...cands.map(({c:x})=>`<button type="button" class="tag${parent===x.id?' on':''}" data-par="${x.id}" style="--c:${x.color}">${ic('check')}<i></i>${tagName(x)}</button>`)].join('');
+  const delHint=[n?`這個分類裡的 ${n} 則內容會移到「${up?esc(up.name):'未分類'}」`:'',kidN?`底下的 ${kidN} 個子分類會往上移一層`:''].filter(Boolean).join('，');
   openModal(`<h3>${c?'編輯分類':'新增分類'}<button class="x" type="button" data-close="1" title="關閉 (Esc)">${ic('x')}</button></h3>
     <div class="fld"><div class="lbl">名稱</div><input class="inp" id="cName" maxlength="20" placeholder="例如：客服回覆" autocomplete="off"></div>
     <div class="fld"><div class="lbl">顏色</div><div class="swatches" id="cSw">${COLORS.map(x=>`<button type="button" data-c="${x}" style="--c:${x}" class="${x===color?'on':''}" title="${x}"></button>`).join('')}</div></div>
+    ${cands.length||parent?`<div class="fld"><div class="lbl">放在<b>選一個分類就會變成它的子分類</b></div><div class="chips" id="cPar">${parHTML()}</div></div>`:''}
     <div class="mf">${c?`<button class="btn danger sm" type="button" id="cDel">${ic('trash')}<span>刪除分類</span></button>`:''}<span class="sp"></span><button class="btn line sm" type="button" data-close="1">取消</button><button class="btn sm" type="button" id="cSave">${ic('check')}儲存</button></div>
-    ${c&&n?`<p class="hint">刪除後，這個分類裡的 ${n} 則內容會移到「未分類」，不會被刪掉。</p>`:''}`,
+    ${c&&delHint?`<p class="hint">刪除後，${delHint}，不會被刪掉。</p>`:''}`,
   {
-    dirty:()=>name.value.trim()!==(c?c.name:''),
+    dirty:()=>name.value.trim()!==(c?c.name:'')||parent!==(c?c.parent||null:null),
     save(){
       const v=name.value.trim();
       if(!v){name.classList.add('bad');name.focus();shake();return}
-      const dup=db.cats.find(x=>x.name===v&&x!==c);
-      if(dup){name.classList.add('bad');shake();toast('已經有同名的分類了','x',{bad:true});return}
-      if(c){c.name=v;c.color=color}else{const nc={id:uid(),name:v,color};db.cats.push(nc);state.cat=nc.id}
+      const dup=db.cats.find(x=>x.name===v&&x!==c&&(x.parent||null)===parent);
+      if(dup){name.classList.add('bad');shake();toast(parent?'這個分類底下已經有同名的分類了':'已經有同名的分類了','x',{bad:true});return}
+      if(parent)catById(parent).fold=false;
+      if(c){
+        c.name=v;c.color=color;
+        if((c.parent||null)!==parent){c.parent=parent;db.cats.splice(db.cats.indexOf(c),1);db.cats.push(c)} // 換上層 → 排在新上層的最後
+      }else{const nc={id:uid(),name:v,color,parent,fold:false};db.cats.push(nc);state.cat=nc.id}
       if(!save()){closeModal();return}closeModal();render(!c);toast(c?'分類已更新':`已新增分類「${v}」`);
     }
   });
@@ -893,13 +953,19 @@ function openCat(id){
   name.addEventListener('input',()=>name.classList.remove('bad'));
   name.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();modal.save()}});
   $('#cSw').addEventListener('click',e=>{const b=e.target.closest('[data-c]');if(!b)return;color=b.dataset.c;$$('#cSw button').forEach(x=>x.classList.toggle('on',x===b))});
+  const par=$('#cPar');
+  if(par)par.addEventListener('click',e=>{const b=e.target.closest('[data-par]');if(!b)return;parent=b.dataset.par||null;$$('[data-par]',par).forEach(x=>x.classList.toggle('on',x===b))});
   $('#cSave').addEventListener('click',()=>modal.save());
   const del=$('#cDel');
   if(del)del.addEventListener('click',()=>{
     if(!del.classList.contains('arm')){del.classList.add('arm');$('span',del).textContent='再按一次確認';setTimeout(()=>{if(del.isConnected){del.classList.remove('arm');$('span',del).textContent='刪除分類'}},3000);return}
-    db.items.forEach(i=>{if(i.cat===c.id)i.cat=null});
-    db.cats=db.cats.filter(x=>x!==c);
-    if(state.cat===c.id)state.cat='all';
+    const to=c.parent||null, kids=kidsOf(c.id);
+    db.items.forEach(i=>{if(i.cat===c.id)i.cat=to});
+    kids.forEach(x=>x.parent=to);
+    // 子分類接在原本的位置
+    db.cats=db.cats.filter(x=>!kids.includes(x));
+    db.cats.splice(db.cats.indexOf(c),1,...kids);
+    if(state.cat===c.id)state.cat=to||'all';
     if(!save()){closeModal();return}closeModal();render(true);toast(`已刪除分類「${c.name}」`,'trash');
   });
 }
@@ -910,7 +976,7 @@ grid.addEventListener('click',e=>{
   if(e.target.closest('[data-empty]')){openItem(null,state.q?{title:state.q}:{});return}
   const el=e.target.closest('.item');if(!el)return;
   const it=itemById(el.dataset.id);if(!it)return;
-  const a=e.target.closest('a[data-kind]');if(a){onOpen(a);return}
+  const a=e.target.closest('a[data-kind]');if(a){onOpen(a,e,it);return}
   const row=e.target.closest('.ln');if(row){copyLine(it,+row.dataset.line,e.shiftKey,row);return}
   const act=e.target.closest('[data-act]')?.dataset.act||'copy';
   const b=e.target.closest('button');if(b){b.classList.add('tap');setTimeout(()=>b.classList.remove('tap'),160)}
@@ -989,12 +1055,14 @@ grid.addEventListener('dragend',()=>{
   dragId=null;moved=false;
   $$('.cat.drop',catsEl).forEach(x=>x.classList.remove('drop'));
 });
-/* ---------- 分類拖曳排序 ---------- */
-let catDrag=null,catMoved=false,catSwap=0;
-const catRows=()=>$$('.cat[draggable="true"]',catsEl);
+/* ---------- 分類拖曳：上下緣＝排在前／後，中間＝放進去變成子分類 ---------- */
+let catDrag=null,catDrop=null,catDone=false;
+const INS=['ins-before','ins-after','ins-in','ins-kid'];
+const clearIns=()=>$$('.cat.ins-before,.cat.ins-after,.cat.ins-in',catsEl).forEach(x=>x.classList.remove(...INS));
+const rowMode=()=>getComputedStyle(catsEl).flexDirection==='row';
 catsEl.addEventListener('dragstart',e=>{
-  const row=e.target.closest('.cat[draggable="true"]');if(!row)return;
-  catDrag=row.dataset.cat;catMoved=false;
+  const row=e.target.closest('.cat.tree');if(!row)return;
+  catDrag=row.dataset.cat;catDrop=null;catDone=false;
   e.dataTransfer.effectAllowed='move';
   e.dataTransfer.setData('application/x-clipbox-cat',catDrag);
   e.dataTransfer.setData('text/plain',catById(catDrag)?.name||'');
@@ -1002,43 +1070,88 @@ catsEl.addEventListener('dragstart',e=>{
 });
 function catDragOver(e){
   if(!catDrag)return false;
-  e.preventDefault();e.dataTransfer.dropEffect='move';
-  const over=e.target.closest('.cat[draggable="true"]'),me=catsEl.querySelector(`.cat[data-cat="${catDrag}"]`);
-  if(!over||!me||over===me||performance.now()-catSwap<150)return true;
-  const rows=catRows(),a=rows.indexOf(me),b=rows.indexOf(over);
-  catSwap=performance.now();catMoved=true;
-  flipIn(catsEl,'.cat','cat',()=>over[a<b?'after':'before'](me));
-  movePill();
+  e.preventDefault();
+  const row=e.target.closest('.cat.tree'),id=row?.dataset.cat;
+  let pos=null;
+  if(row&&id!==catDrag&&!descOf(catDrag).includes(id)){
+    const r=row.getBoundingClientRect(),f=rowMode()?(e.clientX-r.left)/r.width:(e.clientY-r.top)/r.height;
+    pos=f<.28?'before':f>.72?'after':'in';
+  }
+  e.dataTransfer.dropEffect=pos?'move':'none';
+  catDrop=pos?{id,pos}:null;
+  const t=pos&&catById(id), kid=pos==='after'&&!t.fold&&kidsOf(id).length>0; // 展開中的上層：放在下緣＝變成第一個子分類
+  const want=pos?['ins-'+pos].concat(kid?['ins-kid']:[]):[];
+  if(!row||INS.some(k=>row.classList.contains(k)!==want.includes(k))){clearIns();if(pos)row.classList.add(...want)}
   return true;
 }
-function commitCatOrder(){
-  const ids=catRows().map(r=>r.dataset.cat);
-  const before=db.cats.map(c=>c.id).join();
-  db.cats=ids.map(catById).filter(Boolean).concat(db.cats.filter(c=>!ids.includes(c.id)));
-  if(db.cats.map(c=>c.id).join()===before)return false;
-  save();return true;
+// 移動分類；回傳通知文字（沒變就回傳空字串）
+function moveCat(id,tid,pos){
+  const c=catById(id),t=catById(tid);
+  if(!c||!t||id===tid||descOf(id).includes(tid))return '';
+  const key=()=>JSON.stringify(db.cats.map(x=>[x.id,x.parent||null]));
+  const before=key(),oldParent=c.parent||null;
+  db.cats.splice(db.cats.indexOf(c),1);
+  const kids=kidsOf(tid);
+  if(pos==='in'){c.parent=tid;db.cats.push(c)}
+  else if(pos==='after'&&kids.length&&!t.fold){c.parent=tid;db.cats.splice(db.cats.indexOf(kids[0]),0,c)}
+  else{c.parent=t.parent||null;db.cats.splice(db.cats.indexOf(t)+(pos==='before'?0:1),0,c)}
+  if(c.parent)catById(c.parent).fold=false;
+  if(key()===before)return '';
+  if((c.parent||null)===oldParent)return '已調整分類順序';
+  return c.parent?`已把「${c.name}」放到「${catById(c.parent).name}」底下`:`「${c.name}」已移到最上層`;
+}
+function afterCatMove(msg,focusId){
+  if(!msg)return;
+  save();
+  flipIn(catsEl,'.cat','cat',()=>render());
+  if(focusId)catsEl.querySelector(`.cat[data-cat="${focusId}"]`)?.focus();
+  toast(msg,'check',{key:'catsort',ms:1800});
 }
 catsEl.addEventListener('dragend',()=>{
   if(!catDrag)return;
-  catsEl.classList.remove('sorting');
-  const changed=catMoved&&commitCatOrder();
-  catDrag=null;catMoved=false;
-  renderCats();
-  if(changed)toast('已調整分類順序','check',{key:'catsort',ms:1400});
+  const id=catDrag,drop=catDone&&catDrop;
+  catDrag=null;catDrop=null;catDone=false;
+  clearIns();catsEl.classList.remove('sorting');
+  catsEl.querySelector(`.cat[data-cat="${id}"]`)?.classList.remove('dragging');
+  if(drop)afterCatMove(moveCat(id,drop.id,drop.pos));
 });
-// 鍵盤：Alt＋↑↓（手機橫排時 Alt＋←→）
-catsEl.addEventListener('keydown',e=>{
-  const row=e.target.closest('.cat[draggable="true"]');
-  if(!row||!e.altKey||e.ctrlKey||e.metaKey)return;
-  const d={ArrowUp:-1,ArrowLeft:-1,ArrowDown:1,ArrowRight:1}[e.key];if(!d)return;
-  e.preventDefault();e.stopPropagation();
-  const i=db.cats.findIndex(c=>c.id===row.dataset.cat),j=i+d;
-  if(i<0||j<0||j>=db.cats.length)return;
-  [db.cats[i],db.cats[j]]=[db.cats[j],db.cats[i]];
+// 展開／收合；收合時選到的子分類會改成選它的上層
+function toggleFold(id,open){
+  const c=catById(id);if(!c||!kidsOf(id).length)return false;
+  const fold=open===undefined?!c.fold:!open;if(c.fold===fold)return false;
+  c.fold=fold;
+  const moveSel=fold&&descOf(id).includes(state.cat);
+  if(moveSel)state.cat=id;
   save();
-  flipIn(catsEl,'.cat','cat',()=>renderCats());
-  catsEl.querySelector(`.cat[data-cat="${row.dataset.cat}"]`)?.focus();
-  toast('已調整分類順序','check',{key:'catsort',ms:1200});
+  flipIn(catsEl,'.cat','cat',()=>moveSel?render():renderCats());
+  return true;
+}
+// 鍵盤：→← 展開收合；Alt＋↑↓ 同一層排序；Alt＋→ 放進上一個分類；Alt＋← 移回上一層
+catsEl.addEventListener('keydown',e=>{
+  const row=e.target.closest('.cat.tree');
+  if(!row||e.ctrlKey||e.metaKey||e.shiftKey)return;
+  const id=row.dataset.cat,c=catById(id);if(!c)return;
+  const refocus=()=>catsEl.querySelector(`.cat[data-cat="${id}"]`)?.focus();
+  if(!e.altKey){
+    if(e.key!=='ArrowRight'&&e.key!=='ArrowLeft')return;
+    const open=e.key==='ArrowRight';
+    if(toggleFold(id,open))refocus();
+    else if(!open&&c.parent)catsEl.querySelector(`.cat[data-cat="${c.parent}"]`)?.focus();
+    else return;
+    e.preventDefault();e.stopPropagation();return;
+  }
+  const sibs=kidsOf(c.parent),k=sibs.indexOf(c);
+  let msg='';
+  if(e.key==='ArrowUp'||e.key==='ArrowDown'){
+    const o=sibs[k+(e.key==='ArrowUp'?-1:1)];
+    if(o){const i=db.cats.indexOf(c),j=db.cats.indexOf(o);[db.cats[i],db.cats[j]]=[db.cats[j],db.cats[i]];msg='已調整分類順序'}
+  }else if(e.key==='ArrowRight'){
+    const prev=sibs[k-1];if(prev)msg=moveCat(id,prev.id,'in');
+  }else if(e.key==='ArrowLeft'){
+    if(c.parent)msg=moveCat(id,c.parent,'after-sib');
+  }else return;
+  e.preventDefault();e.stopPropagation();
+  afterCatMove(msg,id);
 });
 catsEl.addEventListener('dragover',e=>{
   if(catDragOver(e))return;
@@ -1049,7 +1162,7 @@ catsEl.addEventListener('dragover',e=>{
 });
 catsEl.addEventListener('dragleave',e=>{const row=e.target.closest('.cat');if(row&&!row.contains(e.relatedTarget))row.classList.remove('drop')});
 catsEl.addEventListener('drop',e=>{
-  if(catDrag){e.preventDefault();return}
+  if(catDrag){e.preventDefault();catDone=!!catDrop;return}
   const row=e.target.closest('.cat');if(!dragId||!row)return;
   e.preventDefault();row.classList.remove('drop');
   const it=itemById(dragId),k=row.dataset.cat;if(!it)return;
@@ -1063,12 +1176,13 @@ catsEl.addEventListener('drop',e=>{
 
 /* ---------- 事件：分類、排序、搜尋 ---------- */
 catsEl.addEventListener('click',e=>{
+  const fd=e.target.closest('[data-fold]');if(fd){e.stopPropagation();toggleFold(fd.dataset.fold);return}
   const ed=e.target.closest('[data-edit]');if(ed){e.stopPropagation();openCat(ed.dataset.edit);return}
   if(e.target.closest('[data-newcat]')){openCat(null);return}
   const row=e.target.closest('.cat');if(!row||row.dataset.cat===state.cat)return;
   state.cat=row.dataset.cat;save();render(true);
 });
-catsEl.addEventListener('dblclick',e=>{const row=e.target.closest('.cat');if(row&&catById(row.dataset.cat))openCat(row.dataset.cat)});
+catsEl.addEventListener('dblclick',e=>{if(e.target.closest('[data-fold]'))return;const row=e.target.closest('.cat');if(row&&catById(row.dataset.cat))openCat(row.dataset.cat)});
 $('#addCat').addEventListener('click',()=>openCat(null));
 $('#sort').addEventListener('click',e=>{
   const b=e.target.closest('[data-s]');if(!b||b.dataset.s===state.sort)return;
@@ -1123,7 +1237,11 @@ const exportData=()=>({app:'clipbox',version:1,exported:new Date().toISOString()
 function mergeIn(d){
   if(seeded){db=d;seeded=false;applyPrefs();return {add:d.items.length,skip:0}}
   const map={};
-  d.cats.forEach(c=>{let m=db.cats.find(x=>x.name===c.name);if(!m){m={id:uid(),name:c.name,color:c.color};db.cats.push(m)}map[c.id]=m.id});
+  // 先處理上層再處理子分類；同一個上層底下同名就視為同一個分類
+  const done=new Set(),order=[];
+  const visit=c=>{if(done.has(c.id))return;done.add(c.id);const p=d.cats.find(x=>x.id===c.parent);if(p)visit(p);order.push(c)};
+  d.cats.forEach(visit);
+  order.forEach(c=>{const pid=c.parent?map[c.parent]||null:null;let m=db.cats.find(x=>x.name===c.name&&(x.parent||null)===pid);if(!m){m={id:uid(),name:c.name,color:c.color,parent:pid,fold:!!c.fold};db.cats.push(m)}map[c.id]=m.id});
   let add=0,skip=0;
   d.items.forEach(i=>{
     if(db.items.some(x=>x.content===i.content&&x.title===i.title)){skip++;return}
@@ -1167,7 +1285,7 @@ function kv(mode,fn){
 const kvGet=k=>kv('readonly',st=>st.get(k)), kvPut=(k,v)=>kv('readwrite',st=>st.put(v,k)), kvDel=k=>kv('readwrite',st=>st.delete(k));
 // 只比對「內容」：複製次數、排序偏好改變不需要備份
 function sig(){
-  const str=JSON.stringify([db.cats,db.items.map(i=>[i.id,i.title,i.content,i.cat,i.pin,i.priv,i.lines])]);
+  const str=JSON.stringify([db.cats.map(c=>[c.id,c.name,c.color,c.parent||null]),db.items.map(i=>[i.id,i.title,i.content,i.cat,i.pin,i.priv,i.lines])]);
   let h1=0xdeadbeef,h2=0x41c6ce57;
   for(let i=0;i<str.length;i++){const c=str.charCodeAt(i);h1=Math.imul(h1^c,2654435761);h2=Math.imul(h2^c,1597334677)}
   h1=Math.imul(h1^(h1>>>16),2246822507)^Math.imul(h2^(h2>>>13),3266489909);
