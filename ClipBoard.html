@@ -1439,7 +1439,9 @@ async function downloadIco(){
 
 /* ---------- 快捷鍵開啟：Edge 應用程式模式捷徑 ---------- */
 function openShortcutHelp(){
-  const url=decodeURI(location.href.split('#')[0].split('?')[0]);
+  // Edge 的 --app 只接受英數字元：路徑有中文或空格時一定要保留 %XX 編碼，否則參數會被忽略、變成開新分頁
+  const url=location.href.split('#')[0].split('?')[0].replace(/[^\x21-\x7e]/gu,encodeURIComponent).replace(/"/g,'%22');
+  const wide=/[^\x00-\x7f]/.test(decodeURIComponent(location.pathname));
   const local=location.protocol==='file:';
   const cmd=`"C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe" --app="${url}"`;
   const tooLong=cmd.length>259;
@@ -1460,13 +1462,15 @@ function openShortcutHelp(){
         <div class="cmd"><code>${esc(icoPath)}</code><button class="btn ghost sm" type="button" id="icoDl">${ic('down')}下載圖示檔</button></div>
         <p class="hint" style="margin-top:6px">資料夾裡沒有 ClipBoard.ico 的話，按「下載圖示檔」，再把它移到上面這個資料夾。</p></div></li>
     </ol>
-    ${tooLong?`<div class="tip warn">這個檔案的路徑太長（超過 Windows 捷徑的 260 字上限）。請把 ClipBoard.html 移到比較短的位置，例如「文件」資料夾，再重新打開這個說明。</div>`:''}
+    ${tooLong?`<div class="tip warn">這個檔案的路徑太長（超過 Windows 捷徑的 260 字上限）${wide?'，中文資料夾名稱轉成捷徑用的格式後會變長很多':''}。請把 ClipBoard.html 移到比較短、${wide?'資料夾名稱是英文的':''}位置，例如 C:\\Users\\你的帳號\\Documents，再重新打開這個說明。</div>`:''}
+    ${wide&&!tooLong?`<p class="hint" style="margin:-4px 0 12px">指令裡的 %E5… 是路徑中的中文，這是正常的，請整段照貼、不要改成中文，否則 Edge 會改用一般分頁開啟。</p>`:''}
     <div class="tip">
       ・快速鍵只對放在<b>桌面</b>或<b>開始功能表</b>的捷徑有效。<br>
       ・每按一次快速鍵會開一個新視窗，資料都是同一份。<br>
       ・想要開機自動開啟：按 <kbd>Win</kbd>+<kbd>R</kbd> 輸入 <b>shell:startup</b>，把捷徑複製一份到開啟的資料夾。<br>
       ・第 2 步如果出現「找不到」，把指令裡的 <b>Program Files (x86)</b> 改成 <b>Program Files</b> 再試一次。<br>
-      ・不要移動 ClipBoard.html，否則捷徑會失效（資料不會不見，重新建立捷徑即可）。
+      ・移動 ClipBoard.html 後，捷徑要重新設定：用新位置的檔案打開這個說明，把指令複製到捷徑「內容」→「目標」。<br>
+      ・按快速鍵卻開在一般分頁：代表捷徑的「目標」沒有用這裡的指令，請重新複製貼上。
     </div>
     <div class="mf"><span class="sp"></span><button class="btn sm" type="button" data-close="1">完成</button></div>`,
   {dirty:()=>false,save(){closeModal()}});
