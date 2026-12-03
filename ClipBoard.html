@@ -675,7 +675,7 @@ function renderCats(){
     ...catTree().filter(({c})=>!ancOf(c.id).some(id=>catById(id)?.fold)).map(({c,d})=>{
       const kids=kidsOf(c.id).length;
       const tw=kids?`<span class="tw${c.fold?'':' open'}" data-fold="${c.id}" title="${c.fold?'展開':'收合'}子分類">${ic('chev')}</span>`:'<i class="dot"></i>';
-      return `<button class="cat tree${d?' sub':''}" data-cat="${c.id}" data-d="${d}" type="button" draggable="true" title="拖曳可調整順序，拖到別的分類中間就變成它的子分類" style="--c:${c.color};--d:${d}">${tw}<span class="nm">${esc(c.name)}</span><span class="n num">${cnt(c.id)}</span><span class="ed" data-edit="${c.id}" title="編輯分類">${ic('edit')}</span></button>`;
+      return `<button class="cat tree${d?' sub':''}" data-cat="${c.id}" data-d="${d}" type="button" draggable="true" title="${kids?'點一下展開／收合；':''}拖曳可調整順序，拖到別的分類中間就變成它的子分類" style="--c:${c.color};--d:${d}">${tw}<span class="nm">${esc(c.name)}</span><span class="n num">${cnt(c.id)}</span><span class="ed" data-edit="${c.id}" title="編輯分類">${ic('edit')}</span></button>`;
     }),
   ];
   const none=cnt('none');
@@ -1179,10 +1179,25 @@ catsEl.addEventListener('click',e=>{
   const fd=e.target.closest('[data-fold]');if(fd){e.stopPropagation();toggleFold(fd.dataset.fold);return}
   const ed=e.target.closest('[data-edit]');if(ed){e.stopPropagation();openCat(ed.dataset.edit);return}
   if(e.target.closest('[data-newcat]')){openCat(null);return}
-  const row=e.target.closest('.cat');if(!row||row.dataset.cat===state.cat)return;
-  state.cat=row.dataset.cat;save();render(true);
+  const row=e.target.closest('.cat');if(!row)return;
+  const id=row.dataset.cat,c=catById(id);
+  // 雙擊＝編輯分類。第一下會重畫列表，瀏覽器不會送出 dblclick，所以自己判斷
+  const now=performance.now(),last=catClick;catClick={id,t:now,fold:c?.fold};
+  if(c&&e.detail>0&&last.id===id&&now-last.t<450){
+    catClick={};
+    if(c.fold!==last.fold){c.fold=last.fold;save();renderCats()} // 把第一下的展開／收合還原
+    openCat(id);return;
+  }
+  if(c&&kidsOf(id).length){ // 有子分類：點一下展開、再點一下收合（同時選取它）
+    const sel=id!==state.cat;
+    state.cat=id;c.fold=!c.fold;save();
+    flipIn(catsEl,'.cat','cat',()=>sel?render(true):renderCats());
+    return;
+  }
+  if(id===state.cat)return;
+  state.cat=id;save();render(true);
 });
-catsEl.addEventListener('dblclick',e=>{if(e.target.closest('[data-fold]'))return;const row=e.target.closest('.cat');if(row&&catById(row.dataset.cat))openCat(row.dataset.cat)});
+let catClick={};
 $('#addCat').addEventListener('click',()=>openCat(null));
 $('#sort').addEventListener('click',e=>{
   const b=e.target.closest('[data-s]');if(!b||b.dataset.s===state.sort)return;
