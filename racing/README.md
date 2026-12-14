@@ -58,7 +58,7 @@ BLENDER=/path/to/blender ./racing/build_assets.sh
 - 本機測試：`cd racing/unity/Build/WebGL && python3 -m http.server 8000`，開 <http://localhost:8000>。
 - 也可以用 GitHub Actions 自動建置（`.github/workflows/racing-webgl.yml`）：在 repo 設定
   `UNITY_LICENSE`、`UNITY_EMAIL`、`UNITY_PASSWORD` 三個 Secrets 後，推到 master 就會建置並發佈到
-  GitHub Pages 的 `/racing/`。沒設定 Secrets 時這個流程會自動略過。
+  GitHub Pages。沒設定 Secrets 時這個流程會自動略過。
 
 建議用桌機 Chrome／Edge／Firefox 玩（需要 WebGL2）。
 

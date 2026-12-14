@@ -1,5 +1,5 @@
 # 用 GameCI 在雲端建置 Apex Formula 的 Unity WebGL 版，
-# 在 master 上成功時，連同 web/ 一起發佈到 GitHub Pages 的 /racing/ 路徑。
+# 在 master 上成功時，發佈到 GitHub Pages。
 #
 # 需要在 repo 的 Settings ▸ Secrets and variables ▸ Actions 設定：
 #   UNITY_LICENSE  （Unity 授權檔 .ulf 的完整內容；個人版也可以）
@@ -80,16 +80,13 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
-      - name: 設定快取版本
-        run: sed -i "s/const VERSION = 'v1';/const VERSION = '${GITHUB_SHA::8}';/" web/sw.js
       - uses: actions/download-artifact@v4
         with:
           name: apex-formula-webgl
-          path: web/racing
+          path: site
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: web
+          path: site
       - id: deployment
         uses: actions/deploy-pages@v4
