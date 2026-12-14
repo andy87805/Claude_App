@@ -79,6 +79,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
   if (url.origin !== location.origin) return; // 模型檔由 Transformers.js 自己存在瀏覽器裡
+  if (url.pathname.includes('/racing/')) return; // 賽車遊戲（Unity WebGL）不歸這個離線快取管
 
   // 網頁本身：先試網路（拿到最新版），離線時用快取
   if (request.mode === 'navigate') {

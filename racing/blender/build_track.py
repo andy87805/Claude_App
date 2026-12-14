@@ -1,0 +1,513 @@
+"""程序化建出整條賽道「Apex Valley Circuit」並匯出 FBX + 賽道資料 JSON。
+
+    blender -b -P racing/blender/build_track.py
+
+產出：
+    Assets/Art/Models/Track.fbx      路面、路緣石、緩衝區、護牆、地形、看台、維修區建築、門架、樹木模板
+    Assets/Resources/track.json      中心線、牆的位置、起跑格、樹木位置、DRS 區、電視攝影機位置
+物件名稱 = 路面種類（Road / Kerb / Apron / Grass / Gravel / Wall / TyreWall / Terrain…），
+Unity 端依照名稱掛上碰撞體與「抓地力 / 滾動阻力」設定。
+Marker_O / Marker_X / Marker_Y / Marker_Z 四個空物件讓 Unity 算出 Blender→Unity 的座標轉換。
+"""
+import json
+import math
+import os
+import sys
+
+import bpy
+import numpy as np
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import geom  # noqa: E402
+import track_layout as TL  # noqa: E402
+from common import OUT_DATA, OUT_MODELS, export_fbx, material, mesh_object, reset_scene  # noqa: E402
+
+HALF = TL.ROAD_WIDTH / 2
+KERB_W = 1.2
+APRON_W = 2.5
+RNG = np.random.default_rng(42)
+
+
+def smooth(a, w):
+    return TL.smooth_closed(np.asarray(a, float)[:, None], w)[:, 0]
+
+
+def dilate(mask, before, after):
+    n = len(mask)
+    out = np.zeros(n, bool)
+    idx = np.nonzero(mask)[0]
+    for i in idx:
+        out[np.arange(i - before, i + after + 1) % n] = True
+    return out
+
+
+class Track:
+    def __init__(self):
+        c = TL.build_centerline()
+        self.c = c
+        self.P = c["points"]
+        self.n = len(self.P)
+        self.left = np.column_stack([c["left"], np.zeros(self.n)])
+        self.k = c["curvature"]
+        self.tanb = np.tan(c["bank"])
+        self.s = c["s"]
+        self.L = c["length"]
+        n = self.n
+        R = 1.0 / np.maximum(np.abs(self.k), 1e-6)
+        corner = np.abs(self.k) > 1 / 220
+        # 路緣石：彎道兩側（前後延伸）
+        self.kerb = dilate(corner, 10, 12)
+        # 每側的緩衝區寬度與種類
+        self.zone = {}
+        self.wall = {}
+        for side in (1, -1):  # 1 = 左、-1 = 右
+            outside = np.sign(self.k) == -side
+            heavy = (np.abs(self.k) > 1 / 160) & outside
+            gravel = dilate(heavy, 10, 30)          # 外側、彎道出口方向延伸碎石區
+            width = np.where(gravel, 22.0, 11.0)
+            # 彎道內側不能超過轉彎半徑，避免網格反折
+            inside = np.sign(self.k) == side
+            limit = np.where(inside, 0.8 * R - HALF, 999.0)
+            limit = -np.convolve(np.concatenate([-limit[-15:], -limit, -limit[:15]]), np.ones(31) / 31, "valid")
+            limit = np.minimum.reduce([np.roll(limit, d) for d in range(-15, 16)])
+            width = np.minimum(width, np.maximum(limit, KERB_W + APRON_W + 2.5))
+            width = smooth(width, 12)
+            self.zone[side] = gravel
+            self.wall[side] = HALF + width
+        self.start_index = int(round(250 / TL.STEP))
+
+    # 中心線第 i 點、橫向 d 公尺、額外高度 dz 的位置（含傾斜）
+    def pos(self, i, d, dz=0.0):
+        i = np.asarray(i) % self.n
+        d = np.asarray(d, float)
+        return (self.P[i] + self.left[i] * d[..., None]
+                + np.array([0, 0, 1.0]) * (dz - d * self.tanb[i])[..., None])
+
+    def ribbon(self, name, cols, mask, mats, uv_fn, flip=False, smooth_shade=True):
+        """cols：每一欄為 (d 陣列, dz 陣列)，長度 n；mask[i]：第 i→i+1 段是否要產生面。
+        多產生一圈收尾點（i = n）讓 UV 在接縫處連續。"""
+        n = self.n
+        m = len(cols)
+        idx = np.arange(n + 1)
+        verts = []
+        for i in idx:
+            for d, dz in cols:
+                verts.append(self.pos(i, d[i % n], dz[i % n]))
+        verts = np.array(verts)
+        faces, uvs = [], []
+        for i in range(n):
+            if not mask[i]:
+                continue
+            for j in range(m - 1):
+                a, b = i * m + j, (i + 1) * m + j
+                f = [a, b, b + 1, a + 1]
+                corners = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)]
+                if flip:
+                    f = f[::-1]
+                    corners = corners[::-1]
+                faces.append(f)
+                uvs.append([uv_fn(ii, jj, verts[ii * m + jj]) for ii, jj in corners])
+        if not faces:
+            return None
+        return mesh_object(name, verts, faces, mats=mats, uvs=uvs, smooth=smooth_shade)
+
+
+def face_up(verts, faces):
+    """讓平放的面都朝上（Unity 會剔除背面）。"""
+    out = []
+    for f in faces:
+        a, b, c = (np.asarray(verts[i]) for i in f[:3])
+        out.append(tuple(f) if np.cross(b - a, c - a)[2] >= 0 else tuple(reversed(f)))
+    return out
+
+
+def const(v, n):
+    return np.full(n, float(v))
+
+
+def build_surfaces(t):
+    n = t.n
+    M = {
+        "road": material("Road", (0.2, 0.2, 0.2), 0, 0.7, tex="road"),
+        "kerb": material("Kerb", (0.8, 0.2, 0.2), 0, 0.5, tex="kerb"),
+        "apron": material("Apron", (0.16, 0.16, 0.16), 0, 0.8),
+        "grass": material("Grass", (0.1, 0.2, 0.05), 0, 0.9, tex="grass"),
+        "gravel": material("Gravel", (0.4, 0.37, 0.33), 0, 0.9, tex="gravel"),
+        "line": material("LinePaint", (0.9, 0.9, 0.88), 0, 0.5),
+    }
+    road_rep = t.L / round(t.L / TL.ROAD_WIDTH)
+    kerb_rep = t.L / round(t.L / 2.0)
+    zeros = np.zeros(n)
+    s_ext = np.append(t.s, t.L)
+
+    # 路面：7 欄（有路拱），U 橫跨路寬，V 沿賽道
+    ds = np.linspace(-HALF, HALF, 7)
+    crown = 0.06 * (1 - (ds / HALF) ** 2)
+    cols = [(const(d, n), const(z, n)) for d, z in zip(ds, crown)]
+    t.ribbon("Road", cols, np.ones(n, bool), [M["road"]],
+             lambda i, j, v: ((ds[j] + HALF) / TL.ROAD_WIDTH, s_ext[i] / road_rep))
+
+    # 路緣石（兩側），外緣略微墊高
+    for side in (1, -1):
+        d0, d1, d2 = HALF * side, (HALF + KERB_W * 0.7) * side, (HALF + KERB_W) * side
+        cols = [(const(d0, n), zeros), (const(d1, n), const(0.04, n)), (const(d2, n), const(0.05, n))]
+        if side < 0:
+            cols = cols[::-1]
+        uvf = (lambda i, j, v, side=side: ((j if side > 0 else 2 - j) / 2.0, s_ext[i] / kerb_rep))
+        t.ribbon(f"Kerb_{'L' if side > 0 else 'R'}", cols, t.kerb, [M["kerb"]], uvf, smooth_shade=False)
+
+    # 沒有路緣石的地方，柏油緩衝帶直接接到路邊
+    for side in (1, -1):
+        sname = "L" if side > 0 else "R"
+        inner = np.where(t.kerb, HALF + KERB_W, HALF) * side
+        inner_z = np.where(t.kerb, 0.05, 0.0)
+        apron_end = (HALF + KERB_W + APRON_W) * side
+        cols = [(inner, inner_z), (const(apron_end, n), zeros)]
+        if side < 0:
+            cols = cols[::-1]
+        planar = lambda i, j, v: (v[0] / 2.0, v[1] / 2.0)  # noqa: E731
+        t.ribbon(f"Apron_{sname}", cols, np.ones(n, bool), [M["apron"]], planar, smooth_shade=False)
+
+        # 碎石或草地（碎石略低 5 cm）
+        wall = t.wall[side] * side
+        for kind, mask, dz in (("Gravel", t.zone[side], -0.05), ("Grass", ~t.zone[side], -0.02)):
+            seg_mask = mask | np.roll(mask, -1) if kind == "Gravel" else mask & np.roll(mask, -1)
+            cols = [(const(apron_end, n), zeros), (apron_end + (wall - apron_end) * 0.15, const(dz, n)),
+                    (wall, const(dz, n))]
+            if side < 0:
+                cols = cols[::-1]
+            tile = 3.0 if kind == "Gravel" else 4.0
+            t.ribbon(f"{kind}_{sname}", cols, seg_mask, [M[kind.lower()]],
+                     lambda i, j, v, tile=tile: (v[0] / tile, v[1] / tile))
+
+    # 起終點線（貼著路拱）與起跑格
+    i0 = t.start_index
+    fwd = (t.P[(i0 + 1) % n] - t.P[i0 - 1]) / np.linalg.norm(t.P[(i0 + 1) % n] - t.P[i0 - 1])
+    verts, faces = [], []
+    for k, d in enumerate(ds):
+        c = t.pos(i0, d, crown[k] + 0.012)[()]
+        verts += [c - fwd * 0.4, c + fwd * 0.4]
+    for k in range(len(ds) - 1):
+        a = k * 2
+        faces.append((a, a + 1, a + 3, a + 2))
+    mesh_object("StartLine", verts, faces, mats=[M["line"]], smooth=False)
+
+    grid = []
+    for slot in range(10):
+        back = 8 + slot * 8.0
+        idx = i0 - int(round(back / TL.STEP))
+        side = 1 if slot % 2 == 0 else -1
+        d = 3.0 * side
+        center = t.pos(idx, d, 0.06 * (1 - (d / HALF) ** 2) + 0.012)[()]
+        f = t.P[(idx + 1) % n] - t.P[(idx - 1) % n]
+        f /= np.linalg.norm(f)
+        l = t.left[idx % n]
+        heading = math.degrees(math.atan2(f[1], f[0]))
+        grid.append([*map(float, center), heading])
+        # 白色 ㄇ 形格線
+        w, ln = 2.2, 0.15
+        bars = [
+            (center + f * 0.5 - l * w / 2, center + f * 0.5 + l * w / 2, 0.15),
+        ]
+        verts, faces = [], []
+        for a, b, th in bars:
+            o = len(verts)
+            verts += [a, b, b + f * th, a + f * th]
+            faces.append((o, o + 1, o + 2, o + 3))
+        for sgn in (-1, 1):
+            a = center + l * sgn * w / 2 + f * 0.5
+            o = len(verts)
+            verts += [a, a - l * sgn * ln, a - l * sgn * ln - f * 1.4, a - f * 1.4]
+            faces.append((o, o + 1, o + 2, o + 3) if sgn > 0 else (o + 3, o + 2, o + 1, o))
+        mesh_object(f"GridBox_{slot}", verts, face_up(verts, faces), mats=[M["line"]], smooth=False)
+    return grid
+
+
+def build_walls(t):
+    n = t.n
+    M = {
+        "concrete": material("Concrete", (0.6, 0.6, 0.58), 0, 0.85, tex="concrete"),
+        "tyre": material("TyreWall", (0.7, 0.1, 0.1), 0, 0.7, tex="tyrewall"),
+        "fence": material("Fence", (0.5, 0.5, 0.5), 0.8, 0.4, alpha=0.5),
+        "post": material("Metal", (0.5, 0.5, 0.52), 1.0, 0.4),
+    }
+    s_ext = np.append(t.s, t.L)
+    for side in (1, -1):
+        sname = "L" if side > 0 else "R"
+        d = t.wall[side] * side
+        th = 0.6 * side
+        # 混凝土牆：正面、頂面、背面
+        cols = [(d, const(-1.2, n)), (d, const(1.05, n)), (d + th, const(1.05, n)), (d + th, const(-1.2, n))]
+        uv = lambda i, j, v: (s_ext[i] / 4.0, [0, 0.56, 0.7, 1.26][j])  # noqa: E731
+        t.ribbon(f"Wall_{sname}", cols, np.ones(n, bool), [M["concrete"]], uv, flip=(side < 0), smooth_shade=False)
+        # 鐵絲網
+        cols = [(d + th * 0.5, const(1.05, n)), (d + th * 0.5, const(4.0, n))]
+        t.ribbon(f"Fence_{sname}", cols, np.ones(n, bool), [M["fence"]],
+                 lambda i, j, v: (s_ext[i] / 3.0, j * 1.0), flip=(side < 0), smooth_shade=False)
+        # 輪胎牆（碎石區後方）
+        gz = t.zone[side]
+        cols = [(d - 1.0 * side, const(-0.1, n)), (d - 1.0 * side, const(1.0, n)), (d, const(1.0, n))]
+        t.ribbon(f"TyreWall_{sname}", cols, gz & np.roll(gz, -1), [M["tyre"]],
+                 lambda i, j, v: (s_ext[i] / 2.0, [0, 1, 1.3][j]), flip=(side < 0), smooth_shade=False)
+    # 鐵絲網柱子：每 6 m 一根（合併成一個物件）
+    parts = []
+    for side in (1, -1):
+        d = (t.wall[side] + 0.3) * side
+        for i in range(0, n, 3):
+            p = t.pos(i, d[i], 1.0)[()]
+            parts.append(geom.box(p[0], p[1], p[2] + 1.5, 0.08, 0.08, 3.0))
+    mesh_object("FencePosts", *geom.merge(*parts), mats=[M["post"]], smooth=False)
+
+
+def build_terrain(t):
+    """地形高度場：賽道附近貼齊賽道高度（略低），遠處漸變成起伏的丘陵。"""
+    P = t.P
+    margin = 450.0
+    mn = P[:, :2].min(0) - margin
+    mx = P[:, :2].max(0) + margin
+    cell = 10.0
+    nx = int((mx[0] - mn[0]) / cell) + 1
+    ny = int((mx[1] - mn[1]) / cell) + 1
+    xs = mn[0] + np.arange(nx) * cell
+    ys = mn[1] + np.arange(ny) * cell
+    X, Y = np.meshgrid(xs, ys)
+    G = np.column_stack([X.ravel(), Y.ravel()])
+    dist = np.full(len(G), 1e9)
+    near_z = np.zeros(len(G))
+    soft_z = np.zeros(len(G))
+    wall_d = np.zeros(len(G))
+    wmax = np.maximum(t.wall[1], t.wall[-1])
+    for a in range(0, len(G), 4000):
+        d = np.linalg.norm(G[a:a + 4000, None, :] - P[None, :, :2], axis=2)
+        j = np.argmin(d, 1)
+        r = np.arange(len(j))
+        dist[a:a + 4000] = d[r, j]
+        near_z[a:a + 4000] = P[j, 2]
+        wall_d[a:a + 4000] = wmax[j]
+        # 柔性加權：避免兩段不同高度的賽道之間出現斷崖
+        w = np.exp(-(d - d[r, j][:, None]) / 120.0)
+        soft_z[a:a + 4000] = (w * P[None, :, 2]).sum(1) / w.sum(1)
+    # 遠處的丘陵（低頻雜訊）
+    hills = np.zeros(len(G))
+    for f, amp in ((1 / 900, 22), (1 / 400, 8), (1 / 150, 2)):
+        ph = RNG.random(4) * 10
+        hills += amp * np.sin(G[:, 0] * f * 2 * math.pi + ph[0]) * np.cos(G[:, 1] * f * 2 * math.pi + ph[1])
+    hills_w = np.clip((dist - 120) / 250, 0, 1)
+    far = soft_z - 0.7 + hills * hills_w
+    near = near_z - 0.7
+    blend = np.clip((dist - wall_d - 4) / 60, 0, 1)
+    blend = blend * blend * (3 - 2 * blend)
+    H = near * (1 - blend) + far * blend
+    H = H.reshape(ny, nx)
+    verts = np.column_stack([G, H.ravel()])
+    faces, uvs = [], []
+    for j in range(ny - 1):
+        for i in range(nx - 1):
+            a = j * nx + i
+            f = (a, a + 1, a + nx + 1, a + nx)
+            faces.append(f)
+            uvs.append([(verts[k][0] / 6.0, verts[k][1] / 6.0) for k in f])
+    m = material("Terrain", (0.12, 0.2, 0.06), 0, 0.95, tex="grass")
+    mesh_object("Terrain", verts, faces, mats=[m], uvs=uvs, smooth=True)
+    return dist.reshape(ny, nx), H, xs, ys
+
+
+def build_buildings(t):
+    n = t.n
+    M = {
+        "concrete": material("Concrete", (0.6, 0.6, 0.58), 0, 0.85, tex="concrete"),
+        "crowd": material("Crowd", (0.5, 0.4, 0.4), 0, 0.9, tex="crowd"),
+        "roof": material("Roof", (0.85, 0.86, 0.88), 0.6, 0.35),
+        "glass": material("Glass", (0.03, 0.05, 0.07), 0.9, 0.05),
+        "white": material("BuildingWhite", (0.8, 0.8, 0.8), 0, 0.5),
+        "gantry": material("Gantry", (0.15, 0.15, 0.17), 0.8, 0.35),
+    }
+    i0 = t.start_index
+    f = t.P[(i0 + 1) % n] - t.P[i0 - 1]
+    f /= np.linalg.norm(f)
+    l = t.left[i0]
+    up = np.array([0, 0, 1.0])
+
+    def oriented_box(center, sx, sy, sz):
+        """以賽道方向為準的方盒：sx = 沿賽道、sy = 橫向、sz = 高。"""
+        v, fc = geom.box(0, 0, 0, sx, sy, sz)
+        out = [center + f * x + l * y + up * z for x, y, z in v]
+        return out, fc
+
+    # 主看台（賽道外側 = 左側），三座
+    stands = []
+    crowd_faces = []
+    for k, offset in enumerate((-110, -30, 50)):
+        idx = (i0 + int(offset / TL.STEP)) % n
+        dwall = t.wall[1][idx]
+        base = t.pos(idx, dwall + 6.0, 0.0)[()]
+        steps = 12
+        for s in range(steps):
+            c = base + l * (s * 1.1) + up * (0.6 + s * 0.55)
+            v, fc = oriented_box(c, 70, 1.1, 0.55 + 0.6)
+            o = sum(len(p[0]) for p in stands)
+            stands.append((v, fc))
+            crowd_faces.append(o)
+        # 屋頂與後牆
+        stands.append(oriented_box(base + l * (steps * 1.1 + 0.5) + up * 5, 72, 0.5, 10))
+        stands.append(oriented_box(base + l * 6 + up * 10.6, 74, 16, 0.3))
+    v, fc = geom.merge(*stands)
+    obj = mesh_object("Grandstands", v, fc, mats=[M["concrete"], M["crowd"], M["roof"]], smooth=False)
+    # 看台階梯的頂面與正面貼觀眾貼圖，屋頂用屋頂材質
+    uv = obj.data.uv_layers.new(name="UVMap")
+    for poly in obj.data.polygons:
+        c = poly.center
+        if c.z > t.P[i0][2] + 10.4:
+            poly.material_index = 2
+        elif poly.normal.z > 0.5 or np.dot(np.array(poly.normal), -l) > 0.5:
+            poly.material_index = 1
+        for li in poly.loop_indices:
+            co = np.array(obj.data.vertices[obj.data.loops[li].vertex_index].co)
+            uv.data[li].uv = (float(np.dot(co, f)) / 20.0, float(co[2]) / 2.2)
+
+    # 維修區建築（賽道內側 = 右側）
+    idx = (i0 + int(-20 / TL.STEP)) % n
+    dwall = t.wall[-1][idx]
+    c = t.pos(idx, -(dwall + 14.0), 0.0)[()]
+    pit = [oriented_box(c + up * 4.5, 220, 18, 9), oriented_box(c + up * 9.4 + l * 2, 224, 24, 0.8)]
+    v, fc = geom.merge(*pit)
+    obj = mesh_object("PitBuilding", v, fc, mats=[M["white"], M["glass"], M["roof"]], smooth=False)
+    for poly in obj.data.polygons:
+        if poly.center.z > c[2] + 9:
+            poly.material_index = 2
+        elif abs(poly.normal.z) < 0.5 and poly.center.z > c[2] + 4.5:
+            poly.material_index = 1
+
+    # 起跑門架 + 燈號位置
+    gpos = t.pos(i0, 0.0, 0.0)[()] + f * 1.0
+    parts = []
+    for side in (1, -1):
+        parts.append(oriented_box(gpos + l * side * (HALF + 1.6) + up * 3.5, 0.5, 0.5, 7.0))
+    parts.append(oriented_box(gpos + up * 6.4, 0.6, TL.ROAD_WIDTH + 3.8, 1.2))
+    v, fc = geom.merge(*parts)
+    mesh_object("Gantry", v, fc, mats=[M["gantry"]], smooth=False)
+    return list(map(float, gpos + up * 6.4 - f * 0.35)), list(map(float, -f))
+
+
+def build_tree_template():
+    bark = material("Bark", (0.18, 0.12, 0.07), 0, 0.9)
+    leaf = material("Foliage", (0.06, 0.16, 0.05), 0, 0.85)
+    parts = [geom.tube([(0, 0, -0.5), (0, 0, 4.0)], 0.25, 8)]
+    cone_parts = []
+    for k, (z, r, h) in enumerate(((2.5, 3.2, 5.0), (5.0, 2.5, 4.5), (7.5, 1.7, 3.8))):
+        ring = [(r * math.cos(a), r * math.sin(a), z) for a in np.linspace(0, 2 * math.pi, 11)[:-1]]
+        v = ring + [(0, 0, z + h), (0, 0, z)]
+        fc = [(i, (i + 1) % 10, 10) for i in range(10)] + [((i + 1) % 10, i, 11) for i in range(10)]
+        cone_parts.append((v, fc))
+    tv, tf = geom.merge(*parts)
+    cv, cf = geom.merge(*cone_parts)
+    v, f = geom.merge((tv, tf), (cv, cf))
+    mi = [0] * len(tf) + [1] * len(cf)
+    obj = mesh_object("TreeTemplate", v, f, mats=[bark, leaf], face_mats=mi, smooth=True)
+    import bmesh
+
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(obj.data)
+    bm.free()
+    return obj
+
+
+def scatter_trees(t, dist, H, xs, ys, count=900):
+    trees = []
+    ny, nx = dist.shape
+    tries = 0
+    while len(trees) < count and tries < count * 40:
+        tries += 1
+        i = RNG.integers(1, nx - 1)
+        j = RNG.integers(1, ny - 1)
+        if dist[j, i] < 70 + RNG.random() * 40:
+            continue
+        x = xs[i] + RNG.uniform(-5, 5)
+        y = ys[j] + RNG.uniform(-5, 5)
+        z = H[j, i] - 0.3
+        trees.append([float(x), float(y), float(z), float(RNG.uniform(0.7, 1.5)), float(RNG.uniform(0, 360))])
+    return trees
+
+
+def markers():
+    for name, loc in (("Marker_O", (0, 0, 0)), ("Marker_X", (100, 0, 0)), ("Marker_Y", (0, 100, 0)),
+                      ("Marker_Z", (0, 0, 100))):
+        e = bpy.data.objects.new(name, None)
+        e.location = loc
+        bpy.context.scene.collection.objects.link(e)
+
+
+def track_data(t, grid, lights, lights_fwd, trees):
+    n = t.n
+    names = t.c["names"]
+
+    def idx_of(sv):
+        return int(round(sv / TL.STEP)) % n
+
+    i0 = t.start_index
+    # 三個計時區段：起點、T6 出口附近、T11 附近
+    sectors = [i0, idx_of(names["T7"][0]), idx_of(names["T11"][1])]
+    drs = [
+        [idx_of(names["back"][0] + 60), idx_of(names["back"][1] - 90)],
+        [idx_of(names["T13"][1] + 30), idx_of(names["main"][1] - 90)],
+    ]
+    tv = []
+    for i in range(0, n, 150):
+        side = 1 if t.k[i] <= 0 else -1  # 攝影機放在彎道外側
+        d = (t.wall[side][i] + 10) * side
+        p = t.pos(i, d, 7.0)[()]
+        tv.append(list(map(float, p)))
+    # Unity 的 JsonUtility 不支援巢狀陣列，所以全部攤平成一維陣列
+    flat = lambda rows: [float(v) for r in rows for v in r]  # noqa: E731
+    corner_names = [k for k in names if k.startswith("T")]
+    return {
+        "name": "Apex Valley Circuit",
+        "length": float(t.L),
+        "step": TL.STEP,
+        "roadHalfWidth": HALF,
+        "points": flat(t.P),
+        "left": flat(t.left[:, :2]),
+        "bank": [float(math.atan(b)) for b in t.tanb],
+        "wallLeft": [float(w) for w in t.wall[1]],
+        "wallRight": [float(w) for w in t.wall[-1]],
+        "kerb": [bool(k) for k in t.kerb],
+        "startIndex": i0,
+        "sectors": sectors,
+        "drsZones": [i for z in drs for i in z],
+        "grid": flat(grid),
+        "startLights": lights,
+        "startLightsForward": lights_fwd,
+        "tvCameras": flat(tv),
+        "trees": flat(trees),
+        "cornerNames": corner_names,
+        "cornerIndices": [idx_of(sum(names[k]) / 2) for k in corner_names],
+    }
+
+
+def build():
+    reset_scene()
+    t = Track()
+    grid = build_surfaces(t)
+    build_walls(t)
+    dist, H, xs, ys = build_terrain(t)
+    lights, lights_fwd = build_buildings(t)
+    tree = build_tree_template()
+    tree.location = (0, 0, -50)
+    trees = scatter_trees(t, dist, H, xs, ys)
+    markers()
+    data = track_data(t, grid, lights, lights_fwd, trees)
+    print(f"[track] length={t.L:.0f} m, objects={len(bpy.context.scene.objects)}, trees={len(trees)}")
+    return data
+
+
+if __name__ == "__main__":
+    data = build()
+    os.makedirs(OUT_DATA, exist_ok=True)
+    with open(os.path.join(OUT_DATA, "track.json"), "w") as fp:
+        json.dump(data, fp, separators=(",", ":"))
+    export_fbx(os.path.join(OUT_MODELS, "Track.fbx"))
+    os.makedirs(os.path.join(os.path.dirname(os.path.abspath(__file__)), "out"), exist_ok=True)
+    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(os.path.dirname(os.path.abspath(__file__)), "out",
+                                                      "Track.blend"))

@@ -1,0 +1,95 @@
+# 用 GameCI 在雲端建置 Apex Formula 的 Unity WebGL 版，
+# 在 master 上成功時，連同 web/ 一起發佈到 GitHub Pages 的 /racing/ 路徑。
+#
+# 需要在 repo 的 Settings ▸ Secrets and variables ▸ Actions 設定：
+#   UNITY_LICENSE  （Unity 授權檔 .ulf 的完整內容；個人版也可以）
+#   UNITY_EMAIL    （Unity 帳號）
+#   UNITY_PASSWORD （Unity 密碼）
+# 沒設定時這個工作流程會直接略過，不會失敗。
+name: 賽車遊戲 WebGL 建置
+
+on:
+  push:
+    paths: ["racing/unity/**", ".github/workflows/racing-webgl.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: racing-webgl-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    outputs:
+      built: ${{ steps.check.outputs.ok }}
+    steps:
+      - name: 檢查 Unity 授權
+        id: check
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+        run: |
+          if [ -n "$UNITY_LICENSE" ]; then echo "ok=true" >> "$GITHUB_OUTPUT";
+          else echo "ok=false" >> "$GITHUB_OUTPUT"; echo "::notice::未設定 UNITY_LICENSE，略過 WebGL 建置"; fi
+
+      - if: steps.check.outputs.ok == 'true'
+        name: 釋放磁碟空間
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+
+      - if: steps.check.outputs.ok == 'true'
+        uses: actions/checkout@v4
+
+      - if: steps.check.outputs.ok == 'true'
+        uses: actions/cache@v4
+        with:
+          path: racing/unity/Library
+          key: unity-library-webgl-${{ hashFiles('racing/unity/Assets/**', 'racing/unity/Packages/**', 'racing/unity/ProjectSettings/**') }}
+          restore-keys: unity-library-webgl-
+
+      - if: steps.check.outputs.ok == 'true'
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          projectPath: racing/unity
+          targetPlatform: WebGL
+          buildMethod: Apex.EditorTools.ApexBuild.CIBuild
+          buildsPath: build
+          buildName: racing
+          allowDirtyBuild: true
+
+      - if: steps.check.outputs.ok == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: apex-formula-webgl
+          path: build/WebGL/racing
+          retention-days: 90
+
+  deploy:
+    needs: build
+    if: needs.build.outputs.built == 'true' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: 設定快取版本
+        run: sed -i "s/const VERSION = 'v1';/const VERSION = '${GITHUB_SHA::8}';/" web/sw.js
+      - uses: actions/download-artifact@v4
+        with:
+          name: apex-formula-webgl
+          path: web/racing
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: web
+      - id: deployment
+        uses: actions/deploy-pages@v4
