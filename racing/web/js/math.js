@@ -1,0 +1,103 @@
+// 小型向量／四元數工具（物理程式用，不依賴 Three.js，方便在 Node 測試）
+
+export class V3 {
+  constructor(x = 0, y = 0, z = 0) { this.x = x; this.y = y; this.z = z; }
+  set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; }
+  copy(v) { this.x = v.x; this.y = v.y; this.z = v.z; return this; }
+  clone() { return new V3(this.x, this.y, this.z); }
+  add(v) { return new V3(this.x + v.x, this.y + v.y, this.z + v.z); }
+  sub(v) { return new V3(this.x - v.x, this.y - v.y, this.z - v.z); }
+  mul(s) { return new V3(this.x * s, this.y * s, this.z * s); }
+  addS(v, s) { return new V3(this.x + v.x * s, this.y + v.y * s, this.z + v.z * s); }
+  iadd(v) { this.x += v.x; this.y += v.y; this.z += v.z; return this; }
+  iaddS(v, s) { this.x += v.x * s; this.y += v.y * s; this.z += v.z * s; return this; }
+  imul(s) { this.x *= s; this.y *= s; this.z *= s; return this; }
+  dot(v) { return this.x * v.x + this.y * v.y + this.z * v.z; }
+  cross(v) {
+    return new V3(this.y * v.z - this.z * v.y, this.z * v.x - this.x * v.z, this.x * v.y - this.y * v.x);
+  }
+  len() { return Math.hypot(this.x, this.y, this.z); }
+  len2() { return this.x * this.x + this.y * this.y + this.z * this.z; }
+  norm() { const l = this.len(); return l > 1e-9 ? this.mul(1 / l) : new V3(); }
+  lerp(v, t) { return new V3(this.x + (v.x - this.x) * t, this.y + (v.y - this.y) * t, this.z + (v.z - this.z) * t); }
+  /** 去掉沿 n（單位向量）的分量 */
+  projPlane(n) { return this.addS(n, -this.dot(n)); }
+}
+
+export class Quat {
+  constructor(x = 0, y = 0, z = 0, w = 1) { this.x = x; this.y = y; this.z = z; this.w = w; }
+  copy(q) { this.x = q.x; this.y = q.y; this.z = q.z; this.w = q.w; return this; }
+  clone() { return new Quat(this.x, this.y, this.z, this.w); }
+  static axisAngle(axis, a) {
+    const s = Math.sin(a / 2);
+    return new Quat(axis.x * s, axis.y * s, axis.z * s, Math.cos(a / 2));
+  }
+  /** 由「前方（-Z）」與「上方（+Y）」建立旋轉，跟 Three.js 攝影機的慣例一樣 */
+  static lookFwd(fwd, up = new V3(0, 1, 0)) {
+    const z = fwd.mul(-1).norm();
+    let x = up.cross(z);
+    if (x.len2() < 1e-8) x = new V3(1, 0, 0);
+    x = x.norm();
+    const y = z.cross(x);
+    return Quat.fromBasis(x, y, z);
+  }
+  static fromBasis(x, y, z) {
+    const m00 = x.x, m01 = y.x, m02 = z.x, m10 = x.y, m11 = y.y, m12 = z.y, m20 = x.z, m21 = y.z, m22 = z.z;
+    const tr = m00 + m11 + m22;
+    let q;
+    if (tr > 0) {
+      const s = 0.5 / Math.sqrt(tr + 1);
+      q = new Quat((m21 - m12) * s, (m02 - m20) * s, (m10 - m01) * s, 0.25 / s);
+    } else if (m00 > m11 && m00 > m22) {
+      const s = 2 * Math.sqrt(1 + m00 - m11 - m22);
+      q = new Quat(0.25 * s, (m01 + m10) / s, (m02 + m20) / s, (m21 - m12) / s);
+    } else if (m11 > m22) {
+      const s = 2 * Math.sqrt(1 + m11 - m00 - m22);
+      q = new Quat((m01 + m10) / s, 0.25 * s, (m12 + m21) / s, (m02 - m20) / s);
+    } else {
+      const s = 2 * Math.sqrt(1 + m22 - m00 - m11);
+      q = new Quat((m02 + m20) / s, (m12 + m21) / s, 0.25 * s, (m10 - m01) / s);
+    }
+    return q.normalize();
+  }
+  mul(b) {
+    const a = this;
+    return new Quat(
+      a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y,
+      a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x,
+      a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w,
+      a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z,
+    );
+  }
+  conj() { return new Quat(-this.x, -this.y, -this.z, this.w); }
+  normalize() {
+    const l = Math.hypot(this.x, this.y, this.z, this.w) || 1;
+    this.x /= l; this.y /= l; this.z /= l; this.w /= l;
+    return this;
+  }
+  rotate(v) {
+    const { x, y, z, w } = this;
+    const tx = 2 * (y * v.z - z * v.y), ty = 2 * (z * v.x - x * v.z), tz = 2 * (x * v.y - y * v.x);
+    return new V3(v.x + w * tx + y * tz - z * ty, v.y + w * ty + z * tx - x * tz, v.z + w * tz + x * ty - y * tx);
+  }
+  invRotate(v) { return this.conj().rotate(v); }
+  slerp(b, t) {
+    let cos = this.x * b.x + this.y * b.y + this.z * b.z + this.w * b.w;
+    let bx = b.x, by = b.y, bz = b.z, bw = b.w;
+    if (cos < 0) { cos = -cos; bx = -bx; by = -by; bz = -bz; bw = -bw; }
+    let k0 = 1 - t, k1 = t;
+    if (cos < 0.9995) {
+      const a = Math.acos(cos), s = Math.sin(a);
+      k0 = Math.sin(k0 * a) / s; k1 = Math.sin(k1 * a) / s;
+    }
+    return new Quat(this.x * k0 + bx * k1, this.y * k0 + by * k1, this.z * k0 + bz * k1, this.w * k0 + bw * k1).normalize();
+  }
+}
+
+export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+export const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+export const lerp = (a, b, t) => a + (b - a) * t;
+export const invLerp = (a, b, v) => (a === b ? 0 : clamp01((v - a) / (b - a)));
+export const moveTowards = (c, t, d) => (Math.abs(t - c) <= d ? t : c + Math.sign(t - c) * d);
+export const smoothStep = (a, b, t) => { t = clamp01(t); t = t * t * (3 - 2 * t); return a + (b - a) * t; };
+export const DEG = Math.PI / 180;

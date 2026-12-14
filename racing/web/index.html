@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Apex Formula</title>
+<meta name="claude:search" content="Apex Formula 是在瀏覽器裡玩的寫實方程式賽車遊戲，用 Three.js 即時 3D 渲染。玩家在原創的 4.16 公里賽道上和 AI 車手比賽或跑計時賽，有輪胎溫度、下壓力、DRS、ERS 等真實賽車物理。畫面有車隊塗裝、天空與陰影、儀表板 HUD、小地圖與名次表。類似 F1 賽車模擬遊戲。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,500;0,600;0,700;1,700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/addons/" } }
+</script>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="loading">
+  <h1>APEX <em>FORMULA</em></h1>
+  <p>Apex Valley Circuit · 4.16 km</p>
+  <div class="bar"><div id="load-bar"></div></div>
+  <div id="load-label">準備中…</div>
+</div>
+
+<section id="menu">
+  <div class="panel">
+    <h1>APEX <em>FORMULA</em></h1>
+    <p class="sub">Apex Valley Circuit　4.16 km · 13 個彎 · 高低差 17 m</p>
+    <div class="opts">
+      <label>模式</label><div class="seg" id="opt-mode"></div>
+      <label class="race-only">圈數</label><div class="seg race-only" id="opt-laps"></div>
+      <label class="race-only">對手</label><div class="seg race-only" id="opt-ai"></div>
+      <label class="race-only">AI 強度</label><div class="seg race-only" id="opt-skill"></div>
+      <label>車隊</label><div><div class="teams" id="opt-team"></div><div class="team-name" id="team-name"></div></div>
+      <label>循跡控制</label><div class="seg" id="opt-tc"></div>
+      <label>ABS</label><div class="seg" id="opt-abs"></div>
+      <label>自動換檔</label><div class="seg" id="opt-autoGears"></div>
+      <label>轉向輔助</label><div class="seg" id="opt-steerAssist"></div>
+      <label>畫質</label><div class="seg" id="opt-quality"></div>
+      <label>音量</label><input type="range" id="opt-volume" min="0" max="1" step="0.05">
+    </div>
+    <button id="btn-start" class="go" type="button">開始比賽</button>
+    <div id="best-record"></div>
+  </div>
+  <div class="help">
+    <h2>操作</h2>
+    <dl>
+      <dt>W / ↑</dt><dd>油門</dd>
+      <dt>S / ↓</dt><dd>煞車（停住後按住＝倒車）</dd>
+      <dt>A D / ← →</dt><dd>轉向</dd>
+      <dt>E / Q</dt><dd>升檔 / 降檔（手排）</dd>
+      <dt>空白鍵</dt><dd>DRS（綠色區域、亮綠燈時）</dd>
+      <dt>C</dt><dd>切換視角</dd>
+      <dt>B</dt><dd>回頭看</dd>
+      <dt>R</dt><dd>把車放回賽道</dd>
+      <dt>Esc / P</dt><dd>暫停</dd>
+    </dl>
+    <p>支援手把：RT 油門、LT 煞車、左搖桿轉向。</p>
+  </div>
+</section>
+
+<section id="hud">
+  <div class="tl">
+    <div class="row"><div id="pos"></div><div id="lap"></div></div>
+    <div class="timing">
+      <div class="now"><span id="laptime">--:--.---</span><span id="delta"></span></div>
+      <div class="kv"><span>上一圈</span><b id="lastlap">--:--.---</b></div>
+      <div class="kv"><span>最快圈</span><b id="bestlap">--:--.---</b></div>
+      <div id="sectors"><span>S1</span><span>S2</span><span>S3</span></div>
+    </div>
+  </div>
+  <ol id="standings"></ol>
+  <canvas id="minimap"></canvas>
+  <div class="dash">
+    <div id="leds"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    <div class="main">
+      <div class="pedals"><i><b id="pedal-t"></b></i><i><b id="pedal-b"></b></i></div>
+      <div id="gear">1</div>
+      <div class="spd"><b id="speed">0</b><span>km/h</span></div>
+    </div>
+    <div class="ersrow"><span>ERS</span><div class="ersbar"><div id="ers"></div></div></div>
+    <div class="flags"><span id="drs">DRS</span><span id="tc">TC</span><span id="abs">ABS</span></div>
+  </div>
+  <div class="br">
+    <div id="tyres">
+      <div><b></b><i></i><span></span></div><div><b></b><i></i><span></span></div>
+      <div><b></b><i></i><span></span></div><div><b></b><i></i><span></span></div>
+    </div>
+    <div class="tyre-label">輪胎溫度 · 煞車 · 胎況</div>
+    <div id="hud-cam"></div>
+  </div>
+  <div id="countdown"></div>
+  <div id="message"></div>
+</section>
+
+<section id="pause">
+  <div class="panel small">
+    <h2>暫停</h2>
+    <button id="btn-resume" class="go" type="button">繼續</button>
+    <button id="btn-restart" type="button">重新開始</button>
+    <button id="btn-menu" type="button">回主選單</button>
+  </div>
+</section>
+
+<section id="results">
+  <div class="panel">
+    <h2 id="results-title">完賽</h2>
+    <div class="scroll"><table>
+      <thead><tr><th>名次</th><th>車手</th><th>車隊</th><th>時間</th><th>最快圈</th></tr></thead>
+      <tbody id="results-body"></tbody>
+    </table></div>
+    <div class="btns"><button id="btn-again" class="go" type="button">再比一場</button><button id="btn-results-menu" type="button">回主選單</button></div>
+  </div>
+</section>
+
+<div id="touch">
+  <div class="l"><button data-t="left" type="button" aria-label="左轉">◀</button><button data-t="right" type="button" aria-label="右轉">▶</button></div>
+  <div class="r"><button data-t="drs" type="button" class="drs">DRS</button><button data-t="brake" type="button" class="brk">煞車</button><button data-t="gas" type="button" class="gas">油門</button></div>
+  <div class="t"><button id="touch-cam" type="button">視角</button><button id="touch-pause" type="button">暫停</button></div>
+</div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

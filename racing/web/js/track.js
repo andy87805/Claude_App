@@ -1,0 +1,169 @@
+// 賽道資料：中心線、護牆、DRS 區、起跑格、賽車線與目標速度（Unity 版 TrackData.cs 的移植）。
+// track.json 是 Blender 座標（Z 朝上），轉成 Three.js 座標：(x, y, z) → (x, z, -y)。
+import { V3, clamp } from './math.js';
+
+const toWorld = (x, y, z) => new V3(x, z, -y);
+
+export class Track {
+  constructor(j) {
+    this.name = j.name;
+    this.count = j.points.length / 3;
+    this.length = j.length;
+    this.step = this.length / this.count;
+    this.halfWidth = j.roadHalfWidth;
+    this.center = [];
+    this.left = [];
+    for (let i = 0; i < this.count; i++) {
+      this.center.push(toWorld(j.points[i * 3], j.points[i * 3 + 1], j.points[i * 3 + 2]));
+      this.left.push(toWorld(j.left[i * 2], j.left[i * 2 + 1], 0).norm());
+    }
+    this.bank = j.bank;
+    this.wallLeft = j.wallLeft;
+    this.wallRight = j.wallRight;
+    this.barrierLeft = j.barrierLeft || j.wallLeft;
+    this.barrierRight = j.barrierRight || j.wallRight;
+    this.kerb = j.kerb;
+    this.startIndex = j.startIndex;
+    this.sectors = j.sectors;
+    this.drsZones = [];
+    for (let i = 0; i < j.drsZones.length; i += 2) this.drsZones.push([j.drsZones[i], j.drsZones[i + 1]]);
+    this.grid = [];
+    for (let i = 0; i < j.grid.length; i += 4) {
+      const h = (j.grid[i + 3] * Math.PI) / 180;
+      this.grid.push({
+        pos: toWorld(j.grid[i], j.grid[i + 1], j.grid[i + 2]),
+        fwd: toWorld(Math.cos(h), Math.sin(h), 0).norm(),
+      });
+    }
+    const L = j.startLights, F = j.startLightsForward;
+    this.startLights = toWorld(L[0], L[1], L[2]);
+    this.startLightsForward = toWorld(F[0], F[1], F[2]).norm();
+    this.tvCameras = [];
+    for (let i = 0; i < j.tvCameras.length; i += 3)
+      this.tvCameras.push(toWorld(j.tvCameras[i], j.tvCameras[i + 1], j.tvCameras[i + 2]));
+    this.trees = [];
+    for (let i = 0; i < j.trees.length; i += 5) {
+      this.trees.push({ pos: toWorld(j.trees[i], j.trees[i + 1], j.trees[i + 2]), scale: j.trees[i + 3], yaw: j.trees[i + 4] });
+    }
+    this.cornerNames = j.cornerNames || [];
+    this.cornerIndices = j.cornerIndices || [];
+  }
+
+  wrap(i) { const n = this.count; return ((i % n) + n) % n; }
+
+  distanceFromStart(index, frac) { return (this.wrap(index - this.startIndex) + frac) * this.step; }
+
+  /**
+   * 投影到中心線。hint = { v: 上次索引（-1 = 全域搜尋）}。
+   * 回傳 { index, frac, lateral }（lateral 往左為正）
+   */
+  project(pos, hint) {
+    const C = this.center;
+    let best = 0, bestD = Infinity;
+    if (hint.v < 0) {
+      for (let i = 0; i < this.count; i++) {
+        const dx = C[i].x - pos.x, dy = C[i].y - pos.y, dz = C[i].z - pos.z;
+        const d = dx * dx + dy * dy + dz * dz;
+        if (d < bestD) { bestD = d; best = i; }
+      }
+    } else {
+      for (let k = -40; k <= 60; k++) {
+        const i = this.wrap(hint.v + k);
+        const dx = C[i].x - pos.x, dy = C[i].y - pos.y, dz = C[i].z - pos.z;
+        const d = dx * dx + dy * dy + dz * dz;
+        if (d < bestD) { bestD = d; best = i; }
+      }
+      if (bestD > 60 * 60) { hint.v = -1; return this.project(pos, hint); }
+    }
+    hint.v = best;
+    let a = C[best], b = C[this.wrap(best + 1)];
+    let ab = b.sub(a);
+    let frac = clamp(pos.sub(a).dot(ab) / ab.len2(), 0, 1);
+    if (frac <= 0) {
+      const pi = this.wrap(best - 1);
+      const pa = C[pi], pab = a.sub(pa);
+      const pf = pos.sub(pa).dot(pab) / pab.len2();
+      if (pf < 1) { best = pi; frac = clamp(pf, 0, 1); hint.v = best; }
+    }
+    const c = C[best].lerp(C[this.wrap(best + 1)], frac);
+    const lateral = pos.sub(c).dot(this.left[best]);
+    return { index: best, frac, lateral };
+  }
+
+  tangent(i) { return this.center[this.wrap(i + 1)].sub(this.center[this.wrap(i - 1)]).norm(); }
+
+  inDrsZone(i) {
+    for (const [a, b] of this.drsZones) if (a <= b ? i >= a && i <= b : i >= a || i <= b) return true;
+    return false;
+  }
+
+  // ------------------------------------------------------------ 賽車線
+  /** 以「彈性帶」迭代近似最小曲率賽車線，再算出目標速度 */
+  computeRacingLine(spec, margin = 1.7) {
+    const n = this.count, C = this.center, Lf = this.left;
+    const off = new Float32Array(n);
+    const max = this.halfWidth - margin;
+    for (const k of [24, 16, 10, 6, 3]) {
+      for (let iter = 0; iter < 120; iter++) {
+        for (let i = 0; i < n; i++) {
+          const ip = this.wrap(i - k), inx = this.wrap(i + k);
+          const ppx = C[ip].x + Lf[ip].x * off[ip], ppz = C[ip].z + Lf[ip].z * off[ip], ppy = C[ip].y;
+          const pnx = C[inx].x + Lf[inx].x * off[inx], pnz = C[inx].z + Lf[inx].z * off[inx], pny = C[inx].y;
+          const mx = (ppx + pnx) / 2 - C[i].x, my = (ppy + pny) / 2 - C[i].y, mz = (ppz + pnz) / 2 - C[i].z;
+          const target = mx * Lf[i].x + my * Lf[i].y + mz * Lf[i].z;
+          off[i] = clamp(off[i] + (target - off[i]) * 0.5, -max, max);
+        }
+      }
+    }
+    this.lineOffset = off;
+    this.line = C.map((c, i) => c.addS(Lf[i], off[i]));
+    this.lineSpeed = this.computeSpeedProfile(spec, 1);
+  }
+
+  computeSpeedProfile(spec, gripScale) {
+    const n = this.count, line = this.line;
+    const v = new Float32Array(n);
+    const m = spec.mass, g = 9.81, rho = spec.airDensity;
+    const mu = 1.55 * gripScale;
+    const vMax = 97;
+    const curv = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const a = line[this.wrap(i - 4)], b = line[i], c = line[this.wrap(i + 4)];
+      const ax = a.x, az = a.z, bx = b.x, bz = b.z, cx = c.x, cz = c.z;
+      const ab = Math.hypot(bx - ax, bz - az), bc = Math.hypot(cx - bx, cz - bz), ca = Math.hypot(ax - cx, az - cz);
+      const area = Math.abs((bx - ax) * (cz - az) - (bz - az) * (cx - ax)) * 0.5;
+      curv[i] = (4 * area) / Math.max(ab * bc * ca, 1e-3);
+      const denom = m * curv[i] - mu * 0.5 * rho * spec.liftCoefArea;
+      v[i] = denom <= 0 ? vMax : Math.min(vMax, Math.sqrt((mu * m * g) / denom));
+    }
+    const ds = this.step;
+    const power = 680000 * spec.drivetrainEfficiency;
+    for (let pass = 0; pass < 2; pass++) {
+      for (let k = 0; k < n; k++) {
+        const i = this.wrap(k + this.startIndex), nx = this.wrap(i + 1);
+        const sp = Math.max(v[i], 5);
+        const down = 0.5 * rho * spec.liftCoefArea * sp * sp;
+        const latMax = mu * (m * g + down);
+        const lat = m * sp * sp * curv[i];
+        const avail = Math.sqrt(Math.max(0, 1 - (lat / latMax) ** 2));
+        const drag = 0.5 * rho * spec.dragCoefArea * sp * sp;
+        const acc = (Math.min(power / sp, latMax * avail) - drag) / m;
+        const vn = Math.sqrt(Math.max(0, sp * sp + 2 * acc * ds));
+        if (vn < v[nx]) v[nx] = vn;
+      }
+      for (let k = 0; k < n; k++) {
+        const i = this.wrap(this.startIndex - k), pv = this.wrap(i - 1);
+        const sp = v[i];
+        const down = 0.5 * rho * spec.liftCoefArea * sp * sp;
+        const latMax = mu * (m * g + down);
+        const lat = m * sp * sp * curv[i];
+        const avail = Math.sqrt(Math.max(0.05, 1 - (lat / latMax) ** 2));
+        const drag = 0.5 * rho * spec.dragCoefArea * sp * sp;
+        const dec = (latMax * avail * 0.92 + drag) / m;
+        const vp = Math.sqrt(sp * sp + 2 * dec * ds);
+        if (vp < v[pv]) v[pv] = vp;
+      }
+    }
+    return v;
+  }
+}

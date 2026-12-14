@@ -1,5 +1,5 @@
-# 用 GameCI 在雲端建置 Apex Formula 的 Unity WebGL 版，
-# 在 master 上成功時，發佈到 GitHub Pages。
+# 用 GameCI 在雲端建置 Apex Formula 的 Unity WebGL 版，結果放在 Actions 的成品（artifact）裡下載。
+# GitHub Pages 發佈的是 Three.js 網頁版（見 racing-web.yml）。
 #
 # 需要在 repo 的 Settings ▸ Secrets and variables ▸ Actions 設定：
 #   UNITY_LICENSE  （Unity 授權檔 .ulf 的完整內容；個人版也可以）
@@ -15,8 +15,6 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: racing-webgl-${{ github.ref }}
@@ -26,8 +24,6 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 120
-    outputs:
-      built: ${{ steps.check.outputs.ok }}
     steps:
       - name: 檢查 Unity 授權
         id: check
@@ -71,22 +67,3 @@ jobs:
           name: apex-formula-webgl
           path: build/WebGL/racing
           retention-days: 90
-
-  deploy:
-    needs: build
-    if: needs.build.outputs.built == 'true' && github.ref == 'refs/heads/master'
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: apex-formula-webgl
-          path: site
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: site
-      - id: deployment
-        uses: actions/deploy-pages@v4

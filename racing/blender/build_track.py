@@ -472,6 +472,9 @@ def track_data(t, grid, lights, lights_fwd, trees):
         "bank": [float(math.atan(b)) for b in t.tanb],
         "wallLeft": [float(w) for w in t.wall[1]],
         "wallRight": [float(w) for w in t.wall[-1]],
+        # 實際擋住車子的位置（碎石區後方有輪胎牆，比混凝土牆近 1 m）
+        "barrierLeft": [float(w - (1.0 if z else 0.0)) for w, z in zip(t.wall[1], t.zone[1])],
+        "barrierRight": [float(w - (1.0 if z else 0.0)) for w, z in zip(t.wall[-1], t.zone[-1])],
         "kerb": [bool(k) for k in t.kerb],
         "startIndex": i0,
         "sectors": sectors,

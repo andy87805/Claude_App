@@ -1,4 +1,4 @@
-# Apex Formula — 寫實方程式賽車（Unity + Blender，瀏覽器執行）
+# Apex Formula — 寫實方程式賽車（Blender + Three.js／Unity，瀏覽器執行）
 
 原創的開輪式方程式賽車遊戲：車輛 **AF-26**、賽道 **Apex Valley Circuit**（4.16 km、13 個彎、17 m 高低差）。
 所有模型、貼圖、音效都是用程式產生的（Blender 腳本＋Python 合成），不含任何真實車隊、車手或賽道的名稱與商標。
@@ -7,7 +7,49 @@
 |---|---|---|
 | ![](docs/preview_car.png) | ![](docs/preview_onboard.png) | ![](docs/preview_track.png) |
 
-（以上是 Blender Cycles 算的預覽圖；遊戲內是 Unity URP 即時渲染，另外還有樹林、天空、後製特效。）
+（以上是 Blender Cycles 算的預覽圖；遊戲內是即時渲染，另外還有樹林、天空、後製特效。）
+
+有兩個版本，共用同一套 Blender 模型、貼圖、賽道資料、音效與同一套物理規則：
+
+| | **網頁版（Three.js）** `racing/web` | **Unity 版** `racing/unity` |
+|---|---|---|
+| 怎麼玩 | 放到任何靜態網站即可，不需要建置 | 要用 Unity 6.3 建置成 WebGL |
+| 下載量 | 約 8 MB | 約 30–50 MB（視壓縮） |
+| 介面語言 | 中文 | 英文（Unity 網頁字型沒有中文字） |
+| 狀態 | 在這個 repo 實際跑過、測過 | 程式碼已編譯檢查，但沒有 Unity 授權實際建置 |
+
+## 網頁版（Three.js）
+
+本機遊玩（需要本機伺服器，直接雙擊 index.html 會因為瀏覽器安全限制讀不到模型）：
+
+```bash
+cd racing/web && python3 -m http.server 8000
+# 開 http://localhost:8000
+```
+
+推到 master 時，`.github/workflows/racing-web.yml` 會先跑物理測試，再把 `racing/web` 發佈到 GitHub Pages
+（第一次要到 repo 的 Settings ▸ Pages 把 Source 設成 GitHub Actions）。
+
+- **Three.js r187**（放在 `web/vendor`，不依賴外部 CDN），模型是 Blender 匯出的 Draco 壓縮 glTF（存成 `.gltf.json`，車 0.34 MB、賽道 1.08 MB；瀏覽器不能編譯 WebAssembly 時自動改用純 JS 解碼器）。
+- **物理**：把 Unity 版的 C# 物理逐行移植成 JavaScript（輪胎、懸吊、動力、空力、ERS、DRS、尾流、TC/ABS），
+  另外自己寫了剛體積分、對賽道三角網格的射線檢測（網格加速）、護牆與車對車碰撞，一樣是 240 Hz 固定步長＋畫面內插。
+  10 台車的物理約佔一個 CPU 核心的 5%。
+- **畫面**：PBR 材質（albedo／法線／遮蔽-粗糙度-金屬貼圖、柏油細節貼圖）、物理天空＋環境反射、跟著鏡頭的陰影、
+  ACES 色調、Bloom、高畫質時 SMAA、霧、900 棵樹用 InstancedMesh、胎痕、輪胎煙。
+- **聲音**：Web Audio，引擎聲依轉速在三組錄音間交叉淡入淡出，AI 車有 3D 定位與都卜勒效應。
+- 支援鍵盤、手把（標準配置）與觸控（手機會出現虛擬按鍵，自動用低畫質）。
+
+離線測試（不需要瀏覽器）：`node racing/web/test/physics-test.mjs 6`
+
+| 項目 | 網頁版結果 |
+|---|---|
+| 0–100／0–200／0–300 km/h | 2.39／4.47／9.16 秒 |
+| 極速（70 秒、ERS 用完） | 330 km/h |
+| 300→0 km/h 煞車 | 3.31 秒、117 m |
+| 最大側向 G | 80 km/h 1.85 G／150 km/h 2.50 G／250 km/h 4.02 G |
+| AI 圈速（理論最快 1:07.9） | 約 1:09.7–1:11 |
+
+（網頁版是完整的六自由度剛體，Unity 版下面那張表是簡化模擬的結果，所以數字略有不同。）
 
 ## 目錄
 
@@ -20,7 +62,15 @@ racing/
 │   ├── track_layout.py      賽道中心線（自動閉合、平滑、高低差、坡度）
 │   ├── build_track.py       賽道模型＋track.json（賽車線、DRS 區、起跑格、計時段）
 │   └── render_preview.py    預覽圖
-├── tools/gen_engine_audio.py  合成 V6 渦輪混動引擎聲（可無縫循環）、輪胎尖叫、風切、換檔聲
+│   └── export_web.py        匯出網頁版用的 GLB（Draco 壓縮）
+├── tools/
+│   ├── gen_engine_audio.py  合成 V6 渦輪混動引擎聲（可無縫循環）、輪胎尖叫、風切、換檔聲
+│   └── web_textures.py      把貼圖轉成網頁版用的 JPG／ORM 格式
+├── web/                     網頁版（Three.js）
+│   ├── index.html  css/  assets/（GLB、貼圖、音效、track.json）  vendor/（three.js）
+│   ├── js/physics/          物理（從 Unity 版移植）：tire、powertrain、car、body、ground、collisions
+│   ├── js/                  比賽流程、AI、賽道、場景、攝影機、聲音、特效、輸入、介面
+│   └── test/physics-test.mjs
 └── unity/                   Unity 6.3 LTS 專案（URP、WebGL2）
     └── Assets/
         ├── Editor/ApexSceneBuilder.cs   選單 Apex ▸ Build Everything／Build WebGL
@@ -40,7 +90,7 @@ racing/
 BLENDER=/path/to/blender ./racing/build_assets.sh
 ```
 
-### 2. 用 Unity 建場景
+### 2. 用 Unity 建場景（只有 Unity 版需要）
 
 1. 安裝 **Unity 6.3 LTS（6000.3.30f1）**，並勾選 **WebGL Build Support** 模組。
 2. Unity Hub ▸ Add ▸ 選 `racing/unity` 資料夾開啟（第一次匯入會花幾分鐘）。
@@ -52,13 +102,13 @@ BLENDER=/path/to/blender ./racing/build_assets.sh
    - 存成 `Assets/Scenes/Race.unity`
 4. 按 Play 就能在編輯器裡玩。
 
-### 3. 輸出成網頁版
+### 3. 把 Unity 版輸出成網頁
 
 - 選單 **Apex ▸ Build WebGL**，輸出在 `racing/unity/Build/WebGL`。
 - 本機測試：`cd racing/unity/Build/WebGL && python3 -m http.server 8000`，開 <http://localhost:8000>。
 - 也可以用 GitHub Actions 自動建置（`.github/workflows/racing-webgl.yml`）：在 repo 設定
-  `UNITY_LICENSE`、`UNITY_EMAIL`、`UNITY_PASSWORD` 三個 Secrets 後，推到 master 就會建置並發佈到
-  GitHub Pages。沒設定 Secrets 時這個流程會自動略過。
+  `UNITY_LICENSE`、`UNITY_EMAIL`、`UNITY_PASSWORD` 三個 Secrets 後，推送就會建置，結果在 Actions 的成品
+  （artifact）`apex-formula-webgl` 下載。沒設定 Secrets 時這個流程會自動略過。GitHub Pages 發佈的是 Three.js 網頁版。
 
 建議用桌機 Chrome／Edge／Firefox 玩（需要 WebGL2）。
 
@@ -89,7 +139,7 @@ BLENDER=/path/to/blender ./racing/build_assets.sh
   **尾流**（跟車時阻力下降、但前翼會因亂流掉下壓力）
 - 路面：路緣石、草地、碎石的摩擦力與滾動阻力各不相同
 
-**實測數據**（用遊戲裡同一份物理程式碼離線模擬）
+**實測數據（Unity 版）**（用 Unity 版同一份物理程式碼離線模擬）
 
 | 項目 | 結果 | 真實 F1 大約 |
 |---|---|---|
@@ -105,15 +155,17 @@ BLENDER=/path/to/blender ./racing/build_assets.sh
 
 **比賽**：五燈起跑、計時三段、即時差距（與最佳圈比較）、名次、DRS 規則（第 2 圈起、與前車差距 1 秒內、在 DRS 區才能開）。
 
-**畫面**：URP、線性色彩、PBR 材質（含法線與粗糙度貼圖）、軟陰影、ACES、Bloom、暗角、動態模糊、高畫質時開 SMAA；
+**畫面（Unity 版）**：URP、線性色彩、PBR 材質（含法線與粗糙度貼圖）、軟陰影、ACES、Bloom、暗角、動態模糊、高畫質時開 SMAA；
 胎痕、輪胎煙、相機震動。
 
 ## 限制（老實說）
 
+- **網頁版只在沒有顯示卡的雲端環境用軟體繪圖（SwiftShader）測過**：功能、畫面、操作都確認過，
+  但實際幀率要看你的電腦；跑不順時把畫質調到「低」。車對車碰撞用球體近似，比 Unity 的碰撞體簡單。
 - **這個 repo 的開發環境沒有 Unity 授權**，所以 Unity 場景與 WebGL 檔案沒有在這裡實際建置過。
   C# 程式碼已經用 Unity 6.3 的實際組件（UnityEngine DLL、URP 17.3.0 原始碼）編譯檢查過、可以通過，
   物理也用同一份程式碼離線模擬過，但第一次在 Unity 裡執行時仍可能需要微調（例如材質亮度、攝影機位置）。
 - 瀏覽器版用的是 URP（WebGL 不支援 HDRP），沒有即時光線追蹤；「極度寫實」主要在物理與駕駛手感。
-- 遊戲內介面用英文，因為 Unity 內建的網頁字型沒有中文字。
+- Unity 版的遊戲內介面用英文，因為 Unity 內建的網頁字型沒有中文字（網頁版是中文）。
 - 天氣固定晴天、沒有進站與輪胎策略、沒有車損。
 - 模型與貼圖都是程式產生的，細節比不上專業美術手工製作的賽車遊戲。
