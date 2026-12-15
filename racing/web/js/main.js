@@ -242,7 +242,7 @@ async function boot() {
   setupUI();
   $('#loading').hidden = true;
   // 除錯與自動測試用
-  window.__apex = { THREE, AIDriver, get scene() { return scene; }, get renderer() { return renderer; }, get camera() { return camera; }, get race() { return race; }, get track() { return track; }, get rig() { return rig; }, mats };
+  window.__apex = { THREE, AIDriver, get scene() { return scene; }, get renderer() { return renderer; }, get camera() { return camera; }, get race() { return race; }, get track() { return track; }, get rig() { return rig; }, get audio() { return gameAudio; }, mats };
   showScreen('menu');
   requestAnimationFrame(loop);
 }
@@ -430,7 +430,8 @@ function loop(now) {
   }
   impacts.length = 0;
   if (!paused) for (const e of race.collisions.events) if (e.car === race.player) impacts.push(e);
-  gameAudio.update(dt, camera, paused, impacts);
+  // 主畫面沒有自己的聲音：車子停在發車格怠速，不該讓引擎聲一直循環（和暫停一樣靜音，開賽時淡入）
+  gameAudio.update(dt, camera, paused || race.phase === 'menu', impacts);
   smoke.setViewportHeight(innerHeight * renderer.getPixelRatio(), camera.fov);
   const t2 = performance.now();
 
