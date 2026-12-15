@@ -12,9 +12,9 @@
 - **Windows**：雙擊 `開始遊戲.cmd`。它會在 `http://localhost:8765` 開一個只給本機用的伺服器並自動打開瀏覽器。關掉黑色視窗就結束。
 - **Mac／Linux**：
   ```bash
-  cd volley && python3 -m http.server 8765
+  cd volley && python3 -m http.server 8765 --bind 127.0.0.1
   ```
-  然後用瀏覽器開 `http://localhost:8765`。
+  然後用瀏覽器開 `http://127.0.0.1:8765`。（`--bind 127.0.0.1` 讓伺服器只給本機用，區網裡的其他電腦連不到。）
 
 建議用最新版 Chrome 或 Edge（支援 WebGPU）。只支援電腦（鍵盤＋滑鼠）。
 
