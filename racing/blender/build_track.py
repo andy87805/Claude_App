@@ -19,6 +19,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import geom  # noqa: E402
+import props  # noqa: E402
 import track_layout as TL  # noqa: E402
 from common import OUT_DATA, OUT_MODELS, export_fbx, material, mesh_object, reset_scene  # noqa: E402
 
@@ -292,6 +293,13 @@ def build_terrain(t):
     for f, amp in ((1 / 900, 22), (1 / 400, 8), (1 / 150, 2)):
         ph = RNG.random(4) * 10
         hills += amp * np.sin(G[:, 0] * f * 2 * math.pi + ph[0]) * np.cos(G[:, 1] * f * 2 * math.pi + ph[1])
+    # 地平線上的幾座大山丘（固定位置，不用亂數，避免影響樹木位置）
+    pmn, pmx = P[:, :2].min(0), P[:, :2].max(0)
+    for hx, hy, h, r in ((pmn[0] - 260, pmn[1] - 200, 70, 190), (pmx[0] + 250, pmn[1] + 100, 55, 170),
+                         (pmx[0] + 150, pmx[1] + 260, 85, 210), (pmn[0] - 200, pmx[1] + 180, 60, 180),
+                         ((pmn[0] + pmx[0]) / 2, pmx[1] + 380, 95, 230)):
+        d2 = (G[:, 0] - hx) ** 2 + (G[:, 1] - hy) ** 2
+        hills += h * np.exp(-d2 / (2 * r * r))
     hills_w = np.clip((dist - 120) / 250, 0, 1)
     far = soft_z - 0.7 + hills * hills_w
     near = near_z - 0.7
@@ -316,7 +324,6 @@ def build_buildings(t):
     n = t.n
     M = {
         "concrete": material("Concrete", (0.6, 0.6, 0.58), 0, 0.85, tex="concrete"),
-        "crowd": material("Crowd", (0.5, 0.4, 0.4), 0, 0.9, tex="crowd"),
         "roof": material("Roof", (0.85, 0.86, 0.88), 0.6, 0.35),
         "glass": material("Glass", (0.03, 0.05, 0.07), 0.9, 0.05),
         "white": material("BuildingWhite", (0.8, 0.8, 0.8), 0, 0.5),
@@ -334,49 +341,31 @@ def build_buildings(t):
         out = [center + f * x + l * y + up * z for x, y, z in v]
         return out, fc
 
-    # 主看台（賽道外側 = 左側），三座
-    stands = []
-    crowd_faces = []
+    m = props.mats()
+    prng = np.random.default_rng(7)  # 設施用自己的亂數，不影響樹木位置
+    # 主看台（賽道外側 = 左側），三座：前緣在護牆外 6 m，面向賽道
+    crowd = []
     for k, offset in enumerate((-110, -30, 50)):
         idx = (i0 + int(offset / TL.STEP)) % n
-        dwall = t.wall[1][idx]
-        base = t.pos(idx, dwall + 6.0, 0.0)[()]
-        steps = 12
-        for s in range(steps):
-            c = base + l * (s * 1.1) + up * (0.6 + s * 0.55)
-            v, fc = oriented_box(c, 70, 1.1, 0.55 + 0.6)
-            o = sum(len(p[0]) for p in stands)
-            stands.append((v, fc))
-            crowd_faces.append(o)
-        # 屋頂與後牆
-        stands.append(oriented_box(base + l * (steps * 1.1 + 0.5) + up * 5, 72, 0.5, 10))
-        stands.append(oriented_box(base + l * 6 + up * 10.6, 74, 16, 0.3))
-    v, fc = geom.merge(*stands)
-    obj = mesh_object("Grandstands", v, fc, mats=[M["concrete"], M["crowd"], M["roof"]], smooth=False)
-    # 看台階梯的頂面與正面貼觀眾貼圖，屋頂用屋頂材質
-    uv = obj.data.uv_layers.new(name="UVMap")
-    for poly in obj.data.polygons:
-        c = poly.center
-        if c.z > t.P[i0][2] + 10.4:
-            poly.material_index = 2
-        elif poly.normal.z > 0.5 or np.dot(np.array(poly.normal), -l) > 0.5:
-            poly.material_index = 1
-        for li in poly.loop_indices:
-            co = np.array(obj.data.vertices[obj.data.loops[li].vertex_index].co)
-            uv.data[li].uv = (float(np.dot(co, f)) / 20.0, float(co[2]) / 2.2)
+        fk = t.P[(idx + 1) % n] - t.P[idx - 1]
+        fk /= np.linalg.norm(fk)
+        base = t.pos(idx, t.wall[1][idx] + 6.0, 0.0)[()]
+        crowd += props.grandstand(m, f"Grandstand_{k}", base, -fk, -t.left[idx], prng, m["seat"])
 
-    # 維修區建築（賽道內側 = 右側）
+    # 維修區（賽道內側 = 右側）：12 間車庫，門口朝賽道
     idx = (i0 + int(-20 / TL.STEP)) % n
-    dwall = t.wall[-1][idx]
-    c = t.pos(idx, -(dwall + 14.0), 0.0)[()]
-    pit = [oriented_box(c + up * 4.5, 220, 18, 9), oriented_box(c + up * 9.4 + l * 2, 224, 24, 0.8)]
-    v, fc = geom.merge(*pit)
-    obj = mesh_object("PitBuilding", v, fc, mats=[M["white"], M["glass"], M["roof"]], smooth=False)
-    for poly in obj.data.polygons:
-        if poly.center.z > c[2] + 9:
-            poly.material_index = 2
-        elif abs(poly.normal.z) < 0.5 and poly.center.z > c[2] + 4.5:
-            poly.material_index = 1
+    base = t.pos(idx, -(t.wall[-1][idx] + 5.0), 0.0)[()]
+    props.pit_complex(m, base, f, l)
+
+    # 計時塔：起跑線後方 10 m、兩座看台之間
+    idx = (i0 + int(10 / TL.STEP)) % n
+    props.timing_tower(m, t.pos(idx, t.wall[1][idx] + 5.0, 0.0)[()], -f, -l)
+
+    # 拱門：起跑線後 300 m
+    idx = (i0 + int(300 / TL.STEP)) % n
+    fa = t.P[(idx + 1) % n] - t.P[idx - 1]
+    fa /= np.linalg.norm(fa)
+    props.arch(m, t.pos(idx, t.wall[1][idx] + 1.5, 0.0)[()], t.pos(idx, -(t.wall[-1][idx] + 1.5), 0.0)[()], fa)
 
     # 起跑門架 + 燈號位置
     gpos = t.pos(i0, 0.0, 0.0)[()] + f * 1.0
@@ -386,7 +375,7 @@ def build_buildings(t):
     parts.append(oriented_box(gpos + up * 6.4, 0.6, TL.ROAD_WIDTH + 3.8, 1.2))
     v, fc = geom.merge(*parts)
     mesh_object("Gantry", v, fc, mats=[M["gantry"]], smooth=False)
-    return list(map(float, gpos + up * 6.4 - f * 0.35)), list(map(float, -f))
+    return list(map(float, gpos + up * 6.4 - f * 0.35)), list(map(float, -f)), crowd
 
 
 def build_tree_template():
@@ -439,7 +428,7 @@ def markers():
         bpy.context.scene.collection.objects.link(e)
 
 
-def track_data(t, grid, lights, lights_fwd, trees):
+def track_data(t, grid, lights, lights_fwd, trees, crowd):
     n = t.n
     names = t.c["names"]
 
@@ -484,6 +473,8 @@ def track_data(t, grid, lights, lights_fwd, trees):
         "startLightsForward": lights_fwd,
         "tvCameras": flat(tv),
         "trees": flat(trees),
+        # 看台觀眾：每 5 個數字一人（x, y, z, 面向角度（弧度，Blender XY 平面）, 衣服顏色編號 0–7）
+        "crowd": flat(crowd),
         "cornerNames": corner_names,
         "cornerIndices": [idx_of(sum(names[k]) / 2) for k in corner_names],
     }
@@ -495,13 +486,14 @@ def build():
     grid = build_surfaces(t)
     build_walls(t)
     dist, H, xs, ys = build_terrain(t)
-    lights, lights_fwd = build_buildings(t)
+    lights, lights_fwd, crowd = build_buildings(t)
+    props.build_templates()
     tree = build_tree_template()
     tree.location = (0, 0, -50)
     trees = scatter_trees(t, dist, H, xs, ys)
     markers()
-    data = track_data(t, grid, lights, lights_fwd, trees)
-    print(f"[track] length={t.L:.0f} m, objects={len(bpy.context.scene.objects)}, trees={len(trees)}")
+    data = track_data(t, grid, lights, lights_fwd, trees, crowd)
+    print(f"[track] length={t.L:.0f} m, objects={len(bpy.context.scene.objects)}, trees={len(trees)}, crowd={len(crowd)}")
     return data
 
 

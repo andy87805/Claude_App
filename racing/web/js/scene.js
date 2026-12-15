@@ -31,6 +31,18 @@ const DEFS = {
   Gantry: { color: C(0.12, 0.12, 0.14), metal: 0.8, smooth: 0.5 },
   Bark: { color: C(0.22, 0.15, 0.09), smooth: 0.1 },
   Foliage: { color: C(0.09, 0.2, 0.07), smooth: 0.08 },
+  // 賽道設施與建築（發光材質的強度要壓低，不然 Bloom 會整片洗白）
+  GarageLight: { color: C(0.75, 0.77, 0.8), smooth: 0.4, emissive: C(1, 0.98, 0.95), emissiveIntensity: 0.28 },
+  GarageFloor: { color: C(0.33, 0.34, 0.36), smooth: 0.6 },
+  LightPanel: { color: C(0.02, 0.02, 0.02), smooth: 0.6, emissive: C(0.1, 0.9, 0.2), emissiveIntensity: 1.2 },
+  TowerScreen: { color: C(0.01, 0.01, 0.015), smooth: 0.7, emissive: C(1, 1, 1), emissiveIntensity: 0.25 },
+  Seat: { color: C(0.1, 0.22, 0.55), smooth: 0.45 },
+  MarshalOrange: { color: C(0.95, 0.4, 0.05), smooth: 0.4 },
+  TecProBlue: { color: C(0.06, 0.2, 0.6), smooth: 0.5 },
+  KerbYellow: { color: C(0.95, 0.78, 0.05), smooth: 0.45 },
+  AdBoard: { color: C(0.9, 0.9, 0.9), smooth: 0.4 },
+  ArchBanner: { color: C(0.9, 0.9, 0.9), smooth: 0.4 },
+  DistanceBoard: { color: C(0.95, 0.95, 0.95), smooth: 0.4 },
   // 賽車
   Paint_Primary: { color: C(0.02, 0.06, 0.2), metal: 0.25, smooth: 0.55, clearcoat: true },
   Paint_Accent: { color: C(1, 0.32, 0.02), metal: 0.15, smooth: 0.5, clearcoat: true },
@@ -129,32 +141,35 @@ export function assignMaterials(root, mats) {
 
 const FLAT = /^(Road|Kerb|Apron|Gravel|Grass|Terrain|StartLine|GridBox)/;
 
-/** 設定賽道物件（陰影、樹林），回傳 { trackRoot, groundMeshes } */
+/** 設定賽道物件（陰影、樹林），回傳 { root, ground, props }（props：模板名稱 → 模板物件，已從場景移除） */
 export function setupTrack(gltf, mats, track, quality) {
   const root = gltf.scene;
   assignMaterials(root, mats);
   const ground = [];
   let tree = null;
   const remove = [];
+  const props = new Map(); // 設施模板（Prop_*）：不直接顯示，給 trackside.js 用 InstancedMesh 擺放
   root.updateMatrixWorld(true);
   root.traverse((o) => {
     const name = o.name || '';
     if (/^Marker_/.test(name)) remove.push(o);
     if (/^TreeTemplate/.test(name)) { tree = o; return; }
+    if (/^Prop_/.test(name) && o.parent === root) { props.set(name, o); return; }
     if (!o.isMesh) return;
     const top = topName(o);
-    if (/^TreeTemplate/.test(top)) return;
+    if (/^(TreeTemplate|Prop_)/.test(top)) return;
     o.receiveShadow = true;
     o.castShadow = !FLAT.test(top) && quality > 0;
     o.matrixAutoUpdate = false;
     if (FLAT.test(top)) ground.push({ mesh: o, name: top });
   });
   for (const o of remove) o.removeFromParent();
+  for (const o of props.values()) o.removeFromParent();
   if (tree) {
     root.add(buildForest(tree, track, quality));
     tree.removeFromParent();
   }
-  return { root, ground };
+  return { root, ground, props };
 }
 
 function topName(o) {

@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { V3 } from '../js/math.js';
 import { Car } from '../js/physics/car.js';
 import { Ground } from '../js/physics/ground.js';
-import { SURFACES } from '../js/physics/spec.js';
+import { SURFACES, surfaceForMesh } from '../js/physics/spec.js';
 import { Track } from '../js/track.js';
 import { Race, DT, formatTime } from '../js/race.js';
 
@@ -78,6 +78,12 @@ function skidpad(kmh) {
   check(maxG > (kmh > 200 ? 3 : 1.5) && maxG < 6.5, `${kmh} km/h 側向 ${maxG.toFixed(2)} g 不合理`);
   console.log(`max lateral @ ${kmh} km/h: ${maxG.toFixed(2)} g`);
 }
+
+// 賽道設施與建築絕不能變成地面碰撞（網頁端用 surfaceForMesh 決定哪些網格是地面）
+for (const n of ['Prop_Billboard', 'Prop_SausageKerb', 'Grandstand_0', 'PitComplex', 'TimingTower', 'Arch']) {
+  check(!surfaceForMesh(n), `surfaceForMesh('${n}') 應該是假值`);
+}
+check(surfaceForMesh('Road') === SURFACES.asphalt, "surfaceForMesh('Road') 是柏油");
 
 function trackGround(track) {
   // 用中心線、護牆距離、傾斜度產生路面（近似 Blender 的路面網格）
