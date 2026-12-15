@@ -23,3 +23,16 @@ export const SET_APEX = 4.0;
 export const SPIKE_SPEED = [16, 26]; // 依時機評價內插
 export const SERVE_SPEED = [11, 20];
 export const HIT_ERROR = { receive: 2.5, set: 1.5, spike: 2.0, serve: 2.0 }; // 評價 0 時的最大落點誤差
+
+// 球員移動
+export const RUN_SPEED = 4.5;
+export const SPRINT_SPEED = 7.0;
+export const ACCEL = 30;
+export const STAMINA_MAX = 100;
+export const SPRINT_COST = 22; // 每秒
+export const STAMINA_REGEN = 12; // 每秒（沒衝刺且在地上）
+export const JUMP_SPEED = 4.2;
+export const DIVE_COST = 30;
+export const DIVE_SPEED = 6.5;
+export const DIVE_TIME = 0.45;
+export const DOWN_TIME = 0.9;
