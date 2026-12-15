@@ -62,33 +62,30 @@
 </section>
 
 <section id="hud">
-  <div class="tl">
-    <div class="row"><div id="pos"></div><div id="lap"></div></div>
-    <div class="timing">
-      <div class="now"><span id="laptime">--:--.---</span><span id="delta"></span></div>
-      <div class="kv"><span>上一圈</span><b id="lastlap">--:--.---</b></div>
-      <div class="kv"><span>最快圈</span><b id="bestlap">--:--.---</b></div>
-      <div id="sectors"><span>S1</span><span>S2</span><span>S3</span></div>
-    </div>
+  <div class="tower">
+    <div class="tower-head"><span id="lap"></span></div>
+    <ol id="standings"></ol>
   </div>
-  <ol id="standings"></ol>
+  <div class="timing">
+    <div class="row"><div id="pos"></div><div class="now"><span id="laptime">--:--.---</span><span id="delta"></span></div></div>
+    <div class="kv"><span>上一圈</span><b id="lastlap">--:--.---</b></div>
+    <div class="kv"><span>最快圈</span><b id="bestlap">--:--.---</b></div>
+    <div id="sectors"><span>S1</span><span>S2</span><span>S3</span></div>
+  </div>
   <canvas id="minimap"></canvas>
-  <div class="dash">
+  <div class="cluster">
     <div id="leds"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
     <div class="main">
+      <div id="tyres" title="輪胎溫度 · 煞車 · 胎況">
+        <div><b></b><i></i><span></span></div><div><b></b><i></i><span></span></div>
+        <div><b></b><i></i><span></span></div><div><b></b><i></i><span></span></div>
+      </div>
       <div class="pedals"><i><b id="pedal-t"></b></i><i><b id="pedal-b"></b></i></div>
       <div id="gear">1</div>
       <div class="spd"><b id="speed">0</b><span>km/h</span></div>
     </div>
     <div class="ersrow"><span>ERS</span><div class="ersbar"><div id="ers"></div></div></div>
     <div class="flags"><span id="drs">DRS</span><span id="tc">TC</span><span id="abs">ABS</span></div>
-  </div>
-  <div class="br">
-    <div id="tyres">
-      <div><b></b><i></i><span></span></div><div><b></b><i></i><span></span></div>
-      <div><b></b><i></i><span></span></div><div><b></b><i></i><span></span></div>
-    </div>
-    <div class="tyre-label">輪胎溫度 · 煞車 · 胎況</div>
     <div id="hud-cam"></div>
   </div>
   <div id="countdown"></div>

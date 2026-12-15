@@ -614,31 +614,31 @@ function updateHud(dt) {
     setStyle(cell.i, 'background', tempColor(bt, 200, 600, 1000));
     setText(cell.s, `${Math.round((1 - w.tire.wear) * 100)}%`);
   }
-  // 名次表
-  if (race.mode === 'race') {
-    if (H.rows.length !== n) standingsRows(n);
-    race.states.forEach((s, i) => {
-      const r = H.rows[i];
-      const gap = s.position === 1 ? (s.lap >= 1 ? `第 ${Math.min(s.lap, race.laps)} 圈` : '') : gapText(s);
-      const team = TEAMS[s.car.team];
-      setClass(r.li, s.car.isPlayer ? 'me' : '');
-      setText(r.p, s.position);
-      setStyle(r.t, 'background', `rgb(${team.primary.map((x) => Math.round(Math.pow(x, 1 / 2.2) * 255)).join(',')})`);
-      setText(r.nm, s.car.driverName);
-      setText(r.g, gap);
-    });
+  // 名次塔：名次、隊色細條、3 字母代碼、與前車差距（比賽）或最快圈（計時賽）；列只建一次
+  const rowsN = race.mode === 'race' ? n : 1;
+  if (H.rows.length !== rowsN) standingsRows(rowsN);
+  for (let i = 0; i < rowsN; i++) {
+    const s = race.mode === 'race' ? race.states[i] : st, r = H.rows[i];
+    const team = TEAMS[s.car.team];
+    setClass(r.li, s.car.isPlayer ? 'me' : '');
+    setText(r.p, race.mode === 'race' ? s.position : 1);
+    setStyle(r.t, 'background', team.css || (team.css = `rgb(${team.primary.map((x) => Math.round(Math.pow(x, 1 / 2.2) * 255)).join(',')})`));
+    setText(r.nm, team.code);
+    setText(r.g, race.mode === 'race' ? intervalText(i) : formatTime(s.bestLap));
   }
   setText(H.cam, CAMERA_MODES[rig.mode]);
   setText(H.countdown, race.phase === 'countdown' && race.lightsOn <= 0 ? '準備' : '');
 }
 
-function gapText(s) {
+/** 與前一名的差距（名次塔用）；領先者顯示「領先」，完賽顯示總時間 */
+function intervalText(i) {
+  const s = race.states[i];
   if (s.finished) return formatTime(s.totalTime);
-  const leader = race.states[0];
-  const dp = leader.progress - s.progress;
+  if (i === 0) return '領先';
+  const dp = race.states[0].progress - s.progress;
   if (dp > track.length) return `+${Math.floor(dp / track.length)} 圈`;
-  const g = race.gapToLeader(s);
-  return g > 0 ? `+${g.toFixed(1)}` : '';
+  const g = race.gapAhead(s); // 與前車的距離 ÷ 自己的速度
+  return Number.isFinite(g) ? `+${g.toFixed(1)}` : '';
 }
 
 function tempColor(t, cold, ok, hot) {
