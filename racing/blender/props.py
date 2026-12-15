@@ -84,6 +84,11 @@ class Builder:
         """p0..p3 逆時針（從正面看）：左下、右下、右上、左上。"""
         self.add(([p0, p1, p2, p3], [(0, 1, 2, 3)]), mi, [uv])
 
+    def face_y(self, x0, x1, y, z0, z1, mi, u_max=1.0):
+        """朝 +Y（賽道方向）的四邊形，UV 鋪滿 0–u_max × 0–1，從正面看字是正的（觀看者的右手邊是 −X）。"""
+        self.quad((x1, y, z0), (x0, y, z0), (x0, y, z1), (x1, y, z1), mi,
+                  uv=((0, 0), (u_max, 0), (u_max, 1), (0, 1)))
+
     def box(self, cx, cy, cz, sx, sy, sz, mi=0):
         self.add(geom.box(cx, cy, cz, sx, sy, sz), mi)
 
@@ -116,7 +121,7 @@ def billboard(m, loc):
         b.box(x, 0, 0.15, 0.08, 0.08, 0.3)
         b.box(x, -0.05, 0.02, 0.1, 0.3, 0.04)
     b.box(0, -0.01, 0.75, 6.0, 0.1, 0.9)
-    b.quad((-2.97, 0.041, 0.32), (2.97, 0.041, 0.32), (2.97, 0.041, 1.18), (-2.97, 0.041, 1.18), 1)
+    b.face_y(-2.97, 2.97, 0.041, 0.32, 1.18, 1)
     return b.build("Prop_Billboard", loc)
 
 
@@ -187,7 +192,7 @@ def distance_board(m, loc):
     b = Builder([m["gantry"], m["dist"]])
     b.box(0, -0.02, 0.5, 0.1, 0.06, 1.0, 0)
     b.box(0, -0.02, 1.25, 0.9, 0.04, 0.7, 0)
-    b.quad((-0.44, 0.001, 0.91), (0.44, 0.001, 0.91), (0.44, 0.001, 1.59), (-0.44, 0.001, 1.59), 1)
+    b.face_y(-0.44, 0.44, 0.001, 0.91, 1.59, 1)
     return b.build("Prop_DistanceBoard", loc)
 
 
@@ -195,7 +200,7 @@ def light_panel(m, loc):
     b = Builder([m["gantry"], m["panel"]])
     b.box(0, -0.05, 0.3, 0.08, 0.08, 0.6, 0)
     b.box(0, -0.03, 0.9, 0.8, 0.14, 0.6, 0)
-    b.quad((-0.36, 0.041, 0.64), (0.36, 0.041, 0.64), (0.36, 0.041, 1.16), (-0.36, 0.041, 1.16), 1)
+    b.face_y(-0.36, 0.36, 0.041, 0.64, 1.16, 1)
     return b.build("Prop_LightPanel", loc)
 
 
@@ -245,8 +250,7 @@ def grandstand(m, name, origin, along, toward, rng, seat_mat):
         for k in range(GS_ROWS):
             b.box(ax, -k * GS_DEPTH - GS_DEPTH / 2, GS_BASE + k * GS_RISE + 0.01, 1.2, GS_DEPTH, 0.03, 4)
     b.box(0, 0.1, (GS_BASE + 1.0) / 2, L, 0.2, GS_BASE + 1.0, 0)                       # 前方矮牆
-    b.quad((-L / 2, 0.201, GS_BASE - 0.55), (L / 2, 0.201, GS_BASE - 0.55), (L / 2, 0.201, GS_BASE + 0.35),
-           (-L / 2, 0.201, GS_BASE + 0.35), 5, uv=((0, 0), (L / 6, 0), (L / 6, 1), (0, 1)))  # 廣告橫幅
+    b.face_y(-L / 2, L / 2, 0.201, GS_BASE - 0.55, GS_BASE + 0.35, 5, u_max=L / 6)  # 廣告橫幅（每 6 m 一則）
     roof_z = top + 3.6
     b.box(0, back - 0.15, roof_z / 2, L + 0.4, 0.3, roof_z, 0)                         # 後牆
     for sx in (-1, 1):                                                                 # 兩側牆
@@ -283,10 +287,10 @@ def pit_complex(m, origin, along, toward):
         b.box(-L / 2 + g * pitch, -depth / 2, 2.5, 1.4, depth, 5.0, 0)
     for g in range(n_gar):
         x0, x1 = -L / 2 + g * pitch + 0.7, -L / 2 + (g + 1) * pitch - 0.7
-        b.quad((x0, -depth, 0.02), (x1, -depth, 0.02), (x1, -depth, door_h), (x0, -depth, door_h), 1)       # 後牆燈箱
-        b.quad((x0, 0, 0.02), (x1, 0, 0.02), (x1, -depth, 0.02), (x0, -depth, 0.02), 2,
-               uv=((0, 0), (x1 - x0, 0), (x1 - x0, depth), (0, depth)))                                     # 地板
-        b.quad((x0, -depth, door_h), (x1, -depth, door_h), (x1, 0, door_h), (x0, 0, door_h), 1)             # 天花板燈
+        b.face_y(x0, x1, -depth, 0.02, door_h, 1)                                                            # 後牆燈箱
+        b.quad((x0, -depth, 0.02), (x1, -depth, 0.02), (x1, 0, 0.02), (x0, 0, 0.02), 2,
+               uv=((0, 0), (x1 - x0, 0), (x1 - x0, depth), (0, depth)))                                     # 地板（朝上）
+        b.quad((x0, 0, door_h), (x1, 0, door_h), (x1, -depth, door_h), (x0, -depth, door_h), 1)             # 天花板燈（朝下）
         b.box((x0 + x1) / 2, -0.25, (door_h + 5.0) / 2, x1 - x0, 0.5, 5.0 - door_h, 0)                     # 門楣
     b.box(0, -depth - 6.0, 2.5, L, 12.0, 5.0, 5)                                        # 後棟
     b.box(0, -10.0, 7.0, L, 16.0, 4.0, 3)                                               # 二樓玻璃
@@ -300,7 +304,7 @@ def timing_tower(m, origin, along, toward):
     b = Builder([m["gantry"], m["screen"], m["white"]])
     b.box(0, -1.2, 11.0, 2.0, 2.0, 22.0, 0)
     b.box(0, -0.2, 14.0, 3.4, 0.4, 12.6, 0)
-    b.quad((-1.6, 0.001, 8.0), (1.6, 0.001, 8.0), (1.6, 0.001, 20.0), (-1.6, 0.001, 20.0), 1)
+    b.face_y(-1.6, 1.6, 0.001, 8.0, 20.0, 1)
     b.box(0, -0.2, 21.2, 3.4, 0.5, 1.6, 2)                                              # 頂部標誌
     b.transform(_placer(origin, along, toward))
     return b.build("TimingTower")

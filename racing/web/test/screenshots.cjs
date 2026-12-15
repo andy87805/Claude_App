@@ -25,6 +25,8 @@ const SHOTS = {
     const turn = (c.x - a.x) * (b.z - c.z) - (c.z - a.z) * (b.x - c.x); // 轉彎方向
     const outer = turn > 0 ? -1 : 1; const d = outer * (t.halfWidth + 15);
     const p = c.addS(l, d), q = t.center[t.wrap(i - 25)]; return [[p.x, p.y + 4, p.z], [q.x, q.y + 0.5, q.z]]; })()`,
+  approach: `(() => { const t = __apex.track, i = t.cornerIndices[1], p = t.center[t.wrap(i - 70)], q = t.center[t.wrap(i - 10)];
+    return [[p.x, p.y + 2.2, p.z], [q.x, q.y + 0.8, q.z]]; })()`,
 };
 
 (async () => {

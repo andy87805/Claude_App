@@ -15,6 +15,7 @@ import { Skidmarks, Smoke, emitTireEffects } from './effects.js';
 import { Input, PlayerDriver } from './input.js';
 import { AIDriver } from './ai.js';
 import { WheelScreen } from './wheelscreen.js';
+import { buildTrackside, buildSurfaceDetail } from './trackside.js';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -136,6 +137,7 @@ const canvas = $('#game');
 let renderer, scene, camera, composer, rig, sky, mats, carTemplate, layout, track, ground, audioCtx, gameAudio;
 let race = null, views = [], skid, smoke, player = new PlayerDriver();
 let wheelScreen = null; // 玩家方向盤上的螢幕（載入時建一次）
+let trackside = null, towerClock = 0; // 賽道設施（計時塔螢幕每秒更新一次）
 let paused = false, uidCounter = 0, lastTime = performance.now(), hudTimer = 0, msgTimer = 0;
 
 async function boot() {
@@ -189,6 +191,11 @@ async function boot() {
 
   const t = setupTrack(trackGltf, mats, track, settings.quality);
   scene.add(t.root);
+  // 賽道周邊設施（InstancedMesh）與路面細節；中高畫質時用圍網、防撞塊模型取代模型裡的簡單帶狀網格
+  const makeCanvas = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h });
+  trackside = buildTrackside(track, t.props, settings.quality, makeCanvas, mats);
+  scene.add(trackside, buildSurfaceDetail(track));
+  if (settings.quality > 0) for (const n of ['Fence_L', 'Fence_R', 'FencePosts', 'TyreWall_L', 'TyreWall_R']) { const o = t.root.getObjectByName(n); if (o) o.visible = false; }
   // 地面碰撞：把路面網格轉成世界座標
   const gm = [];
   for (const { mesh, name } of t.ground) {
@@ -398,6 +405,10 @@ function loop(now) {
   const alpha = paused ? 1 : race.alpha;
   for (const v of views) v.update(alpha, camera.position);
   if (race.player) wheelScreen.update(race.player, performance.now(), race.hasDelta ? race.liveDelta : NaN);
+  if (trackside && race.mode === 'race' && performance.now() - towerClock > 1000) {
+    towerClock = performance.now();
+    trackside.userData.tower.draw(race.states.map((s) => ({ code: TEAMS[s.car.team].code, color: TEAMS[s.car.team].primary })));
+  }
   const pv = views.find((v) => v.car === race.player);
   if (!window.__camOverride) rig.update(dt, pv, race.player, race.phase, track, ground);
   camera.getWorldDirection(tmpDir);
