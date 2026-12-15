@@ -77,3 +77,23 @@ test('困難 AI 2v2 很少觸網', () => {
   const net = points.filter((r) => r === 'net').length;
   assert.ok(net <= points.length * 0.2, `${points.length} 分中有 ${net} 分是觸網：${points.join(',')}`);
 });
+
+test('普通 AI 2v2 會真的扣球，而且回合不會無止盡', () => {
+  let spikes = 0, points = 0, time = 0;
+  for (const seed of [1, 3, 7]) {
+    const m = createMatch(cfg({ mode: '2v2', difficulty: 'normal', seed }));
+    const brains = Object.fromEntries(m.players.map((p) => [p.id, createBrain(p.id, 'normal')]));
+    while (m.time < 120) {
+      const commands = {};
+      for (const [id, b] of Object.entries(brains)) commands[id] = brainCommand(b, m);
+      stepMatch(m, commands, FIXED_DT);
+      for (const e of takeEvents(m)) {
+        if (e.type === 'hit' && e.kind === 'spike') spikes++;
+        if (e.type === 'point') points++;
+      }
+    }
+    time += m.time;
+  }
+  assert.ok(spikes >= 10, `360 秒只扣了 ${spikes} 球`);
+  assert.ok(time / points < 20, `平均每分 ${(time / points).toFixed(1)} 秒（${points} 分）`);
+});

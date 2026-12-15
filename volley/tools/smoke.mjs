@@ -39,11 +39,15 @@ try {
   if (mode === 'basic') {
     const hasMatch = await page.evaluate(() => !!window.__volleyMatch);
     if (hasMatch) {
-      const before = await page.evaluate(() => JSON.stringify(window.__volleyMatch.score.points));
-      await sleep(12000);
-      const after = await page.evaluate(() => JSON.stringify([window.__volleyMatch.score.points, window.__volleyMatch.score.sets]));
-      console.log(`比分 ${before} → ${after}`);
-      check(before !== after, '12 秒內比分沒有變化（AI 沒在打球？）');
+      const read = () => page.evaluate(() => JSON.stringify([window.__volleyMatch.score.points, window.__volleyMatch.score.sets]));
+      const before = await read();
+      const t0 = await page.evaluate(() => window.__volleyMatch.time);
+      // 無頭瀏覽器用軟體繪圖，模擬比真實時間慢：最多等 60 秒
+      let after = before;
+      for (let i = 0; i < 60 && after === before; i++) { await sleep(1000); after = await read(); }
+      const t1 = await page.evaluate(() => window.__volleyMatch.time);
+      console.log(`比分 ${before} → ${after}（比賽時間 ${t0.toFixed(1)}s → ${t1.toFixed(1)}s）`);
+      check(before !== after, '60 秒內比分沒有變化（AI 沒在打球？）');
     } else {
       await sleep(1000);
     }

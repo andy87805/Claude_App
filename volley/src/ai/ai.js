@@ -3,7 +3,7 @@ import { emptyCommand } from '../sim/player.js';
 import { predictLanding, stepBall } from '../sim/ball.js';
 import { classifyContact } from '../sim/hit.js';
 import { homePosition, sideSign } from '../sim/match.js';
-import { RUN_SPEED, DIVE_COST, COURT_HALF_LEN, COURT_HALF_WID, HEAD_TOP, FIXED_DT } from '../sim/constants.js';
+import { RUN_SPEED, DIVE_COST, COURT_HALF_LEN, COURT_HALF_WID, HEAD_TOP, FIXED_DT, JUMP_SPEED, GRAVITY } from '../sim/constants.js';
 import { distXZ } from '../sim/vec.js';
 
 export const DIFFICULTY = {
@@ -14,6 +14,7 @@ export const DIFFICULTY = {
 
 const SPIKE_CONTACT = 0.9 + HEAD_TOP + 0.5; // 起跳最高點時手碰球的高度
 const JUMP_LEAD = 0.4; // 起跳到最高點的時間
+const AIR_TIME = (2 * JUMP_SPEED) / GRAVITY; // 整段滯空時間
 
 export function createBrain(playerId, difficulty) {
   return {
@@ -170,14 +171,24 @@ export function brainCommand(brain, m) {
   const minGap = spikeIt ? 1.0 : 0.5;
   target.x = s < 0 ? Math.min(target.x, -minGap) : Math.max(target.x, minGap);
   const d = moveToward(cmd, me, target, at.t);
-  // 快要起跳時不再往網的方向衝，免得在空中撞網
-  if (spikeIt && at.t < JUMP_LEAD + 0.25 && cmd.move.x * -s > 0) cmd.move = { x: 0, z: cmd.move.z };
+  // 助跑：快起跳時不衝刺，速度剛好在起跳時到達起跳點（空中會保持水平速度，衝太快會撞網）
+  if (spikeIt && at.t < JUMP_LEAD + 0.25) {
+    cmd.sprint = false;
+    const k = Math.min(1, d / (RUN_SPEED * Math.max(0.15, at.t)));
+    cmd.move = { x: cmd.move.x * k, z: cmd.move.z * k };
+    // 往網的速度上限：整段滯空（約 0.86 秒）的位移要停在網前 0.45 公尺
+    const maxToward = Math.max(0, (Math.abs(me.pos.x) - 0.45) / AIR_TIME) / RUN_SPEED;
+    if (cmd.move.x * -s > maxToward) cmd.move = { x: -s * maxToward, z: cmd.move.z };
+  }
 
-  if (spikeIt && me.onGround && at.t <= JUMP_LEAD && d < 1.0) cmd.jump = true;
+  if (spikeIt && me.onGround && at.t <= JUMP_LEAD && d < 1.3) cmd.jump = true;
   if (!spikeIt && me.onGround && at.t < 0.3 && d > 1.3 && d < 3.2 && me.stamina >= DIVE_COST) cmd.dive = true;
 
   const nearNet = Math.abs(me.pos.x) < 1.0;
-  if (classifyContact(me, ball, nearNet)) cmd.hit = true;
+  // 要扣球的人在地上不出手（否則球一進手搆得到的範圍就變成「舉球」過網）；
+  // 錯過起跳時機、球已經掉低了才補一下
+  const holdForSpike = spikeIt && me.onGround && ball.pos.y > 1.9;
+  if (!holdForSpike && classifyContact(me, ball, nearNet)) cmd.hit = true;
   return cmd;
 }
 
