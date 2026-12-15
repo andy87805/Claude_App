@@ -23,7 +23,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import geom  # noqa: E402
 from common import OUT_MODELS, export_fbx, material, mesh_object, reset_scene  # noqa: E402
 from car_common import assign_by, bake, join, make  # noqa: E402
+import car_aero  # noqa: E402
 import car_body  # noqa: E402
+import car_detail  # noqa: E402
 
 # ---------------------------------------------------------------- 尺寸（接近現代規格）
 WHEEL_R = 0.36          # 18 吋輪圈 + 低扁平比輪胎，外徑約 720 mm
@@ -52,160 +54,6 @@ def mats():
         "light": material("RainLight", (0.3, 0.0, 0.0), 0.0, 0.3, emission=(1.0, 0.02, 0.02)),
         "tcam": material("TCam", (1.0, 0.85, 0.0), 0.0, 0.4),
     }
-
-
-def front_wing(m):
-    parts = []
-    # 四片主翼，越後面越高、攻角越大；中段 (|x|<0.25) 為標準中性段
-    elements = [  # (前緣 y, z, 弦長, 攻角°)
-        (3.42, 0.085, 0.28, 2),
-        (3.18, 0.125, 0.20, 14),
-        (3.01, 0.175, 0.16, 26),
-        (2.88, 0.230, 0.13, 38),
-    ]
-    span = np.concatenate([np.linspace(-1.0, -0.25, 10), np.linspace(0.25, 1.0, 10)])
-    for k, (yl, z, c, aoa) in enumerate(elements):
-        for side in (span[:10], span[10:]):
-            def pos(x, yl=yl, z=z, k=k):
-                r = (abs(x) - 0.25) / 0.75
-                # 往外側翼片稍微後掠、抬高
-                return yl - 0.12 * r * r + 0.01 * k * r, z + 0.05 * r * r * (k / 3)
-
-            def chord(x, c=c):
-                r = (abs(x) - 0.25) / 0.75
-                return c * (1.0 - 0.25 * r)
-
-            def angle(x, aoa=aoa):
-                r = (abs(x) - 0.25) / 0.75
-                return math.radians(aoa * (0.6 + 0.4 * (1 - r)))
-
-            parts.append(geom.wing(side, chord, pos, angle, thickness=0.09, camber=0.05))
-    # 中段
-    parts.append(geom.wing(np.linspace(-0.25, 0.25, 4), lambda x: 0.30, lambda x: (3.42, 0.085),
-                           lambda x: math.radians(1), thickness=0.07, camber=0.0))
-    obj = make("FrontWing", geom.merge(*parts), [m["carbon"], m["accent"]], subsurf=0)
-    # 端板
-    ep = []
-    for sx in (1, -1):
-        x = 1.0 * sx
-        ep.append(geom.loft([
-            [(x - 0.006, 3.45, 0.06), (x + 0.006, 3.45, 0.06), (x + 0.006, 3.45, 0.14), (x - 0.006, 3.45, 0.14)],
-            [(x - 0.006, 2.88, 0.06), (x + 0.006, 2.88, 0.06), (x + 0.006, 2.88, 0.27), (x - 0.006, 2.88, 0.27)],
-        ]))
-    make("FrontEndplates", geom.merge(*ep), [m["carbon"]], smooth=False)
-    # 鼻錐到前翼的支架
-    pylon = []
-    for sx in (1, -1):
-        pylon.append(geom.box(0.09 * sx, 3.2, 0.13, 0.012, 0.3, 0.1))
-    make("NosePylons", geom.merge(*pylon), [m["carbon"]], smooth=False)
-    return obj
-
-
-def rear_wing(m):
-    span = np.linspace(-0.50, 0.50, 12)
-    main = geom.wing(span, lambda x: 0.36, lambda x: (-2.05, 0.82 - 0.02 * (x / 0.5) ** 2),
-                     lambda x: math.radians(8), thickness=0.10, camber=0.07)
-    beam = geom.wing(span, lambda x: 0.18, lambda x: (-1.95, 0.40), lambda x: math.radians(10),
-                     thickness=0.10, camber=0.05)
-    make("RearWingMain", geom.merge(main, beam), [m["carbon"]])
-    # 端板：有弧度的側板 + 強調色上緣
-    ep = []
-    for sx in (1, -1):
-        x = 0.51 * sx
-        sec = []
-        for y in np.linspace(-1.90, -2.50, 8):
-            zt = 1.00 - 0.06 * ((y + 2.2) / 0.3) ** 2
-            zb = 0.55 + 0.25 * ((y + 1.90) / -0.6)
-            sec.append([(x - 0.007, y, zb), (x + 0.007, y, zb), (x + 0.007, y, zt), (x - 0.007, y, zt)])
-        ep.append(geom.loft(sec))
-    make("RearEndplates", geom.merge(*ep), [m["primary"]], smooth=False)
-    # 天鵝頸支柱
-    neck = geom.tube([(0, -1.75, 0.45), (0, -1.95, 0.70), (0, -2.15, 0.92), (0, -2.22, 0.95)], 0.018, 8,
-                     flatten=0.35)
-    make("SwanNeck", neck, [m["carbon"]])
-    # DRS 活動翼片：原點放在轉軸（翼片前緣）
-    flap = geom.wing(span, lambda x: 0.21, lambda x: (0.0, 0.0), lambda x: math.radians(28),
-                     thickness=0.09, camber=0.06)
-    obj = make("DRS_Flap", flap, [m["carbon"], m["accent"]])
-    obj.location = (0.0, -2.30, 0.92)
-    assign_by(obj, lambda c, n: 1 if n.z > 0.5 and abs(c[0]) < 0.45 else None)
-    # 雨燈
-    make("RainLight", geom.box(0, -2.18, 0.34, 0.12, 0.02, 0.06), [m["light"]], smooth=False)
-    return obj
-
-
-def halo(m):
-    pts = []
-    # 中央支柱 → 環形 → 兩側後方固定點
-    pts_center = [(0, 1.27, 0.62), (0, 1.20, 0.80), (0, 1.08, 0.90)]
-    ring = []
-    for t in np.linspace(0, 1, 18):
-        a = math.pi * t
-        ring.append((0.27 * math.sin(a), 1.08 - 0.62 * (1 - math.cos(a)) / 2 - 0.02, 0.90 - 0.04 * t))
-    right = pts_center + ring[1:]
-    left = [(-x, y, z) for x, y, z in ring[1:]]
-    right.append((0.30, 0.38, 0.72))
-    left.append((-0.30, 0.38, 0.72))
-    parts = [geom.tube(right, 0.022, 12), geom.tube([ring[0]] + left, 0.022, 12)]
-    return make("Halo", geom.merge(*parts), [m["primary"]])
-
-
-def mirrors(m):
-    parts = []
-    for sx in (1, -1):
-        parts.append(geom.tube([(0.30 * sx, 0.95, 0.62), (0.46 * sx, 0.92, 0.72)], 0.008, 6))
-        parts.append(geom.box(0.50 * sx, 0.90, 0.73, 0.14, 0.05, 0.06))
-    make("Mirrors", geom.merge(*parts), [m["primary"]], smooth=False)
-    # 鏡面
-    glass = [geom.box(0.50 * sx, 0.873, 0.73, 0.12, 0.004, 0.045) for sx in (1, -1)]
-    make("MirrorGlass", geom.merge(*glass), [m["metal"]], smooth=False)
-
-
-def suspension(m):
-    parts = []
-    for ay, track, zu, zl in ((FRONT_Y, FRONT_TRACK, 0.46, 0.22), (REAR_Y, REAR_TRACK, 0.48, 0.24)):
-        hub_in = track - 0.16
-        for sx in (1, -1):
-            for z_hub, z_ch, spread in ((zu, zu + 0.06, 0.24), (zl, zl - 0.03, 0.30)):
-                for dy in (spread, -spread):
-                    parts.append(geom.tube([(0.16 * sx, ay + dy, z_ch), (hub_in * sx, ay, z_hub)], 0.012, 6,
-                                           flatten=0.4))
-            # 轉向拉桿 / 推桿
-            parts.append(geom.tube([(0.17 * sx, ay + 0.08, 0.30), (hub_in * sx, ay + 0.08, 0.30)], 0.01, 6))
-            parts.append(geom.tube([(0.16 * sx, ay - 0.05, 0.52), (hub_in * sx, ay - 0.02, 0.24)], 0.011, 6))
-            # 立柱
-            parts.append(geom.box(hub_in * sx, ay, 0.36, 0.05, 0.10, 0.30))
-    return make("Suspension", geom.merge(*parts), [m["carbon"]])
-
-
-def helmet(m):
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=32, ring_count=16, radius=0.125, location=(0, 0.48, 0.76))
-    h = bpy.context.active_object
-    h.name = "Helmet"
-    h.scale = (0.95, 1.12, 1.0)
-    h.data.materials.append(m["helmet"])
-    h.data.materials.append(m["visor"])
-    for p in h.data.polygons:
-        c = p.center
-        if c.y > 0.07 and -0.02 < c.z < 0.05:
-            p.material_index = 1
-    bpy.ops.object.shade_smooth()
-    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
-    return h
-
-
-def steering_wheel(m):
-    sw = make("SteeringWheel", geom.merge(
-        geom.box(0, 0, 0, 0.26, 0.04, 0.13),
-        geom.box(0.13, 0, 0.02, 0.04, 0.05, 0.12),
-        geom.box(-0.13, 0, 0.02, 0.04, 0.05, 0.12),
-    ), [m["matte"]], smooth=False)
-    screen = make("SteeringScreen", geom.box(0, -0.021, 0.01, 0.1, 0.004, 0.05),
-                  [material("Screen", (0.0, 0.05, 0.08), 0.0, 0.1, emission=(0.0, 0.25, 0.35))], smooth=False)
-    screen.parent = sw
-    sw.location = (0, 0.90, 0.58)
-    sw.rotation_euler = (math.radians(-20), 0, 0)
-    return sw
 
 
 # ---------------------------------------------------------------- 車輪
@@ -274,18 +122,13 @@ def build(reset=True):
     existing = set(bpy.context.scene.objects)
     m = mats()
     car_body.build(m)
-    front_wing(m)
-    rear_wing(m)
-    halo(m)
-    mirrors(m)
-    suspension(m)
-    helmet(m)
-    steering_wheel(m)
+    car_aero.build(m)
+    car_detail.build(m)
     for name, x, y, w in (("Wheel_FL", -FRONT_TRACK, FRONT_Y, FRONT_W), ("Wheel_FR", FRONT_TRACK, FRONT_Y, FRONT_W),
                           ("Wheel_RL", -REAR_TRACK, REAR_Y, REAR_W), ("Wheel_RR", REAR_TRACK, REAR_Y, REAR_W)):
         wheel(m, name, x, y, w)
 
-    keep = {"DRS_Flap", "SteeringWheel", "SteeringScreen"}
+    keep = {"DRS_Flap", "SteeringWheel", "SteeringScreen", "SteeringButtons"}
     static = [o for o in bpy.context.scene.objects
               if o.type == "MESH" and o not in existing and o.name not in keep
               and not o.name.startswith(("Wheel_", "Caliper_"))]
