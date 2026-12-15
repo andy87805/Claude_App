@@ -37,9 +37,10 @@ def wheel(m, name, x, y, width):
     r, rr = WHEEL_R, RIM_R
 
     def oriented(prof):
-        """剖面以「外側 = +x」寫；左側車輪鏡射並反轉順序（保持法線朝外）。"""
+        """剖面以「外側 = +x」、由內往外寫。geom.revolve_x 的面朝向是「沿剖面前進方向 × 旋轉方向」，
+        剖面往 +x 走時面朝內；所以右輪要反轉順序，左輪鏡射後方向已經反過來，不用再反轉。"""
         p = [(px * sx, pr) for px, pr in prof]
-        return p if sx > 0 else p[::-1]
+        return p[::-1] if sx > 0 else p
 
     tyre = geom.revolve_x(oriented(_tyre_profile(hw, r, rr)), SEG)
     rim = geom.revolve_x(oriented([(-hw, rr + 0.003), (-hw * 0.9, rr - 0.012), (hw * 0.55, rr - 0.022),
