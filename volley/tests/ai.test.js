@@ -122,3 +122,17 @@ test('AI 強弱不受所在半場影響：困難在哪一邊都贏簡單，同�
   const share = even[0] / (even[0] + even[1]);
   assert.ok(share > 0.3 && share < 0.7, `簡單互打，隊伍 0 得分比例 ${share.toFixed(2)}（${even}）`);
 });
+
+test('同難度 2v2 快速賽打得完（不會一直輪流得分到永遠 deuce）', () => {
+  for (const [d, seed] of [['normal', 1], ['normal', 2], ['hard', 1], ['hard', 2]]) {
+    const m = createMatch(cfg({ mode: '2v2', seed }));
+    const brains = Object.fromEntries(m.players.map((p) => [p.id, createBrain(p.id, d)]));
+    while (m.time < 15 * 60 && m.phase !== 'match-over') {
+      const commands = {};
+      for (const [id, b] of Object.entries(brains)) commands[id] = brainCommand(b, m);
+      stepMatch(m, commands, FIXED_DT);
+      takeEvents(m);
+    }
+    assert.equal(m.phase, 'match-over', `${d} 種子 ${seed}：15 分鐘後比分 ${m.score.points}`);
+  }
+});

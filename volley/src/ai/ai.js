@@ -7,9 +7,10 @@ import { RUN_SPEED, DIVE_COST, COURT_HALF_LEN, COURT_HALF_WID, HEAD_TOP, FIXED_D
 import { distXZ } from '../sim/vec.js';
 
 export const DIFFICULTY = {
-  easy: { reaction: 0.45, aimError: 1.5, perfectChance: 0.15 },
-  normal: { reaction: 0.25, aimError: 0.8, perfectChance: 0.35 },
-  hard: { reaction: 0.12, aimError: 0.3, perfectChance: 0.6 },
+  // reflex：快球從身邊經過、不是自己負責時，反射去救的機率
+  easy: { reaction: 0.45, aimError: 1.5, perfectChance: 0.15, reflex: 0.25 },
+  normal: { reaction: 0.25, aimError: 0.8, perfectChance: 0.35, reflex: 0.45 },
+  hard: { reaction: 0.12, aimError: 0.3, perfectChance: 0.6, reflex: 0.65 },
 };
 
 const SPIKE_CONTACT = 0.9 + HEAD_TOP + 0.5; // 起跳最高點時手碰球的高度
@@ -114,6 +115,7 @@ export function brainCommand(brain, m) {
     const a = m.rng() * Math.PI * 2;
     brain.offset = { x: Math.cos(a) * off, z: Math.sin(a) * off };
     brain.aimKey = null;
+    brain.reflex = m.rng() < level.reflex;
   }
 
   const ball = m.ball;
@@ -145,6 +147,12 @@ export function brainCommand(brain, m) {
   const who = responsible(m, me.team, n, last, land ?? ball.pos);
   if (!who || who.id !== me.id) {
     moveToward(cmd, me, n === 2 && m.size > 1 ? { x: s * 3.5, z: home.z } : home);
+    // 反射救球：對方的快球剛好從身邊經過，搆得到就出手（傳向舉球位置）
+    const fast = Math.hypot(ball.vel.x, ball.vel.y, ball.vel.z) > 10;
+    if (n === 1 && fast && brain.reflex && ballSide === me.team && classifyContact(me, ball, false)) {
+      cmd.hit = true;
+      cmd.aim = { x: s * 1.0, z: 0 };
+    }
     return cmd;
   }
   if (m.time < brain.reactUntil) return cmd;
