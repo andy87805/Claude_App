@@ -70,9 +70,15 @@ export function stepPlayer(p, cmd, dt) {
     if (p.state === 'jump') setState(p, 'idle');
   }
 
-  // 不能過網；場外可以跑一段
-  if (p.team === 0) p.pos.x = clamp(p.pos.x, -12, -0.2);
-  else p.pos.x = clamp(p.pos.x, 0.2, 12);
+  // 不能過網；場外可以跑一段。撞到網時去掉往網的速度，在空中還往網衝＝觸網
+  p.netTouch = false;
+  const s = p.team === 0 ? 1 : -1; // 往網的方向
+  if (p.pos.x * s > -0.2) {
+    if (!p.onGround && p.vel.x * s > 0.5) p.netTouch = true;
+    p.pos.x = -0.2 * s;
+    if (p.vel.x * s > 0) p.vel.x = 0;
+  }
+  p.pos.x = clamp(p.pos.x, -12, 12);
   p.pos.z = clamp(p.pos.z, -7, 7);
   p.stamina = clamp(p.stamina, 0, STAMINA_MAX);
 }

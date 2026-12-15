@@ -43,9 +43,10 @@ export function chooseAttackSpot(m, team, level) {
   const s = sideSign(1 - team);
   const opps = teamOf(m, 1 - team);
   let best = null;
-  for (let x = 1.5; x <= 8.0; x += 1.3) {
-    for (let z = -3.4; z <= 3.4; z += 0.85) {
-      const p = { x: s * x, z };
+  // 用整數索引走格點：浮點累加會讓 z = 3.4 那一排掉出迴圈，兩隊目標不對稱
+  for (let i = 0; i <= 5; i++) {
+    for (let j = 0; j <= 8; j++) {
+      const p = { x: s * (1.5 + 1.3 * i), z: -3.4 + 0.85 * j };
       const score = Math.min(...opps.map((o) => distXZ(o.pos, p)));
       if (!best || score > best.score) best = { ...p, score };
     }
@@ -184,7 +185,7 @@ export function brainCommand(brain, m) {
   if (spikeIt && me.onGround && at.t <= JUMP_LEAD && d < 1.3) cmd.jump = true;
   if (!spikeIt && me.onGround && at.t < 0.3 && d > 1.3 && d < 3.2 && me.stamina >= DIVE_COST) cmd.dive = true;
 
-  const nearNet = Math.abs(me.pos.x) < 1.0;
+  const nearNet = Math.abs(me.pos.x) < 1.0 && m.rally.possession !== me.team;
   // 要扣球的人在地上不出手（否則球一進手搆得到的範圍就變成「舉球」過網）；
   // 錯過起跳時機、球已經掉低了才補一下
   const holdForSpike = spikeIt && me.onGround && ball.pos.y > 1.9;

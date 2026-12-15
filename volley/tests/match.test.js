@@ -93,3 +93,73 @@ test('發球前可以沿底線左右移動，但不會走進場內', () => {
   assert.ok(s.pos.z > 3 && s.pos.z <= 4.3, `z = ${s.pos.z}`);
   assert.ok(Math.abs(m.ball.pos.z - (s.pos.z + 0.2)) < 1e-9, '球要跟著發球員');
 });
+
+test('上一球最後亂按的擊球不會留到下一球（發球後不會被判連擊）', () => {
+  const m = createMatch(cfg());
+  // 發球飛行中一路狂按擊球（球在對面 → 全部忽略），直到落地得分
+  const ev1 = playServe(m, { x: 6, z: 0 }, 1.0, (mm) => (mm.phase === 'rally' && mm.ball.pos.x > 0 ? { t0p0: cmd({ hit: true }) } : {}));
+  assert.equal(ev1.find((e) => e.type === 'point').team, 0);
+  // 下一球還是 t0p0 發球，這次什麼都不按
+  assert.equal(m.serverId, 't0p0');
+  const ev2 = playServe(m, { x: 6, z: 0 }, 1.0);
+  const point = ev2.find((e) => e.type === 'point');
+  assert.equal(point.reason, 'in', `得分原因：${point.reason}`);
+  assert.equal(ev2.filter((e) => e.type === 'hit').length, 1);
+});
+
+// 把比賽直接擺到回合中的某個狀態
+function rallyState(over) {
+  const m = createMatch(cfg({ mode: '2v2' }));
+  m.phase = 'rally';
+  m.phaseTime = 0;
+  Object.assign(m.rally, { possession: 0, touches: 1, lastToucherId: 't0p1', lastTeam: 0 });
+  over(m);
+  return m;
+}
+
+test('走到網前停下再原地起跳攔網，不算觸網', () => {
+  const m = rallyState((mm) => {
+    mm.ball.pos = { x: 6, y: 6, z: 3 };
+    mm.ball.vel = { x: 0, y: 3, z: 0 };
+    mm.rally.possession = 1;
+  });
+  const p = m.players.find((q) => q.id === 't0p0');
+  p.pos = { x: -1.5, y: 0, z: 0 };
+  for (let i = 0; i < 60; i++) stepMatch(m, { t0p0: cmd({ move: { x: 1, z: 0 } }) }, FIXED_DT);
+  assert.ok(p.pos.x > -0.25, `沒走到網前：${p.pos.x}`);
+  stepMatch(m, { t0p0: cmd({ jump: true }) }, FIXED_DT);
+  const ev = [];
+  for (let i = 0; i < 50; i++) { stepMatch(m, {}, FIXED_DT); ev.push(...takeEvents(m)); }
+  assert.ok(!ev.some((e) => e.type === 'point' && e.reason === 'net'), JSON.stringify(ev));
+});
+
+test('助跑衝向網子起跳仍然算觸網', () => {
+  const m = rallyState((mm) => {
+    mm.ball.pos = { x: 6, y: 6, z: 3 };
+    mm.ball.vel = { x: 0, y: 3, z: 0 };
+    mm.rally.possession = 1;
+  });
+  const p = m.players.find((q) => q.id === 't0p0');
+  p.pos = { x: -1.2, y: 0, z: 0 };
+  p.vel = { x: 4.5, y: 0, z: 0 };
+  const ev = [];
+  stepMatch(m, { t0p0: cmd({ move: { x: 1, z: 0 }, jump: true }) }, FIXED_DT);
+  for (let i = 0; i < 50; i++) { stepMatch(m, { t0p0: cmd({ move: { x: 1, z: 0 } }) }, FIXED_DT); ev.push(...takeEvents(m)); }
+  assert.ok(ev.some((e) => e.type === 'point' && e.reason === 'net'), JSON.stringify(ev));
+});
+
+test('己方持球時在網前空中擊球是扣球，不會被當成攔網忽略', () => {
+  const m = rallyState((mm) => {
+    mm.ball.pos = { x: -0.6, y: 2.6, z: 0 };
+    mm.ball.vel = { x: 0, y: 0, z: 0 };
+  });
+  const p = m.players.find((q) => q.id === 't0p0');
+  p.pos = { x: -0.7, y: 0.6, z: 0 };
+  p.vel = { x: 0, y: 0.5, z: 0 };
+  p.onGround = false;
+  p.state = 'jump';
+  stepMatch(m, { t0p0: cmd({ hit: true, aim: { x: 5, z: 0 } }) }, FIXED_DT);
+  const hit = takeEvents(m).find((e) => e.type === 'hit');
+  assert.ok(hit, '沒有擊球');
+  assert.equal(hit.kind, 'spike');
+});

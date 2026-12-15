@@ -97,3 +97,28 @@ test('普通 AI 2v2 會真的扣球，而且回合不會無止盡', () => {
   assert.ok(spikes >= 10, `360 秒只扣了 ${spikes} 球`);
   assert.ok(time / points < 20, `平均每分 ${(time / points).toFixed(1)} 秒（${points} 分）`);
 });
+
+// 兩隊各用指定難度打 seconds 秒，回傳兩隊得分
+function playPair(d0, d1, seed, seconds) {
+  const m = createMatch(cfg({ mode: '2v2', seed }));
+  const brains = Object.fromEntries(m.players.map((p) => [p.id, createBrain(p.id, p.team === 0 ? d0 : d1)]));
+  const pts = [0, 0];
+  while (m.time < seconds && m.phase !== 'match-over') {
+    const commands = {};
+    for (const [id, b] of Object.entries(brains)) commands[id] = brainCommand(b, m);
+    stepMatch(m, commands, FIXED_DT);
+    for (const e of takeEvents(m)) if (e.type === 'point') pts[e.team]++;
+  }
+  return pts;
+}
+
+test('AI 強弱不受所在半場影響：困難在哪一邊都贏簡單，同難度互打勢均力敵', () => {
+  const sum = (d0, d1, seeds) => seeds.map((s) => playPair(d0, d1, s, 120)).reduce((a, b) => [a[0] + b[0], a[1] + b[1]]);
+  const hardLeft = sum('hard', 'easy', [1, 2, 3]);
+  assert.ok(hardLeft[0] > hardLeft[1], `困難在隊伍 0：${hardLeft}`);
+  const hardRight = sum('easy', 'hard', [1, 2, 3]);
+  assert.ok(hardRight[1] > hardRight[0], `困難在隊伍 1：${hardRight}`);
+  const even = sum('easy', 'easy', [1, 2, 3, 4]);
+  const share = even[0] / (even[0] + even[1]);
+  assert.ok(share > 0.3 && share < 0.7, `簡單互打，隊伍 0 得分比例 ${share.toFixed(2)}（${even}）`);
+});

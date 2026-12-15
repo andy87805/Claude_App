@@ -66,6 +66,7 @@ export function takeEvents(m) {
 const byId = (m, id) => m.players.find((p) => p.id === id);
 
 function placeForServe(m) {
+  m.hitBuffer = {}; // 上一球殘留的按鍵不能帶到下一球
   for (const p of m.players) {
     const i = m.serveOrder[p.team].indexOf(p.id);
     Object.assign(p.pos, homePosition(p.team, i, m.size));
@@ -91,6 +92,7 @@ function setPhase(m, phase) {
 }
 
 function scorePoint(m, team, reason) {
+  m.hitBuffer = {};
   m.events.push({ type: 'point', team, reason });
   const res = awardPoint(m.score, team);
   if (res.setWon !== null) m.events.push({ type: 'set-end', winner: res.setWon });
@@ -129,7 +131,8 @@ function tryContacts(m, cmds) {
   for (const p of m.players) {
     if (!(m.hitBuffer[p.id] > 0)) continue;
     if (p.state === 'down') continue;
-    const nearNet = Math.abs(p.pos.x) < 1.0;
+    // 只有對方持球時，網前空中擊球才是攔網；己方持球就是扣球
+    const nearNet = Math.abs(p.pos.x) < 1.0 && m.rally.possession !== p.team;
     const kind = classifyContact(p, ball, nearNet);
     if (!kind) continue;
     // 只能碰自己這一側的球；攔網則是對方持球、球在網附近
@@ -198,9 +201,8 @@ export function stepMatch(m, commands, dt = FIXED_DT) {
     if (c.hit) m.hitBuffer[p.id] = HIT_BUFFER;
     else if (m.hitBuffer[p.id] > 0) m.hitBuffer[p.id] -= dt;
     stepPlayer(p, c, dt);
-    // 觸網：在空中、貼著網、還往網的方向衝
-    const toward = p.team === 0 ? p.vel.x : -p.vel.x;
-    if (!p.onGround && Math.abs(p.pos.x) <= 0.2001 && toward > 0.5) {
+    // 觸網：在空中往網的方向衝、撞上網子（stepPlayer 在夾住位置時回報）
+    if (p.netTouch) {
       scorePoint(m, 1 - p.team, 'net');
       return;
     }
