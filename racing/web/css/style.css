@@ -52,6 +52,8 @@ body.tt .race-only { display: none; }
 .teams button.on { border-color: #fff; box-shadow: 0 0 0 2px var(--accent); }
 .team-name { font-size: 13px; color: var(--dim); margin-top: 4px; }
 input[type=range] { width: 100%; accent-color: var(--accent); height: 36px; }
+.slider { display: grid; grid-template-columns: 1fr 48px; gap: 8px; align-items: center; }
+.slider output { font: 600 14px var(--num); text-align: right; color: var(--dim); }
 button.go { display: block; width: 100%; margin-top: 18px; min-height: 52px; border: 0; border-radius: 10px; background: var(--accent);
   color: #fff; font: 700 22px/1 'Noto Sans TC', sans-serif; letter-spacing: 0.08em; box-shadow: 0 6px 24px rgba(255, 90, 31, 0.35); }
 button.go:hover { filter: brightness(1.08); }

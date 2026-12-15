@@ -39,6 +39,8 @@
       <label>轉向／穩定輔助</label><div class="seg" id="opt-steerAssist"></div>
       <label>畫質</label><div class="seg" id="opt-quality"></div>
       <label>音量</label><input type="range" id="opt-volume" min="0" max="1" step="0.05">
+      <label>手把靈敏度</label><div class="slider"><input type="range" id="opt-padsens" min="0.5" max="2" step="0.05"><output id="opt-padsens-v"></output></div>
+      <label>手把死區</label><div class="slider"><input type="range" id="opt-paddz" min="0" max="0.2" step="0.01"><output id="opt-paddz-v"></output></div>
     </div>
     <button id="btn-start" class="go" type="button">開始比賽</button>
     <div id="best-record"></div>
@@ -57,7 +59,7 @@
       <dt>Esc / P</dt><dd>暫停</dd>
       <dt>F</dt><dd>顯示幀率（效能計）</dd>
     </dl>
-    <p>支援手把：RT 油門、LT 煞車、左搖桿轉向。</p>
+    <p>支援手把：RT 油門、LT 煞車、左搖桿轉向；轉向靈敏度與搖桿死區可在左側設定調整。</p>
   </div>
 </section>
 

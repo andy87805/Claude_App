@@ -54,17 +54,19 @@ cd racing/web && python3 -m http.server 8000
 - **操控**：預設開「轉向／穩定輔助」：依前軸實際行進方向限制轉向角（不讓前輪超過抓地極限）、後輪側滑過大時對單一前輪點煞（ESC）、
   鍵盤輸入依車速平滑；TC 也看合成滑移、ABS 改成連續調節。要原汁原味可以在選單關掉。
 - **聲音**：Web Audio，引擎聲依轉速在三組錄音間交叉淡入淡出，AI 車有 3D 定位與都卜勒效應。
-- 支援鍵盤、手把（標準配置）與觸控（手機會出現虛擬按鍵，自動用低畫質）。
+- 支援鍵盤、手把（標準配置）與觸控（手機會出現虛擬按鍵，自動用低畫質）。手把的轉向靈敏度（50%–200%）與搖桿死區（0–20%）可在選單調整。
 
 離線測試（不需要瀏覽器）：`node racing/web/test/physics-test.mjs 6`（物理數據、AI 跑圈）、
 `node racing/web/test/handling-test.mjs 2`（模擬鍵盤玩家全力跑兩圈，有失控或需要重置就算失敗；加 `--legacy` 看沒有輔助時的結果）、
 `node racing/web/test/assets-test.mjs`（車輛面數、LOD、物件命名、下載量上限）、
 `node racing/web/test/livery-test.mjs`（隊色、投影權重、貼花圖集）、
-`node racing/web/test/trackside-test.mjs`（看板只在直線、距離牌順序、崗亭間距、攝影機塔在彎外、低畫質數量）。
+`node racing/web/test/trackside-test.mjs`（看板只在直線、距離牌順序、崗亭間距、攝影機塔在彎外、低畫質數量）、
+`node racing/web/test/input-test.mjs`（手把靈敏度與死區曲線）。
 
 需要瀏覽器的檢查（先在 `racing/web` 開 `python3 -m http.server 8765`）：
 `node racing/web/test/screenshots.cjs 1 <資料夾>`（固定機位截圖，改前／改後對照在 `docs/screens/before`、`docs/screens/after`）、
-`node racing/web/test/drawcalls.cjs 1 350`（發車格 draw calls 上限）。
+`node racing/web/test/drawcalls.cjs 1 350`（發車格 draw calls 上限）、
+`node racing/web/test/wheel-normals.cjs`（輪胎面朝外，不會看起來透過去）、`node racing/web/test/menu-audio.cjs`（主畫面不播引擎聲）。
 
 | 項目 | 網頁版結果 |
 |---|---|

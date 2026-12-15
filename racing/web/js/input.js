@@ -1,6 +1,6 @@
 // 輸入：鍵盤、手把（標準配置）、觸控按鈕。PlayerDriver 把數位按鍵平滑成類比值（Unity 版 PlayerDriver.cs 的移植）。
 import { clamp } from './math.js';
-import { KeyboardSmoother } from './driverinput.js';
+import { KeyboardSmoother, padSteer } from './driverinput.js';
 
 const keys = new Set();
 const pressed = new Set(); // 這個畫面剛按下
@@ -25,6 +25,8 @@ function pad() {
 
 export const Input = {
   touch,
+  /** 手把轉向：靈敏度（0.5–2）、死區（0–0.2），由選單設定 */
+  pad: { steerSens: 1, deadzone: 0.06 },
   /** 每個畫面開頭呼叫 */
   poll() {
     const p = pad();
@@ -52,8 +54,7 @@ export const Input = {
     if (keys.has('KeyD') || keys.has('ArrowRight') || touch.right) r.steer += 1;
     const p = pad();
     if (p) {
-      let s = p.axes[0] || 0;
-      s = Math.abs(s) < 0.06 ? 0 : Math.sign(s) * ((Math.abs(s) - 0.06) / 0.94) ** 1.4;
+      const s = padSteer(p.axes[0] || 0, this.pad.steerSens, this.pad.deadzone);
       const t = p.buttons[7] ? p.buttons[7].value : 0;
       const b = p.buttons[6] ? p.buttons[6].value : 0;
       if (Math.abs(s) > 0.01 || t > 0.02 || b > 0.02) {

@@ -19,3 +19,14 @@ export class KeyboardSmoother {
     return this;
   }
 }
+
+/**
+ * 手把搖桿 → 轉向（−1..1）。deadzone：死區（0–0.2）；sens：靈敏度（0.5–2，1 = 預設手感）。
+ * 扣掉死區後：靈敏度 > 1 時提早打滿（推到 1/sens 就是滿舵）；< 1 時加大曲線指數，中央更細膩，推到底仍是滿舵。
+ */
+export function padSteer(raw, sens = 1, deadzone = 0.06) {
+  const a = Math.min(1, Math.abs(raw));
+  if (a < deadzone || a === 0) return 0;
+  const x = Math.min(1, ((a - deadzone) / (1 - deadzone)) * Math.max(1, sens));
+  return Math.sign(raw) * x ** (1.4 / Math.sqrt(Math.min(1, sens)));
+}

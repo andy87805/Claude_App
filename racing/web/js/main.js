@@ -24,7 +24,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 const isTouch = matchMedia('(pointer: coarse)').matches;
 const DEFAULTS = {
   timeTrial: false, laps: 5, aiCount: 9, aiSkill: 0.95, tc: true, abs: true, autoGears: true, steerAssist: true,
-  quality: isTouch ? 0 : 1, volume: 0.8, playerTeam: 0, cameraMode: 0,
+  quality: isTouch ? 0 : 1, volume: 0.8, playerTeam: 0, cameraMode: 0, padSteerSens: 1, padDeadzone: 0.06,
 };
 const KEY = 'apex-formula-settings';
 function loadSettings() {
@@ -506,6 +506,16 @@ function setupUI() {
   const vol = $('#opt-volume');
   vol.value = settings.volume;
   vol.addEventListener('input', () => { settings.volume = +vol.value; gameAudio.setVolume(settings.volume); saveSettings(); });
+  // 手把：轉向靈敏度與搖桿死區（滑桿旁顯示百分比）
+  const padSlider = (id, key, apply) => {
+    const el = $('#' + id), out = $('#' + id + '-v');
+    const show = () => { out.textContent = Math.round(settings[key] * 100) + '%'; apply(settings[key]); };
+    el.value = settings[key];
+    show();
+    el.addEventListener('input', () => { settings[key] = +el.value; show(); saveSettings(); });
+  };
+  padSlider('opt-padsens', 'padSteerSens', (v) => { Input.pad.steerSens = v; });
+  padSlider('opt-paddz', 'padDeadzone', (v) => { Input.pad.deadzone = v; });
   $('#best-record').textContent = bestLapRecord ? `個人最快圈 ${formatTime(bestLapRecord)}` : '';
 
   $('#btn-start').addEventListener('click', startRace);
