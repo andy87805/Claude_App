@@ -8,7 +8,7 @@ import { Ground } from './physics/ground.js';
 import { surfaceForMesh } from './physics/spec.js';
 import { Race, TEAMS, formatTime } from './race.js';
 import { CarView, readCarLayout, optimizeCarTemplate } from './carview.js';
-import { createMaterials, assignMaterials, setupTrack, setupSky, updateSunShadow, createComposer } from './scene.js';
+import { createMaterials, assignMaterials, setupTrack, setupSky, updateSunShadow, createComposer, buildShadowProxy, SHADOW_ONLY_LAYER } from './scene.js';
 import { CameraRig, CAMERA_MODES } from './camera.js';
 import { GameAudio } from './audio.js';
 import { Skidmarks, Smoke, emitTireEffects } from './effects.js';
@@ -196,6 +196,9 @@ async function boot() {
   trackside = buildTrackside(track, t.props, settings.quality, makeCanvas, mats);
   scene.add(trackside, buildSurfaceDetail(track));
   if (settings.quality > 0) for (const n of ['Fence_L', 'Fence_R', 'FencePosts', 'TyreWall_L', 'TyreWall_R']) { const o = t.root.getObjectByName(n); if (o) o.visible = false; }
+  // 靜態建築的影子合成一個網格（只在陰影圖層），省下陰影那一輪約 30 個 draw call
+  const shadowProxy = buildShadowProxy(t.root);
+  if (shadowProxy) scene.add(shadowProxy);
   // 地面碰撞：把路面網格轉成世界座標
   const gm = [];
   for (const { mesh, name } of t.ground) {
@@ -215,6 +218,7 @@ async function boot() {
   ground = new Ground(gm);
 
   sky = setupSky(renderer, scene, settings.quality);
+  sky.sun.shadow.camera.layers.enable(SHADOW_ONLY_LAYER); // 陰影攝影機也畫 ShadowProxy
   // 材質各自的 envMapIntensity（柏油、車漆的反光強度）只有在明確指定 envMap 時才會生效
   for (const m of Object.values(mats)) if (m.isMeshStandardMaterial) m.envMap = scene.environment;
   buildStartLights();

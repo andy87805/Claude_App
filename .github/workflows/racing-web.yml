@@ -1,4 +1,4 @@
-# Apex Formula 網頁版（Three.js）：每次推送跑物理測試；在 master 上通過後發佈到 GitHub Pages。
+# Apex Formula 網頁版（Three.js）：每次推送跑物理、資源、塗裝與設施測試；在 master 上通過後發佈到 GitHub Pages。
 name: 賽車遊戲網頁版
 
 on:
@@ -27,6 +27,12 @@ jobs:
         run: node racing/web/test/physics-test.mjs 6
       - name: 鍵盤操控測試（不應失控）
         run: node racing/web/test/handling-test.mjs 2
+      - name: 資源檢查（面數、LOD、命名、下載量）
+        run: node racing/web/test/assets-test.mjs
+      - name: 塗裝測試
+        run: node racing/web/test/livery-test.mjs
+      - name: 賽道設施擺放測試
+        run: node racing/web/test/trackside-test.mjs
 
   deploy:
     needs: test

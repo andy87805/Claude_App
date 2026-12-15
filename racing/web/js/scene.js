@@ -1,6 +1,7 @@
 // 場景：材質（依 Blender 材質名稱指定貼圖，跟 Unity 版的 MatDef 表一樣）、賽道、樹林、天空、太陽、後製。
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -170,6 +171,41 @@ export function setupTrack(gltf, mats, track, quality) {
     tree.removeFromParent();
   }
   return { root, ground, props };
+}
+
+/** 影子專用圖層：主攝影機看不到，只有太陽的陰影攝影機會畫 */
+export const SHADOW_ONLY_LAYER = 1;
+
+/**
+ * 把賽道上會投影的靜態網格（看台、維修區、牆、計時塔…）合成一個只畫進陰影貼圖的網格。
+ * 多材質網格在陰影那一輪每個材質都要一次 draw call；合起來只要一次。原本的網格改成不投影。
+ * 透明或 alphaTest 的材質（影子要鏤空）不合併。呼叫前先把不顯示的網格設成 visible = false。
+ */
+export function buildShadowProxy(root) {
+  const geos = [];
+  root.updateMatrixWorld(true);
+  const shown = (o) => { for (let p = o; p; p = p.parent) if (!p.visible) return false; return true; };
+  root.traverse((o) => {
+    if (!o.isMesh || o.isInstancedMesh || !o.castShadow || !shown(o)) return;
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    if (mats.some((m) => m.transparent || m.alphaTest > 0)) return;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', o.geometry.getAttribute('position').clone());
+    const n = g.getAttribute('position').count;
+    g.setIndex(o.geometry.index ? Array.from(o.geometry.index.array) : Array.from({ length: n }, (_, k) => k));
+    g.applyMatrix4(o.matrixWorld);
+    geos.push(g);
+    o.castShadow = false;
+  });
+  if (!geos.length) return null;
+  const proxy = new THREE.Mesh(mergeGeometries(geos), new THREE.MeshBasicMaterial());
+  proxy.name = 'ShadowProxy';
+  proxy.castShadow = true;
+  proxy.receiveShadow = false;
+  proxy.frustumCulled = false;
+  proxy.matrixAutoUpdate = false;
+  proxy.layers.set(SHADOW_ONLY_LAYER);
+  return proxy;
 }
 
 function topName(o) {

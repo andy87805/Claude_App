@@ -208,7 +208,7 @@ export class CarView {
         o.material = Array.isArray(o.material) ? o.material.map(swap) : swap(o.material);
       }
       // 小零件（卡鉗、尾燈、螢幕、輪框）的影子看不出來，不畫可以省下陰影那一輪的 draw call
-      const tiny = /^(Caliper|RainLight|Screen)/.test(matName(o.material)) || (o.userData.palette === 'flat' && /^Wheel_/.test(o.name));
+      const tiny = /^(Caliper|RainLight|Screen)/.test(matName(o.material)) || /^Caliper_/.test(o.name) || (o.userData.palette === 'flat' && /^Wheel_/.test(o.name));
       o.castShadow = quality > 0 && !tiny;
       o.receiveShadow = quality > 0;
     });

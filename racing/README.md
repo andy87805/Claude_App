@@ -30,7 +30,7 @@ cd racing/web && python3 -m http.server 8000
 推到 master 時，`.github/workflows/racing-web.yml` 會先跑物理測試，再把 `racing/web` 發佈到 GitHub Pages
 （第一次要到 repo 的 Settings ▸ Pages 把 Source 設成 GitHub Actions）。
 
-- **Three.js r187**（放在 `web/vendor`，不依賴外部 CDN），模型是 Blender 匯出的 Draco 壓縮 glTF（存成 `.gltf.json`，車 0.34 MB、賽道 1.08 MB；瀏覽器不能編譯 WebAssembly 時自動改用純 JS 解碼器）。
+- **Three.js r187**（放在 `web/vendor`，不依賴外部 CDN），模型是 Blender 匯出的 Draco 壓縮 glTF（存成 `.gltf.json`，車 1.31 MB、賽道 1.20 MB；瀏覽器不能編譯 WebAssembly 時自動改用純 JS 解碼器）。
 - **物理**：把 Unity 版的 C# 物理逐行移植成 JavaScript（輪胎、懸吊、動力、空力、ERS、DRS、尾流、TC/ABS），
   另外自己寫了剛體積分、對賽道三角網格的射線檢測（網格加速）、護牆與車對車碰撞，一樣是 240 Hz 固定步長＋畫面內插。
   10 台車的物理約佔一個 CPU 核心的 5%。
@@ -38,8 +38,18 @@ cd racing/web && python3 -m http.server 8000
   跟著鏡頭的柔邊陰影＋車底接觸陰影、中／高畫質 4× MSAA 抗鋸齒（後製畫面緩衝本身沒有抗鋸齒，要另外開）、
   ACES 色調、Bloom、調色與暗角、霧、最大非等向過濾、900 棵樹用 InstancedMesh、胎痕、輪胎煙。
   車漆是現代賽車常見的緞面（薄透明漆層）。
+- **賽車模型（以 F1 25 的精細度為目標，內容全部原創）**：完整版約 16 萬三角面（碳纖維單體殼、多層前翼、側箱導流、
+  底板邊緣渦流產生器、擴散器葉片、懸吊連桿、煞車導風、halo、方向盤與按鈕）、輪胎有胎壁字樣與配方色環。
+  三層 LOD：25 m（回切 21 m）外換成中距離版（≤ 4.5 萬面）、60 m（回切 52 m）外換成遠距離版（≤ 1.2 萬面、單一網格與材質），玩家車永遠是完整版。
+- **塗裝**：10 支虛構車隊各有主色／輔色／第三色、5 種色塊圖案、贊助商、車號與 3 字母代碼。
+  塗裝在著色器裡依車身座標投影（不需要 UV 展開），贊助商字樣、車號從執行期用 canvas 畫好的貼花圖集取用；
+  方向盤螢幕是即時更新的小 canvas（檔位、速度、差距、ERS、轉速燈）。
+- **賽道周邊**：看台與觀眾（約 2,000 人，InstancedMesh）、維修區車庫、計時塔（顯示即時名次）、起終點拱門；
+  直線上的廣告看板、煞車點前 300／200／100 m 距離牌、崗亭與燈號板、攝影機塔、逐片圍網、TecPro 防撞塊與輪胎牆、香腸路緣石；
+  路面有賽車線膠痕、煞車痕、補丁柏油、彎道外側紅白緩衝區條紋。位置都依賽車線速度與曲率自動計算（`js/trackplan.js`）。
+- **介面**：轉播風格的原創設計：左上名次塔（名次、隊色細條、代碼、與前車差距）、右上計時、右下整合儀表（轉速燈、檔位、速度、ERS、DRS）。
 - **效能（避免卡頓）**：純色零件合併成一個網格、顏色改從調色盤貼圖讀，52 m 外的車換成一次 draw call 的簡化版
-  （發車格 draw call 739 → 約 250）；載入時先把所有著色器編譯好、貼圖上傳好；介面只在數值改變時才更新 DOM；
+  （發車格 draw call 739 → 約 250；美術升級後中畫質約 290：無貼圖的設施零件合成一個網格、靜態建築的影子合成一個只畫進陰影貼圖的網格）；載入時先把所有著色器編譯好、貼圖上傳好；介面只在數值改變時才更新 DOM；
   胎痕只上傳有變動的區段；比賽中不配置新物件（減少垃圾回收停頓）。按 **F** 可以看幀率、最慢一格與各部分花的時間。
 - **操控**：預設開「轉向／穩定輔助」：依前軸實際行進方向限制轉向角（不讓前輪超過抓地極限）、後輪側滑過大時對單一前輪點煞（ESC）、
   鍵盤輸入依車速平滑；TC 也看合成滑移、ABS 改成連續調節。要原汁原味可以在選單關掉。
@@ -47,7 +57,14 @@ cd racing/web && python3 -m http.server 8000
 - 支援鍵盤、手把（標準配置）與觸控（手機會出現虛擬按鍵，自動用低畫質）。
 
 離線測試（不需要瀏覽器）：`node racing/web/test/physics-test.mjs 6`（物理數據、AI 跑圈）、
-`node racing/web/test/handling-test.mjs 2`（模擬鍵盤玩家全力跑兩圈，有失控或需要重置就算失敗；加 `--legacy` 看沒有輔助時的結果）
+`node racing/web/test/handling-test.mjs 2`（模擬鍵盤玩家全力跑兩圈，有失控或需要重置就算失敗；加 `--legacy` 看沒有輔助時的結果）、
+`node racing/web/test/assets-test.mjs`（車輛面數、LOD、物件命名、下載量上限）、
+`node racing/web/test/livery-test.mjs`（隊色、投影權重、貼花圖集）、
+`node racing/web/test/trackside-test.mjs`（看板只在直線、距離牌順序、崗亭間距、攝影機塔在彎外、低畫質數量）。
+
+需要瀏覽器的檢查（先在 `racing/web` 開 `python3 -m http.server 8765`）：
+`node racing/web/test/screenshots.cjs 1 <資料夾>`（固定機位截圖，改前／改後對照在 `docs/screens/before`、`docs/screens/after`）、
+`node racing/web/test/drawcalls.cjs 1 350`（發車格 draw calls 上限）。
 
 | 項目 | 網頁版結果 |
 |---|---|
@@ -66,7 +83,9 @@ racing/
 ├── build_assets.sh          一鍵用 Blender 重新產生所有資源
 ├── blender/                 Blender 腳本（bpy + numpy，無介面模式執行）
 │   ├── textures.py          程序化 PBR 貼圖：柏油、路緣石、草、碎石、碳纖維、輪胎、看台觀眾…
-│   ├── build_car.py         賽車模型（約 5 萬三角面，含可動 DRS 襟翼、方向盤、四輪）
+│   ├── build_car.py         賽車模型（約 16 萬三角面＋中／遠距離 LOD，含可動 DRS 襟翼、方向盤、四輪）
+│   ├── car_body.py car_aero.py car_detail.py car_wheels.py   車體、空力件、懸吊與座艙細節、輪胎與輪框（build_car.py 會載入）
+│   ├── props.py             賽道設施模板（Prop_*：看板、崗亭、防撞塊、圍網…）與看台、維修區、計時塔、拱門（build_track.py 會載入）
 │   ├── track_layout.py      賽道中心線（自動閉合、平滑、高低差、坡度）
 │   ├── build_track.py       賽道模型＋track.json（賽車線、DRS 區、起跑格、計時段）
 │   └── render_preview.py    預覽圖
@@ -78,7 +97,8 @@ racing/
 │   ├── index.html  css/  assets/（GLB、貼圖、音效、track.json）  vendor/（three.js）
 │   ├── js/physics/          物理（從 Unity 版移植）：tire、powertrain、car、body、ground、collisions
 │   ├── js/                  比賽流程、AI、賽道、場景、攝影機、聲音、特效、輸入、介面
-│   └── test/                physics-test（物理數據、AI 跑圈）、handling-test（鍵盤玩家穩定性）、balance（轉向平衡）
+│   ├── js/livery.js trackplan.js trackside.js wheelscreen.js   塗裝、設施擺放計算、設施繪製、方向盤螢幕
+│   └── test/                physics、handling、assets、livery、trackside 測試；screenshots、drawcalls（瀏覽器）
 └── unity/                   Unity 6.3 LTS 專案（URP、WebGL2）
     └── Assets/
         ├── Editor/ApexSceneBuilder.cs   選單 Apex ▸ Build Everything／Build WebGL
@@ -177,4 +197,5 @@ BLENDER=/path/to/blender ./racing/build_assets.sh
 - 瀏覽器版用的是 URP（WebGL 不支援 HDRP），沒有即時光線追蹤；「極度寫實」主要在物理與駕駛手感。
 - Unity 版的遊戲內介面用英文，因為 Unity 內建的網頁字型沒有中文字（網頁版是中文）。
 - 天氣固定晴天、沒有進站與輪胎策略、沒有車損。
-- 模型與貼圖都是程式產生的，細節比不上專業美術手工製作的賽車遊戲。
+- 模型與貼圖都是程式產生的。面數與零件已接近現代賽車遊戲，但造型的細膩度、貼圖的手繪質感仍比不上專業美術團隊手工製作的作品。
+- 光影維持原本的設定（這次升級刻意不動），所以畫面的光照質感和 AAA 遊戲仍有差距。
