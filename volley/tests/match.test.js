@@ -81,3 +81,15 @@ test('換發球時，發球員依順序輪替', () => {
   }
   assert.deepEqual(servers, ['t0p0', 't1p0', 't0p1', 't1p1']);
 });
+
+test('發球前可以沿底線左右移動，但不會走進場內', () => {
+  const m = createMatch(cfg());
+  while (m.phase !== 'serving') stepMatch(m, {}, FIXED_DT);
+  const s = m.players.find((p) => p.id === m.serverId);
+  const x0 = s.pos.x;
+  for (let i = 0; i < 60 * 3; i++) stepMatch(m, { [s.id]: cmd({ move: { x: 1, z: 1 } }) }, FIXED_DT);
+  assert.equal(m.phase, 'serving');
+  assert.equal(s.pos.x, x0, '發球員不能往場內走');
+  assert.ok(s.pos.z > 3 && s.pos.z <= 4.3, `z = ${s.pos.z}`);
+  assert.ok(Math.abs(m.ball.pos.z - (s.pos.z + 0.2)) < 1e-9, '球要跟著發球員');
+});

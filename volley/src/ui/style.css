@@ -2,3 +2,36 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1b1f2a; fon
 #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 #ui, #fx { position: fixed; inset: 0; pointer-events: none; }
 #ui > * { pointer-events: auto; }
+
+/* ── 抬頭顯示 ── */
+#ui > .hud { pointer-events: none; position: absolute; inset: 0; }
+.hud-score { position: absolute; top: 18px; left: 18px; display: grid; gap: 4px; transform: skewX(-8deg); }
+.hud-team { display: grid; grid-template-columns: 4.5em 1.6em 2.4em 1em; align-items: center; background: rgba(20, 22, 34, 0.82);
+  border-left: 6px solid var(--team); padding: 4px 10px; font-weight: 800; font-size: 20px; text-shadow: 0 2px 0 #0006; }
+.hud-name { letter-spacing: 0.1em; }
+.hud-sets { color: #b8c0d8; font-size: 16px; text-align: center; }
+.hud-pts { font-size: 26px; text-align: right; font-variant-numeric: tabular-nums; }
+.hud-serve { color: #ffd23d; font-size: 12px; text-align: right; }
+.hud-bottom { position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%); display: grid; gap: 6px; width: min(420px, 60vw); }
+.hud-bar { display: grid; grid-template-columns: 3em 1fr; align-items: center; gap: 8px; font-size: 14px; font-weight: 700; text-shadow: 0 1px 2px #000a; }
+.hud-bar i { display: block; height: 10px; border-radius: 5px; background: linear-gradient(90deg, #3fd68a, #b6f36b);
+  box-shadow: 0 0 0 2px #0008; transition: width 0.08s linear; }
+.hud-charge i { background: linear-gradient(90deg, #ffb23d, #ff4e5b); }
+.hud-judge { position: absolute; left: 50%; top: 30%; transform: translate(-50%, -50%) scale(0.6); opacity: 0; font-size: 44px; font-weight: 900;
+  letter-spacing: 0.08em; -webkit-text-stroke: 2px #1a1a1a; paint-order: stroke fill; transition: transform 0.15s ease-out, opacity 0.15s; }
+.hud-judge.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+.hud-judge.perfect { color: #ffe14d; }
+.hud-judge.good { color: #7ee8ff; }
+.hud-judge.poor { color: #d0d0d0; }
+.hud-judge.point { color: #ffffff; }
+.hud-hint { position: absolute; right: 16px; top: 14px; font-size: 12px; opacity: 0.75; text-shadow: 0 1px 2px #000; }
+
+/* ── 效果字 ── */
+.fx-pop { position: absolute; left: 50%; top: 42%; font-size: 120px; font-weight: 900; color: #fff; -webkit-text-stroke: 5px #e8344e; paint-order: stroke fill;
+  transform: translate(-50%, -50%) rotate(-8deg); animation: fx-pop 0.9s ease-out forwards; }
+@keyframes fx-pop {
+  0% { transform: translate(-50%, -50%) rotate(-8deg) scale(2.2); opacity: 0; }
+  15% { transform: translate(-50%, -50%) rotate(-8deg) scale(1); opacity: 1; }
+  70% { opacity: 1; }
+  100% { transform: translate(-50%, -60%) rotate(-8deg) scale(1.1); opacity: 0; }
+}

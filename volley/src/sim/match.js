@@ -1,5 +1,5 @@
 // 整場比賽：發球流程、擊球、得分、局與比賽，以固定步長推進
-import { FIXED_DT, COURT_HALF_LEN } from './constants.js';
+import { FIXED_DT, COURT_HALF_LEN, COURT_HALF_WID, RUN_SPEED } from './constants.js';
 import { createRng } from './rng.js';
 import { createBall, stepBall } from './ball.js';
 import { createPlayer, stepPlayer, emptyCommand } from './player.js';
@@ -17,6 +17,7 @@ const HOMES = {
 const HIT_BUFFER = 0.25;
 const PRE_SERVE = 1.0;
 const POINT_PAUSE = 2.0;
+const SERVE_Z_LIMIT = COURT_HALF_WID - 0.2;
 
 export const sideSign = (team) => (team === 0 ? -1 : 1);
 
@@ -168,6 +169,8 @@ export function stepMatch(m, commands, dt = FIXED_DT) {
     const s = byId(m, m.serverId);
     for (const p of m.players) if (p !== s) stepPlayer(p, cmds[p.id], dt);
     const c = cmds[s.id];
+    // 發球前可以沿底線左右移動（不能往場內走）
+    s.pos.z = Math.max(-SERVE_Z_LIMIT, Math.min(SERVE_Z_LIMIT, s.pos.z + c.move.z * RUN_SPEED * 0.6 * dt));
     if (c.hitHeld) {
       s.serveCharge = Math.min(1, s.serveCharge + dt);
       if (c.jump) m.jumpServe = true;

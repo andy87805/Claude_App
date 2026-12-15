@@ -55,16 +55,19 @@ try {
 
   if (mode === 'play') {
     const id = await page.evaluate(() => window.__volleyMatch.humanId);
+    // 等到輪到人類發球（quickstart 讓人類先發）；發球前可沿底線移動
+    await page.waitForFunction(() => window.__volleyMatch.phase === 'serving', null, { timeout: 15000 });
+    check(await page.evaluate(() => window.__volleyMatch.serverId === window.__volleyMatch.humanId), 'quickstart 應由人類先發球');
     const p0 = await page.evaluate((i) => ({ ...window.__volleyMatch.players.find((p) => p.id === i).pos }), id);
     await page.mouse.move(640, 300);
     await page.keyboard.down('d'); await sleep(1000); await page.keyboard.up('d');
     const p1 = await page.evaluate((i) => ({ ...window.__volleyMatch.players.find((p) => p.id === i).pos }), id);
-    check(Math.hypot(p1.x - p0.x, p1.z - p0.z) > 0.5, '按 D 一秒後人類球員沒有移動');
-    // 等到輪到人類發球（quickstart 讓人類先發）
-    await page.waitForFunction(() => window.__volleyMatch.phase === 'serving', null, { timeout: 10000 });
+    check(Math.hypot(p1.x - p0.x, p1.z - p0.z) > 0.2, '按 D 一秒後人類球員沒有移動');
     await page.mouse.move(640, 260);
     await page.mouse.down(); await sleep(900); await page.mouse.up();
-    await sleep(600);
+    await sleep(300);
+    await page.screenshot({ path: shot.replace(/\.png$/, '') + '-rally.png' });
+    await sleep(300);
     const hits = await page.evaluate(() => window.__volleyEvents.filter((e) => e.type === 'hit').length);
     check(hits > 0, '發球後沒有 hit 事件');
     await sleep(1500);
