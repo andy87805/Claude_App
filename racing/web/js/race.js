@@ -9,18 +9,20 @@ import { vehicleSpec } from './physics/spec.js';
 export const DT = 1 / 240;
 const TRACE_STEP = 10;
 
+// pattern：0 直條、1 斜切、2 雙色側箱、3 鼻錐漸層、4 中線箭頭；顏色是 sRGB 0–1。贊助商、代碼都是虛構的。
 export const TEAMS = [
-  { name: 'Apex Blue', primary: [0.02, 0.06, 0.2], accent: [1, 0.32, 0.02] },
-  { name: 'Volt Orange', primary: [0.95, 0.35, 0.02], accent: [0.05, 0.05, 0.06] },
-  { name: 'Crimson', primary: [0.55, 0.02, 0.03], accent: [0.95, 0.85, 0.2] },
-  { name: 'Silverline', primary: [0.62, 0.64, 0.67], accent: [0, 0.75, 0.7] },
-  { name: 'Verde', primary: [0.02, 0.3, 0.12], accent: [0.9, 0.9, 0.9] },
-  { name: 'Nightfall', primary: [0.03, 0.03, 0.035], accent: [0.9, 0.05, 0.4] },
-  { name: 'Aurora', primary: [0.25, 0.08, 0.45], accent: [0.2, 0.9, 0.6] },
-  { name: 'Solar', primary: [0.95, 0.78, 0.05], accent: [0.1, 0.1, 0.4] },
-  { name: 'Glacier', primary: [0.55, 0.8, 0.95], accent: [0.05, 0.15, 0.4] },
-  { name: 'Ember', primary: [0.85, 0.85, 0.85], accent: [0.8, 0.05, 0.05] },
+  { name: 'Apex Blue', primary: [0.02, 0.06, 0.2], accent: [1, 0.32, 0.02], third: [0.92, 0.92, 0.94], pattern: 4, sponsor: 'NOVAQ', number: 7, code: 'APX' },
+  { name: 'Volt Orange', primary: [0.95, 0.35, 0.02], accent: [0.05, 0.05, 0.06], third: [0.1, 0.45, 0.9], pattern: 0, sponsor: 'KESTREL', number: 23, code: 'VLT' },
+  { name: 'Crimson', primary: [0.55, 0.02, 0.03], accent: [0.95, 0.85, 0.2], third: [0.95, 0.95, 0.95], pattern: 1, sponsor: 'LUMORA', number: 12, code: 'CRM' },
+  { name: 'Silverline', primary: [0.62, 0.64, 0.67], accent: [0, 0.75, 0.7], third: [0.05, 0.06, 0.08], pattern: 2, sponsor: 'ORBITEX', number: 5, code: 'SLV' },
+  { name: 'Verde', primary: [0.02, 0.3, 0.12], accent: [0.9, 0.9, 0.9], third: [0.95, 0.75, 0.1], pattern: 3, sponsor: 'ZEPHRA', number: 36, code: 'VRD' },
+  { name: 'Nightfall', primary: [0.03, 0.03, 0.035], accent: [0.9, 0.05, 0.4], third: [0.95, 0.95, 0.95], pattern: 1, sponsor: 'HALVARD', number: 9, code: 'NGT' },
+  { name: 'Aurora', primary: [0.25, 0.08, 0.45], accent: [0.2, 0.9, 0.6], third: [0.95, 0.95, 0.95], pattern: 0, sponsor: 'CORVANE', number: 48, code: 'AUR' },
+  { name: 'Solar', primary: [0.95, 0.78, 0.05], accent: [0.1, 0.1, 0.4], third: [0.05, 0.05, 0.05], pattern: 2, sponsor: 'QUILLON', number: 19, code: 'SOL' },
+  { name: 'Glacier', primary: [0.55, 0.8, 0.95], accent: [0.05, 0.15, 0.4], third: [0.95, 0.95, 1], pattern: 4, sponsor: 'BRISALT', number: 57, code: 'GLC' },
+  { name: 'Ember', primary: [0.85, 0.85, 0.85], accent: [0.8, 0.05, 0.05], third: [0.08, 0.08, 0.1], pattern: 3, sponsor: 'TESSARO', number: 29, code: 'EMB' },
 ];
+TEAMS.forEach((t, i) => { t.index = i; }); // 貼花圖集依隊伍編號排列
 const DRIVER_NAMES = ['你', '森 健', 'L. Varga', 'S. Okafor', 'T. Lindqvist', 'R. Alvarez', '陳 杰', 'M. Rossi', 'A. Novak', 'D. Haddad'];
 
 export class Race {

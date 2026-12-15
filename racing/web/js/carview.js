@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { V3 } from './math.js';
 import { TEAMS } from './race.js';
+import { buildDecalAtlas, applyLivery, applySidewall } from './livery.js';
 
 const WHEELS = ['FL', 'FR', 'RL', 'RR'];
 
@@ -104,9 +105,20 @@ function colorPalette(mats, team) {
  * - 車身、DRS、車輪裡的純色零件合併成「paint」（有透明漆）與「flat」兩種調色盤網格
  * - 另外做一個整台合併的 LOD 網格（車輪不轉，給遠處的車用）
  */
+let liveryAssets = null;
+
 export function optimizeCarTemplate(template, mats) {
   // 模型內建的減面版（CarMid／CarLOD）暫不使用：先移除，避免和完整版疊在一起
   for (const n of ['CarMid', 'CarLOD']) template.getObjectByName(n)?.removeFromParent();
+  // 塗裝貼花圖集（所有車共用，載入時畫一次）；輪胎換成有胎壁字樣的專用材質（賽道上的輪胎牆不受影響）
+  const { canvas, rects } = buildDecalAtlas(TEAMS, (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h }));
+  const atlas = new THREE.CanvasTexture(canvas);
+  atlas.flipY = false;
+  atlas.anisotropy = 4;
+  liveryAssets = { atlas, rects };
+  const carTyre = applySidewall(mats.Tyre.clone(), atlas, rects.tyre);
+  carTyre.name = 'Tyre';
+  template.traverse((o) => { if (o.isMesh && o.material === mats.Tyre) o.material = carTyre; });
   template.updateMatrixWorld(true);
   const inv = new THREE.Matrix4();
   const replace = (node) => {
@@ -184,11 +196,15 @@ export class CarView {
       lod: new THREE.MeshStandardMaterial({ name: 'CarLOD', map: pal, roughnessMap: orm, metalnessMap: orm, roughness: 1, metalness: 1 }),
     };
     // 場景環境貼圖時 three.js 會忽略材質自己的 envMapIntensity，要明確指定 envMap 才有效
-    for (const k of ['paint', 'flat', 'lod']) if (mats.Paint_Primary.envMap) palMats[k].envMap = mats.Paint_Primary.envMap;
+    // 色塊圖案＋貼花；DRS 翼片是另一個節點（原點在車身座標 (0, −2.30, 0.92)），只畫色塊
+    palMats.paintDrs = palMats.paint.clone();
+    applyLivery(palMats.paint, team, liveryAssets.atlas, liveryAssets.rects);
+    applyLivery(palMats.paintDrs, team, liveryAssets.atlas, liveryAssets.rects, { offset: [0, -2.30, 0.92], decals: false });
+    for (const k of ['paint', 'paintDrs', 'flat', 'lod']) if (mats.Paint_Primary.envMap) palMats[k].envMap = mats.Paint_Primary.envMap;
     this.palMats = palMats;
     root.traverse((o) => {
       if (!o.isMesh) return;
-      if (o.userData.palette) o.material = palMats[o.userData.palette];
+      if (o.userData.palette) o.material = palMats[o.userData.palette === 'paint' && o.parent && o.parent.name === 'DRS_Flap' ? 'paintDrs' : o.userData.palette];
       else {
         const swap = (m) => ({ Paint_Primary: primary, Paint_Accent: accent, RainLight: rain }[m.name] || m);
         o.material = Array.isArray(o.material) ? o.material.map(swap) : swap(o.material);
