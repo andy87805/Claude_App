@@ -1,9 +1,152 @@
 // 賽車的畫面：從 car.glb 複製一份、換上車隊塗裝、建立車輪/DRS/方向盤的樞軸，並跟著物理狀態更新。
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { V3 } from './math.js';
 import { TEAMS } from './race.js';
 
 const WHEELS = ['FL', 'FR', 'RL', 'RR'];
+
+// ---------------------------------------------------------------- 減少 draw call
+// 每個材質就是一次 draw call，原本一台車 39 次、10 台車加上陰影將近 800 次，是卡頓的主因之一。
+// 作法：沒有貼圖的純色零件，全部合併成一個網格，顏色與粗糙度/金屬度改從一張很小的「調色盤貼圖」讀（UV 指到調色盤的格子）。
+// 遠處的車再換成整台只有一次 draw call 的簡化版（LOD）。
+const PALETTE = ['Paint_Primary', 'Paint_Accent', 'Paint_White', 'Helmet', 'Black_Matte', 'Inlet_Dark', 'TCam', 'Metal', 'Visor',
+  'Rim', 'BrakeDisc', 'TyreBand', 'Caliper', 'Carbon', 'Tyre', 'RainLight', 'Screen'];
+const PAINT = new Set(['Paint_Primary', 'Paint_Accent', 'Paint_White', 'Helmet']); // 有透明漆層（clearcoat）
+const FLAT = new Set(['Black_Matte', 'Inlet_Dark', 'TCam', 'Metal', 'Visor', 'Rim', 'BrakeDisc', 'TyreBand']);
+const LOD_NEAR = 42, LOD_FAR = 52; // 公尺：超過 52 m 換簡化版，回到 42 m 內換回完整版
+
+// 車底接觸陰影：陰影貼圖解析度不夠，車底與地面之間會「浮起來」；加一片柔和的暗影貼在地上（所有車共用）
+let blobAssets = null;
+function contactShadowAssets() {
+  if (blobAssets) return blobAssets;
+  const n = 64, data = new Uint8Array(n * n * 4);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    // 圓角矩形距離場 → 平滑衰減
+    const u = Math.abs((x + 0.5) / n * 2 - 1), v = Math.abs((y + 0.5) / n * 2 - 1);
+    const dx = Math.max(u - 0.45, 0) / 0.55, dy = Math.max(v - 0.6, 0) / 0.4;
+    const d = Math.min(1, Math.hypot(dx, dy));
+    const a = Math.pow(1 - d * d * (3 - 2 * d), 1.6);
+    const i = (y * n + x) * 4;
+    data[i] = data[i + 1] = data[i + 2] = 0; data[i + 3] = Math.round(a * 255);
+  }
+  const tex = new THREE.DataTexture(data, n, n);
+  tex.magFilter = tex.minFilter = THREE.LinearFilter;
+  tex.needsUpdate = true;
+  const geo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+  const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.75, depthWrite: false, color: 0x000000,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  mat.name = 'ContactShadow';
+  blobAssets = { geo, mat };
+  return blobAssets;
+}
+
+const matName = (m) => (m && m.name ? m.name.split('.')[0] : '');
+
+function mergeToPalette(parts, toSpace) {
+  const geos = [];
+  const m4 = new THREE.Matrix4();
+  for (const mesh of parts) {
+    const idx = PALETTE.indexOf(matName(mesh.material));
+    const keepUv = !!mesh.userData.palette; // 已經是調色盤網格：UV 本來就指到正確的格子
+    let g = mesh.geometry.clone();
+    for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal' && !(keepUv && k === 'uv')) g.deleteAttribute(k);
+    g.applyMatrix4(m4.multiplyMatrices(toSpace, mesh.matrixWorld));
+    if (!keepUv) {
+      const n = g.attributes.position.count;
+      const uv = new Float32Array(n * 2);
+      for (let i = 0; i < n; i++) { uv[i * 2] = (Math.max(0, idx) + 0.5) / PALETTE.length; uv[i * 2 + 1] = 0.5; }
+      g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    }
+    if (!g.index) g = g.toNonIndexed(); // 先統一，等下再全部轉成非索引
+    geos.push(g);
+  }
+  const allIndexed = geos.every((g) => g.index);
+  return mergeGeometries(allIndexed ? geos : geos.map((g) => (g.index ? g.toNonIndexed() : g)), false);
+}
+
+/** 粗糙度/金屬度調色盤（所有車共用）：R=遮蔽、G=粗糙度、B=金屬度 */
+function ormPalette(mats) {
+  const data = new Uint8Array(PALETTE.length * 4);
+  PALETTE.forEach((n, i) => {
+    const m = mats[n];
+    const textured = n === 'Carbon' || n === 'Tyre';
+    data.set([255, Math.round((textured ? 0.6 : m.roughness) * 255), Math.round((textured ? 0 : m.metalness) * 255), 255], i * 4);
+  });
+  const t = new THREE.DataTexture(data, PALETTE.length, 1);
+  t.magFilter = t.minFilter = THREE.NearestFilter;
+  t.needsUpdate = true;
+  return t;
+}
+
+/** 每台車的顏色調色盤（車隊塗裝不同） */
+function colorPalette(mats, team) {
+  const data = new Uint8Array(PALETTE.length * 4);
+  const c = new THREE.Color();
+  PALETTE.forEach((n, i) => {
+    if (n === 'Paint_Primary') c.setRGB(...team.primary, THREE.SRGBColorSpace);
+    else if (n === 'Paint_Accent') c.setRGB(...team.accent, THREE.SRGBColorSpace);
+    else if (n === 'Carbon') c.setRGB(0.045, 0.045, 0.05, THREE.SRGBColorSpace);
+    else if (n === 'Tyre') c.setRGB(0.06, 0.06, 0.06, THREE.SRGBColorSpace);
+    else c.copy(mats[n].color);
+    const srgb = c.clone().convertLinearToSRGB();
+    data.set([Math.round(srgb.r * 255), Math.round(srgb.g * 255), Math.round(srgb.b * 255), 255], i * 4);
+  });
+  const t = new THREE.DataTexture(data, PALETTE.length, 1);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.magFilter = t.minFilter = THREE.NearestFilter;
+  t.needsUpdate = true;
+  return t;
+}
+
+/**
+ * 把 GLB 範本整理成少量網格（所有車共用同一份幾何）：
+ * - 車身、DRS、車輪裡的純色零件合併成「paint」（有透明漆）與「flat」兩種調色盤網格
+ * - 另外做一個整台合併的 LOD 網格（車輪不轉，給遠處的車用）
+ */
+export function optimizeCarTemplate(template, mats) {
+  template.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4();
+  const replace = (node) => {
+    // node 底下（不含其他可動零件）的純色網格依類別合併，放回 node 自己的座標系
+    const meshes = [];
+    node.traverse((o) => { if (o.isMesh && (o === node || o.parent === node)) meshes.push(o); });
+    inv.copy(node.matrixWorld).invert();
+    for (const [kind, set] of [['paint', PAINT], ['flat', FLAT]]) {
+      const parts = meshes.filter((m) => set.has(matName(m.material)));
+      if (!parts.length) continue;
+      const merged = new THREE.Mesh(mergeToPalette(parts, inv), parts[0].material);
+      merged.userData.palette = kind;
+      merged.name = node.name + '_' + kind;
+      for (const p of parts) {
+        if (p === node) { p.geometry = new THREE.BufferGeometry(); p.visible = false; } else p.removeFromParent();
+      }
+      node.add(merged);
+    }
+  };
+  for (const name of ['Body', 'DRS_Flap', ...WHEELS.map((w) => 'Wheel_' + w)]) {
+    const n = template.getObjectByName(name);
+    if (n) replace(n);
+  }
+  // LOD：除了方向盤之外全部合併
+  template.updateMatrixWorld(true);
+  const all = [];
+  template.traverse((o) => {
+    if (!o.isMesh || !o.visible || o.userData.lod) return;
+    let p = o; let skip = false;
+    while (p) { if (p.name === 'SteeringWheel') skip = true; p = p.parent; }
+    if (!skip && o.geometry.attributes.position) all.push(o);
+  });
+  inv.copy(template.matrixWorld).invert();
+  const lod = new THREE.Mesh(mergeToPalette(all, inv), mats.Black_Matte);
+  lod.name = 'CarLOD';
+  lod.userData.palette = 'lod';
+  lod.userData.lod = true;
+  lod.visible = false;
+  template.add(lod);
+  template.ormPalette = ormPalette(mats); // 不放 userData：clone 時 userData 會被轉成 JSON
+  return template;
+}
 
 /** 從 GLB 範本讀出車輪輪轂位置（Unity 慣例：x 右、y 上、z 前）與車身尺寸 */
 export function readCarLayout(template) {
@@ -31,13 +174,32 @@ export class CarView {
     accent.color.setRGB(...team.accent, THREE.SRGBColorSpace);
     const rain = mats.RainLight.clone();
     this.rainLight = rain;
+    // 調色盤材質：每台車一張顏色調色盤，粗糙度/金屬度共用
+    const pal = colorPalette(mats, team), orm = template.ormPalette;
+    const palMats = {
+      paint: new THREE.MeshPhysicalMaterial({ name: 'CarPaint', map: pal, roughnessMap: orm, metalnessMap: orm, roughness: 1, metalness: 1, clearcoat: 0.3, clearcoatRoughness: 0.2, envMapIntensity: 0.8 }),
+      flat: new THREE.MeshStandardMaterial({ name: 'CarFlat', map: pal, roughnessMap: orm, metalnessMap: orm, roughness: 1, metalness: 1 }),
+      lod: new THREE.MeshStandardMaterial({ name: 'CarLOD', map: pal, roughnessMap: orm, metalnessMap: orm, roughness: 1, metalness: 1 }),
+    };
+    // 場景環境貼圖時 three.js 會忽略材質自己的 envMapIntensity，要明確指定 envMap 才有效
+    for (const k of ['paint', 'flat', 'lod']) if (mats.Paint_Primary.envMap) palMats[k].envMap = mats.Paint_Primary.envMap;
+    this.palMats = palMats;
     root.traverse((o) => {
       if (!o.isMesh) return;
-      const swap = (m) => ({ Paint_Primary: primary, Paint_Accent: accent, RainLight: rain }[m.name] || m);
-      o.material = Array.isArray(o.material) ? o.material.map(swap) : swap(o.material);
-      o.castShadow = quality > 0;
+      if (o.userData.palette) o.material = palMats[o.userData.palette];
+      else {
+        const swap = (m) => ({ Paint_Primary: primary, Paint_Accent: accent, RainLight: rain }[m.name] || m);
+        o.material = Array.isArray(o.material) ? o.material.map(swap) : swap(o.material);
+      }
+      // 小零件（卡鉗、尾燈、螢幕、輪框）的影子看不出來，不畫可以省下陰影那一輪的 draw call
+      const tiny = /^(Caliper|RainLight|Screen)/.test(matName(o.material)) || (o.userData.palette === 'flat' && /^Wheel_/.test(o.name));
+      o.castShadow = quality > 0 && !tiny;
       o.receiveShadow = quality > 0;
+      if (o.userData.lod) this.lod = o;
     });
+    // 只有玩家看得到方向盤（座艙視角）
+    if (!car.isPlayer) { const sw = root.getObjectByName('SteeringWheel'); if (sw) sw.visible = false; }
+    this.useLod = false;
     // 車輪：轉向樞軸（在輪轂）→ 轉動的車輪
     this.wheels = WHEELS.map((w) => {
       const wheel = root.getObjectByName('Wheel_' + w);
@@ -50,6 +212,20 @@ export class CarView {
       if (caliper) { steer.add(caliper); caliper.position.set(0, 0, 0); }
       return { steer, spin: wheel, base: steer.position.clone() };
     });
+    // 接觸陰影：放在車身座標系的地面高度（輪轂高度 − 輪胎半徑）
+    {
+      const { geo, mat } = contactShadowAssets();
+      const b = this.wheels.map((w) => w.base);
+      const zs = b.map((p) => p.z), xs = b.map((p) => Math.abs(p.x));
+      const blob = new THREE.Mesh(geo, mat);
+      const len = Math.max(...zs) - Math.min(...zs) + 1.9, wid = Math.max(...xs) * 2 + 0.25;
+      blob.scale.set(wid, 1, len);
+      blob.position.set(0, (b[0].y + b[2].y) / 2 - car.spec.wheelRadius + 0.03, (Math.max(...zs) + Math.min(...zs)) / 2);
+      blob.renderOrder = -1;
+      blob.castShadow = blob.receiveShadow = false;
+      root.add(blob);
+      this.blob = blob;
+    }
     this.drs = root.getObjectByName('DRS_Flap');
     this.steering = root.getObjectByName('SteeringWheel');
     this.steeringBase = this.steering ? this.steering.quaternion.clone() : null;
@@ -57,9 +233,30 @@ export class CarView {
     this.axisZ = new THREE.Vector3(0, 0, 1);
   }
 
-  /** alpha：物理步之間的內插比例 */
-  update(alpha) {
+  setLod(on) {
+    if (on === this.useLod || !this.lod) return;
+    if (!this.full) this.full = this.root.children.filter((o) => o !== this.lod && o !== this.blob && o.visible); // 完整版的各個節點（不含隱藏的方向盤）
+    this.useLod = on;
+    this.lod.visible = on;
+    for (const o of this.full) o.visible = !on;
+  }
+
+  /** alpha：物理步之間的內插比例；cam：攝影機位置（決定用不用簡化版） */
+  update(alpha, cam) {
     const c = this.car, b = c.body;
+    if (cam && !c.isPlayer) {
+      const dx = b.pos.x - cam.x, dy = b.pos.y - cam.y, dz = b.pos.z - cam.z;
+      const d2 = dx * dx + dy * dy + dz * dz;
+      this.setLod(this.useLod ? d2 > LOD_NEAR * LOD_NEAR : d2 > LOD_FAR * LOD_FAR);
+    }
+    if (this.useLod) {
+      const q = c.prevQ.slerp(b.q, alpha);
+      const pos = c.prevPos.lerp(b.pos, alpha);
+      const comW = q.rotate(new V3(c.com.x, c.com.y, -c.com.z));
+      this.root.position.set(pos.x - comW.x, pos.y - comW.y, pos.z - comW.z);
+      this.root.quaternion.set(q.x, q.y, q.z, q.w);
+      return; // 遠處：車輪、DRS 都不用動
+    }
     // 內插質心位置與姿態，再換算成車身原點
     const q = c.prevQ.slerp(b.q, alpha);
     const pos = c.prevPos.lerp(b.pos, alpha);

@@ -25,6 +25,8 @@ jobs:
           node-version: 22
       - name: 物理與 AI 測試
         run: node racing/web/test/physics-test.mjs 6
+      - name: 鍵盤操控測試（不應失控）
+        run: node racing/web/test/handling-test.mjs 2
 
   deploy:
     needs: test

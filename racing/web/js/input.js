@@ -1,5 +1,6 @@
 // 輸入：鍵盤、手把（標準配置）、觸控按鈕。PlayerDriver 把數位按鍵平滑成類比值（Unity 版 PlayerDriver.cs 的移植）。
-import { clamp, invLerp, lerp, moveTowards } from './math.js';
+import { clamp } from './math.js';
+import { KeyboardSmoother } from './driverinput.js';
 
 const keys = new Set();
 const pressed = new Set(); // 這個畫面剛按下
@@ -68,7 +69,7 @@ export const Input = {
 
 export class PlayerDriver {
   constructor() {
-    this.steer = 0; this.throttle = 0; this.brake = 0;
+    this.smooth = new KeyboardSmoother();
     this.pendingUp = false; this.pendingDown = false;
   }
 
@@ -80,19 +81,16 @@ export class PlayerDriver {
 
   getInput(c, dt) {
     const a = Input.axes();
+    let steer, throttle, brake;
     if (a.analog) {
-      this.steer = a.steer; this.throttle = a.throttle; this.brake = a.brake;
+      ({ steer, throttle, brake } = a);
+      c.digitalInput = false;
     } else {
-      const speedFactor = lerp(1, 0.55, invLerp(20, 80, c.forwardSpeed));
-      const target = a.steer;
-      const returning = Math.abs(target) < 0.01 || Math.sign(target) !== Math.sign(this.steer);
-      const rate = returning ? 4.5 : 2.6 * speedFactor;
-      this.steer = moveTowards(this.steer, target, rate * dt);
-      this.throttle = moveTowards(this.throttle, a.throttle, 7 * dt);
-      this.brake = moveTowards(this.brake, a.brake, 10.5 * dt);
+      ({ steer, throttle, brake } = this.smooth.update(a, c, dt));
+      c.digitalInput = true;
     }
     const input = {
-      steer: clamp(this.steer, -1, 1), throttle: this.throttle, brake: this.brake,
+      steer: clamp(steer, -1, 1), throttle, brake,
       shiftUp: this.pendingUp, shiftDown: this.pendingDown, drs: Input.drs,
     };
     this.pendingUp = this.pendingDown = false;

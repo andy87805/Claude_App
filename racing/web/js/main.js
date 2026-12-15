@@ -7,12 +7,13 @@ import { Track } from './track.js';
 import { Ground } from './physics/ground.js';
 import { surfaceForMesh } from './physics/spec.js';
 import { Race, TEAMS, formatTime } from './race.js';
-import { CarView, readCarLayout } from './carview.js';
+import { CarView, readCarLayout, optimizeCarTemplate } from './carview.js';
 import { createMaterials, assignMaterials, setupTrack, setupSky, updateSunShadow, createComposer } from './scene.js';
 import { CameraRig, CAMERA_MODES } from './camera.js';
 import { GameAudio } from './audio.js';
 import { Skidmarks, Smoke, emitTireEffects } from './effects.js';
 import { Input, PlayerDriver } from './input.js';
+import { AIDriver } from './ai.js';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -89,6 +90,7 @@ async function loadAll(onProgress) {
   return out;
 }
 
+let maxAniso = 8;
 async function decodeTexture(buf, name) {
   const blob = new Blob([buf], { type: name.endsWith('png') ? 'image/png' : 'image/jpeg' });
   const bmp = await createImageBitmap(blob, { imageOrientation: 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
@@ -96,7 +98,7 @@ async function decodeTexture(buf, name) {
   t.flipY = false; // 跟 glTF 的 UV 慣例一致
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.colorSpace = /_albedo\.(jpg|png)$/.test(name) ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-  t.anisotropy = 8;
+  t.anisotropy = maxAniso; // 斜看的路面才不會糊成一片
   t.generateMipmaps = true;
   t.minFilter = THREE.LinearMipmapLinearFilter;
   t.needsUpdate = true;
@@ -151,11 +153,13 @@ async function boot() {
   await new Promise((r) => setTimeout(r, 30));
 
   try {
-    renderer = new THREE.WebGLRenderer({ canvas, antialias: settings.quality < 2, powerPreference: 'high-performance' });
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: settings.quality === 0, powerPreference: 'high-performance' });
   } catch (e) {
     label.textContent = '這個瀏覽器不支援 WebGL2，請改用新版 Chrome、Edge、Firefox 或 Safari。';
     return;
   }
+  maxAniso = Math.min(16, renderer.capabilities.getMaxAnisotropy() || 1);
+  renderer.info.autoReset = false; // 一格裡有好幾個後製步驟，自己在每格開頭歸零
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.3;
   renderer.shadowMap.enabled = true;
@@ -178,6 +182,7 @@ async function boot() {
   carTemplate = carGltf.scene;
   assignMaterials(carTemplate, mats);
   layout = readCarLayout(carTemplate);
+  optimizeCarTemplate(carTemplate, mats);
 
   const t = setupTrack(trackGltf, mats, track, settings.quality);
   scene.add(t.root);
@@ -200,6 +205,8 @@ async function boot() {
   ground = new Ground(gm);
 
   sky = setupSky(renderer, scene, settings.quality);
+  // 材質各自的 envMapIntensity（柏油、車漆的反光強度）只有在明確指定 envMap 時才會生效
+  for (const m of Object.values(mats)) if (m.isMeshStandardMaterial) m.envMap = scene.environment;
   buildStartLights();
   skid = new Skidmarks(scene);
   smoke = new Smoke(scene, textures.smoke_albedo);
@@ -215,10 +222,13 @@ async function boot() {
   addEventListener('resize', resize);
   resize();
   buildRace();
+  label.textContent = '準備畫面（第一次會久一點）…';
+  await prewarm(textures);
   drawMinimapBase();
   setupUI();
   $('#loading').hidden = true;
-  window.__apex = { THREE, get scene() { return scene; }, get renderer() { return renderer; }, get camera() { return camera; }, get race() { return race; }, mats };
+  // 除錯與自動測試用
+  window.__apex = { THREE, AIDriver, get scene() { return scene; }, get renderer() { return renderer; }, get camera() { return camera; }, get race() { return race; }, mats };
   showScreen('menu');
   requestAnimationFrame(loop);
 }
@@ -285,11 +295,33 @@ function startRace() {
   race.beginCountdown();
 }
 
+// ------------------------------------------------------------ 預熱
+// three.js 預設在物件「第一次出現在畫面上」時才編譯 shader、上傳貼圖，比賽中每遇到一個新東西就會卡一下。
+// 這裡在載入畫面時先把所有貼圖送上顯示卡、平行編譯所有 shader，再沿著賽道各畫幾張（陰影用的 shader 也會一起準備好）。
+async function prewarm(textures) {
+  for (const t of Object.values(textures)) renderer.initTexture(t);
+  try { await renderer.compileAsync(scene, camera); } catch { renderer.compile(scene, camera); }
+  const saved = camera.position.clone(), savedQ = camera.quaternion.clone();
+  const n = track.count;
+  for (let k = 0; k < 6; k++) {
+    const i = Math.floor((k / 6) * n), j = track.wrap(i + 25);
+    const a = track.center[i], b = track.center[j];
+    camera.position.set(a.x, a.y + 4, a.z);
+    camera.lookAt(b.x, b.y + 1, b.z);
+    camera.updateMatrixWorld();
+    camera.getWorldDirection(tmpDir);
+    updateSunShadow(sky.sun, sky.sunDir, tmpFocus.copy(camera.position).addScaledVector(tmpDir, 30));
+    if (composer) composer.render(); else renderer.render(scene, camera);
+    await new Promise((r) => setTimeout(r, 0));
+  }
+  camera.position.copy(saved); camera.quaternion.copy(savedQ);
+}
+
 // ------------------------------------------------------------ 畫質
 function applyQuality() {
   const q = settings.quality;
   const dpr = Math.min(devicePixelRatio || 1, 2);
-  renderer.setPixelRatio(q === 0 ? Math.min(dpr, 1) * 0.8 : q === 1 ? Math.min(dpr, 1.25) : dpr);
+  renderer.setPixelRatio(q === 0 ? Math.min(dpr, 1) * 0.85 : q === 1 ? Math.min(dpr, 1.5) : dpr);
   sky.sun.castShadow = q > 0;
   const size = q > 1 ? 4096 : 2048;
   if (sky.sun.shadow.mapSize.x !== size) {
@@ -311,14 +343,45 @@ function resize() {
 }
 
 // ------------------------------------------------------------ 主迴圈
+const tmpDir = new THREE.Vector3(), tmpFocus = new THREE.Vector3(), impacts = [];
+
+// 效能計（按 F 開關）：幀率、最慢的一格，以及各部分花的時間，方便找出卡頓
+const perf = {
+  on: false, el: null, last: 0, n: 0, sum: 0, worst: 0, hitches: 0, parts: [0, 0, 0, 0], since: 0,
+  toggle() {
+    this.on = !this.on;
+    if (!this.el) { this.el = document.createElement('div'); this.el.id = 'perf'; document.body.append(this.el); }
+    this.el.hidden = !this.on;
+  },
+  frame(now, t0, t1, t2, t3, t4) {
+    const ft = this.last ? now - this.last : 16.7;
+    this.last = now;
+    if (!this.on) return;
+    this.n++; this.sum += ft; this.worst = Math.max(this.worst, ft);
+    if (ft > 50) this.hitches++;
+    const d = [t1 - t0, t2 - t1, t3 - t2, t4 - t3];
+    for (let i = 0; i < 4; i++) this.parts[i] += d[i];
+    if (now - this.since < 1000) return;
+    const n = this.n;
+    this.el.textContent = `${(1000 * n / (now - this.since)).toFixed(0)} fps  平均 ${(this.sum / n).toFixed(1)} ms  最慢 ${this.worst.toFixed(0)} ms  卡頓(>50ms) ${this.hitches}\n` +
+      `物理＋鏡頭 ${(this.parts[0] / n).toFixed(2)}  特效/聲音 ${(this.parts[1] / n).toFixed(2)}  繪圖送出 ${(this.parts[2] / n).toFixed(2)}  介面 ${(this.parts[3] / n).toFixed(2)} ms\n` +
+      `解析度 ${renderer.domElement.width}×${renderer.domElement.height}  draw calls ${renderer.info.render.calls}`;
+    this.n = 0; this.sum = 0; this.worst = 0; this.parts.fill(0); this.since = now;
+  },
+};
+
 function loop(now) {
   requestAnimationFrame(loop);
+  const t0 = performance.now();
+  renderer.info.reset();
   const dt = Math.min(0.1, (now - lastTime) / 1000);
   lastTime = now;
   Input.poll();
   const inRace = race.phase === 'countdown' || race.phase === 'racing';
 
   if (Input.pause && (inRace || paused)) togglePause();
+  if (Input.key('KeyF') && !perf.held) perf.toggle();
+  perf.held = Input.key('KeyF');
   if (!paused) {
     if (Input.camera && race.phase !== 'menu') { rig.next(); settings.cameraMode = rig.mode; saveSettings(); flash(CAMERA_MODES[rig.mode]); }
     if (Input.reset && race.phase === 'racing') race.resetCarToTrack(race.player);
@@ -329,22 +392,33 @@ function loop(now) {
   setLights(race.phase === 'countdown' ? race.lightsOn : 0);
 
   const alpha = paused ? 1 : race.alpha;
-  for (const v of views) v.update(alpha);
+  for (const v of views) v.update(alpha, camera.position);
   const pv = views.find((v) => v.car === race.player);
   if (!window.__camOverride) rig.update(dt, pv, race.player, race.phase, track, ground);
-  updateSunShadow(sky.sun, sky.sunDir, camera.position.clone().addScaledVector(camera.getWorldDirection(new THREE.Vector3()), 40));
+  camera.getWorldDirection(tmpDir);
+  updateSunShadow(sky.sun, sky.sunDir, tmpFocus.copy(camera.position).addScaledVector(tmpDir, 30));
+  const t1 = performance.now();
 
   if (!paused) {
-    for (const c of race.cars) if (c.rootPos.sub(new V3(camera.position.x, camera.position.y, camera.position.z)).len2() < 400 * 400) emitTireEffects(c, skid, smoke, dt, settings.quality);
+    const cp = camera.position;
+    for (const c of race.cars) {
+      const p = c.rootPos, dx = p.x - cp.x, dz = p.z - cp.z;
+      if (dx * dx + dz * dz < 400 * 400) emitTireEffects(c, skid, smoke, dt, settings.quality);
+    }
     skid.flush();
     smoke.update(dt);
   }
-  gameAudio.update(dt, camera, paused, paused ? [] : race.collisions.events.filter((e) => e.car === race.player));
+  impacts.length = 0;
+  if (!paused) for (const e of race.collisions.events) if (e.car === race.player) impacts.push(e);
+  gameAudio.update(dt, camera, paused, impacts);
   smoke.setViewportHeight(innerHeight * renderer.getPixelRatio(), camera.fov);
+  const t2 = performance.now();
 
   if (composer) composer.render(); else renderer.render(scene, camera);
+  const t3 = performance.now();
 
   updateHud(dt);
+  perf.frame(now, t0, t1, t2, t3, performance.now());
   if (race.phase === 'finished' && !$('#results').classList.contains('show') && !resultsShown) showResults();
   Input.endFrame();
 }
@@ -437,80 +511,109 @@ function setupUI() {
 }
 
 function onSettingChanged(key) {
-  if (key === 'quality') { applyQuality(); return; }
+  if (key === 'quality') { applyQuality(); renderer.compileAsync(scene, camera).catch(() => {}); return; }
   if (['timeTrial', 'aiCount', 'playerTeam', 'laps', 'aiSkill', 'tc', 'abs', 'autoGears', 'steerAssist'].includes(key)) buildRace();
   document.body.classList.toggle('tt', settings.timeTrial);
 }
 
 // ---- HUD
+// 只在數值真的改變時才碰 DOM：每次改 DOM 都可能觸發樣式重算與重排，累積起來會造成卡頓。
 const ledCount = 15;
+const setText = (el, v) => { v = String(v); if (el._t !== v) { el._t = v; el.textContent = v; } };
+const setClass = (el, v) => { if (el._c !== v) { el._c = v; el.className = v; } };
+const setStyle = (el, prop, v) => { const k = '_s_' + prop; if (el[k] !== v) { el[k] = v; el.style[prop] = v; } };
+let H = null;
+function hudRefs() {
+  const tyres = [...$('#tyres').children].map((d) => ({ d, b: d.querySelector('b'), i: d.querySelector('i'), s: d.querySelector('span') }));
+  return {
+    msg: $('#message'), leds: [...$('#leds').children], speed: $('#speed'), gear: $('#gear'), ers: $('#ers'), drs: $('#drs'), tc: $('#tc'), abs: $('#abs'),
+    pedT: $('#pedal-t'), pedB: $('#pedal-b'), pos: $('#pos'), lap: $('#lap'), laptime: $('#laptime'), lastlap: $('#lastlap'), bestlap: $('#bestlap'),
+    delta: $('#delta'), sectors: [...$('#sectors').children], tyres, standings: $('#standings'), rows: [], cam: $('#hud-cam'), countdown: $('#countdown'),
+  };
+}
+function standingsRows(n) {
+  // 名次表的列只建立一次，之後只改文字
+  H.standings.textContent = '';
+  H.rows = [];
+  for (let i = 0; i < n; i++) {
+    const li = document.createElement('li');
+    const p = document.createElement('span'); p.className = 'p';
+    const t = document.createElement('span'); t.className = 't';
+    const nm = document.createElement('span'); nm.className = 'n';
+    const g = document.createElement('span'); g.className = 'g';
+    li.append(p, t, nm, g);
+    H.standings.append(li);
+    H.rows.push({ li, p, t, nm, g });
+  }
+}
 function updateHud(dt) {
+  if (!H) H = hudRefs();
   msgTimer -= dt;
-  if (msgTimer <= 0) $('#message').classList.remove('show');
+  if (msgTimer <= 0) H.msg.classList.remove('show');
   if (race.phase === 'menu') return;
   const c = race.player, pt = c.powertrain, st = race.playerState;
 
   // 每個畫面：轉速燈、速度、檔位
-  const rpmFrac = invLerp(9000, 12100, pt.rpm);
-  const lit = Math.round(rpmFrac * ledCount);
-  const leds = $('#leds').children;
-  for (let i = 0; i < ledCount; i++) leds[i].className = i < lit ? (i < 5 ? 'g' : i < 10 ? 'r' : 'b') + (pt.rpm > 12000 && Math.floor(c.time * 12) % 2 ? ' blink' : '') : '';
-  $('#speed').textContent = Math.round(c.speedKmh);
-  $('#gear').textContent = pt.gear < 0 ? 'R' : pt.gear === 0 ? 'N' : pt.gear;
-  $('#ers').style.width = `${(c.ersFraction * 100).toFixed(1)}%`;
-  $('#ers').classList.toggle('deploy', pt.ersDeploying);
-  $('#ers').classList.toggle('harvest', pt.ersHarvesting);
-  $('#drs').className = c.drsOpen ? 'open' : c.drsAvailable ? 'avail' : '';
-  $('#tc').classList.toggle('on', c.tcActivity > 0.05);
-  $('#abs').classList.toggle('on', c.absActivity > 0.05);
-  $('#pedal-t').style.height = `${(c.throttle * 100).toFixed(0)}%`;
-  $('#pedal-b').style.height = `${(c.brakeInput * 100).toFixed(0)}%`;
+  const lit = Math.round(invLerp(9000, 12100, pt.rpm) * ledCount);
+  const blink = pt.rpm > 12000 && Math.floor(c.time * 12) % 2 ? ' blink' : '';
+  for (let i = 0; i < ledCount; i++) setClass(H.leds[i], i < lit ? (i < 5 ? 'g' : i < 10 ? 'r' : 'b') + blink : '');
+  setText(H.speed, Math.round(c.speedKmh));
+  setText(H.gear, pt.gear < 0 ? 'R' : pt.gear === 0 ? 'N' : pt.gear);
+  setStyle(H.ers, 'transform', `scaleX(${c.ersFraction.toFixed(3)})`);
+  setClass(H.ers, pt.ersDeploying ? 'deploy' : pt.ersHarvesting ? 'harvest' : '');
+  setClass(H.drs, c.drsOpen ? 'open' : c.drsAvailable ? 'avail' : '');
+  setClass(H.tc, c.tcActivity > 0.05 || c.escActivity > 0.05 ? 'on' : '');
+  setClass(H.abs, c.absActivity > 0.05 ? 'on' : '');
+  setStyle(H.pedT, 'transform', `scaleY(${c.throttle.toFixed(2)})`);
+  setStyle(H.pedB, 'transform', `scaleY(${c.brakeInput.toFixed(2)})`);
   drawMinimap();
 
   hudTimer -= dt;
   if (hudTimer > 0) return;
   hudTimer = 0.1;
   const n = race.states.length;
-  $('#pos').innerHTML = race.mode === 'timetrial' ? '計時賽' : `P${st.position}<small>/${n}</small>`;
-  $('#lap').textContent = race.mode === 'timetrial' ? `第 ${Math.max(1, st.lap)} 圈` : `第 ${Math.min(Math.max(1, st.lap), race.laps)} / ${race.laps} 圈`;
+  if (race.mode === 'timetrial') setText(H.pos, '計時賽');
+  else if (H.pos._t !== `P${st.position}/${n}`) { H.pos._t = `P${st.position}/${n}`; H.pos.innerHTML = `P${st.position}<small>/${n}</small>`; }
+  setText(H.lap, race.mode === 'timetrial' ? `第 ${Math.max(1, st.lap)} 圈` : `第 ${Math.min(Math.max(1, st.lap), race.laps)} / ${race.laps} 圈`);
   const lapNow = race.phase === 'racing' && st.lap >= 1 ? race.time - st.lapStart : 0;
-  $('#laptime').textContent = formatTime(lapNow);
-  $('#lastlap').textContent = formatTime(st.lastLap);
-  $('#bestlap').textContent = formatTime(st.bestLap);
-  const d = $('#delta');
+  setText(H.laptime, formatTime(lapNow));
+  setText(H.lastlap, formatTime(st.lastLap));
+  setText(H.bestlap, formatTime(st.bestLap));
   if (race.hasDelta) {
-    d.textContent = (race.liveDelta >= 0 ? '+' : '−') + Math.abs(race.liveDelta).toFixed(2);
-    d.className = race.liveDelta >= 0 ? 'slow' : 'fast';
-  } else { d.textContent = ''; d.className = ''; }
-  // 分段
-  const secs = $('#sectors').children;
+    setText(H.delta, (race.liveDelta >= 0 ? '+' : '−') + Math.abs(race.liveDelta).toFixed(2));
+    setClass(H.delta, race.liveDelta >= 0 ? 'slow' : 'fast');
+  } else { setText(H.delta, ''); setClass(H.delta, ''); }
   for (let i = 0; i < 3; i++) {
     const t = st.lastSectors[i];
-    secs[i].textContent = t > 0 ? t.toFixed(3) : `S${i + 1}`;
-    secs[i].className = t > 0 && t <= st.bestSectors[i] + 1e-4 ? 'best' : t > 0 ? 'done' : '';
+    setText(H.sectors[i], t > 0 ? t.toFixed(3) : `S${i + 1}`);
+    setClass(H.sectors[i], t > 0 && t <= st.bestSectors[i] + 1e-4 ? 'best' : t > 0 ? 'done' : '');
   }
-  // 輪胎與煞車溫度
-  const cells = $('#tyres').children;
+  // 輪胎與煞車溫度（顏色以 2 度為單位變化就好）
   for (let i = 0; i < 4; i++) {
-    const w = c.wheels[i];
-    const temp = w.tire.temperature;
-    cells[i].style.background = tempColor(temp, 70, 100, 130);
-    cells[i].querySelector('b').textContent = Math.round(temp) + '°';
-    cells[i].querySelector('i').style.background = tempColor(w.brakeTemp, 200, 600, 1000);
-    cells[i].querySelector('span').textContent = `${Math.round((1 - w.tire.wear) * 100)}%`;
+    const w = c.wheels[i], cell = H.tyres[i];
+    const temp = Math.round(w.tire.temperature);
+    setStyle(cell.d, 'background', tempColor(temp - (temp % 2), 70, 100, 130));
+    setText(cell.b, temp + '°');
+    const bt = Math.round(w.brakeTemp / 20) * 20;
+    setStyle(cell.i, 'background', tempColor(bt, 200, 600, 1000));
+    setText(cell.s, `${Math.round((1 - w.tire.wear) * 100)}%`);
   }
   // 名次表
   if (race.mode === 'race') {
-    $('#standings').innerHTML = race.states.map((s) => {
+    if (H.rows.length !== n) standingsRows(n);
+    race.states.forEach((s, i) => {
+      const r = H.rows[i];
       const gap = s.position === 1 ? (s.lap >= 1 ? `第 ${Math.min(s.lap, race.laps)} 圈` : '') : gapText(s);
       const team = TEAMS[s.car.team];
-      const col = `rgb(${team.primary.map((x) => Math.round(Math.pow(x, 1 / 2.2) * 255)).join(',')})`;
-      return `<li class="${s.car.isPlayer ? 'me' : ''}"><span class="p">${s.position}</span><span class="t" style="background:${col}"></span><span class="n">${esc(s.car.driverName)}</span><span class="g">${gap}</span></li>`;
-    }).join('');
+      setClass(r.li, s.car.isPlayer ? 'me' : '');
+      setText(r.p, s.position);
+      setStyle(r.t, 'background', `rgb(${team.primary.map((x) => Math.round(Math.pow(x, 1 / 2.2) * 255)).join(',')})`);
+      setText(r.nm, s.car.driverName);
+      setText(r.g, gap);
+    });
   }
-  $('#hud-cam').textContent = CAMERA_MODES[rig.mode];
-  if (race.phase === 'countdown') $('#countdown').textContent = race.lightsOn > 0 ? '' : '準備';
-  else $('#countdown').textContent = '';
+  setText(H.cam, CAMERA_MODES[rig.mode]);
+  setText(H.countdown, race.phase === 'countdown' && race.lightsOn <= 0 ? '準備' : '');
 }
 
 function gapText(s) {

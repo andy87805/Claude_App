@@ -34,18 +34,26 @@ cd racing/web && python3 -m http.server 8000
 - **物理**：把 Unity 版的 C# 物理逐行移植成 JavaScript（輪胎、懸吊、動力、空力、ERS、DRS、尾流、TC/ABS），
   另外自己寫了剛體積分、對賽道三角網格的射線檢測（網格加速）、護牆與車對車碰撞，一樣是 240 Hz 固定步長＋畫面內插。
   10 台車的物理約佔一個 CPU 核心的 5%。
-- **畫面**：PBR 材質（albedo／法線／遮蔽-粗糙度-金屬貼圖、柏油細節貼圖）、物理天空＋環境反射、跟著鏡頭的陰影、
-  ACES 色調、Bloom、高畫質時 SMAA、霧、900 棵樹用 InstancedMesh、胎痕、輪胎煙。
+- **畫面**：PBR 材質（albedo／法線／遮蔽-粗糙度-金屬貼圖、柏油細節貼圖）、物理天空＋環境反射（含地平線遠景，車漆反光才不會發銀）、
+  跟著鏡頭的柔邊陰影＋車底接觸陰影、中／高畫質 4× MSAA 抗鋸齒（後製畫面緩衝本身沒有抗鋸齒，要另外開）、
+  ACES 色調、Bloom、調色與暗角、霧、最大非等向過濾、900 棵樹用 InstancedMesh、胎痕、輪胎煙。
+  車漆是現代賽車常見的緞面（薄透明漆層）。
+- **效能（避免卡頓）**：純色零件合併成一個網格、顏色改從調色盤貼圖讀，52 m 外的車換成一次 draw call 的簡化版
+  （發車格 draw call 739 → 約 250）；載入時先把所有著色器編譯好、貼圖上傳好；介面只在數值改變時才更新 DOM；
+  胎痕只上傳有變動的區段；比賽中不配置新物件（減少垃圾回收停頓）。按 **F** 可以看幀率、最慢一格與各部分花的時間。
+- **操控**：預設開「轉向／穩定輔助」：依前軸實際行進方向限制轉向角（不讓前輪超過抓地極限）、後輪側滑過大時對單一前輪點煞（ESC）、
+  鍵盤輸入依車速平滑；TC 也看合成滑移、ABS 改成連續調節。要原汁原味可以在選單關掉。
 - **聲音**：Web Audio，引擎聲依轉速在三組錄音間交叉淡入淡出，AI 車有 3D 定位與都卜勒效應。
 - 支援鍵盤、手把（標準配置）與觸控（手機會出現虛擬按鍵，自動用低畫質）。
 
-離線測試（不需要瀏覽器）：`node racing/web/test/physics-test.mjs 6`
+離線測試（不需要瀏覽器）：`node racing/web/test/physics-test.mjs 6`（物理數據、AI 跑圈）、
+`node racing/web/test/handling-test.mjs 2`（模擬鍵盤玩家全力跑兩圈，有失控或需要重置就算失敗；加 `--legacy` 看沒有輔助時的結果）
 
 | 項目 | 網頁版結果 |
 |---|---|
-| 0–100／0–200／0–300 km/h | 2.39／4.47／9.16 秒 |
+| 0–100／0–200／0–300 km/h | 2.40／4.48／9.17 秒 |
 | 極速（70 秒、ERS 用完） | 330 km/h |
-| 300→0 km/h 煞車 | 3.31 秒、117 m |
+| 300→0 km/h 煞車 | 3.25 秒、116 m |
 | 最大側向 G | 80 km/h 1.85 G／150 km/h 2.50 G／250 km/h 4.02 G |
 | AI 圈速（理論最快 1:07.9） | 約 1:09.7–1:11 |
 
@@ -70,7 +78,7 @@ racing/
 │   ├── index.html  css/  assets/（GLB、貼圖、音效、track.json）  vendor/（three.js）
 │   ├── js/physics/          物理（從 Unity 版移植）：tire、powertrain、car、body、ground、collisions
 │   ├── js/                  比賽流程、AI、賽道、場景、攝影機、聲音、特效、輸入、介面
-│   └── test/physics-test.mjs
+│   └── test/                physics-test（物理數據、AI 跑圈）、handling-test（鍵盤玩家穩定性）、balance（轉向平衡）
 └── unity/                   Unity 6.3 LTS 專案（URP、WebGL2）
     └── Assets/
         ├── Editor/ApexSceneBuilder.cs   選單 Apex ▸ Build Everything／Build WebGL
@@ -121,6 +129,7 @@ BLENDER=/path/to/blender ./racing/build_assets.sh
 | 升檔／降檔（手排時） | E／Q 或 右 Shift／右 Ctrl | RB／LB |
 | DRS | 空白鍵 | X（左側按鍵） |
 | 切換視角（追車、遠追車、T 型攝影機、座艙、轉播） | C | Y（上方按鍵） |
+| 顯示幀率／效能計 | F | |
 | 回頭看 | 按住 B | 按下右搖桿 |
 | 把車放回賽道 | R | Select／View |
 | 暫停 | Esc 或 P | Start／Menu |

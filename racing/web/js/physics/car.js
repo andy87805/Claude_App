@@ -52,6 +52,7 @@ export class Car {
     });
     const zf = hubs[0].z, zr = hubs[2].z;
     this.com = new V3(0, s.centerOfMassHeight, lerp(zr, zf, s.weightFront));
+    this.frontAxle = new V3(0, hubs[0].y, zf);
     this.body = new RigidBody(s.mass, { x: s.inertia.pitch, y: s.inertia.yaw, z: s.inertia.roll });
     this.powertrain = new Powertrain(s);
     this.lastInput = emptyInput();
@@ -142,9 +143,22 @@ export class Car {
 
     // ---- 轉向
     let steer = input.steer;
-    if (this.steeringAssist) steer *= lerp(1, 0.28, invLerp(15, 85, speed));
+    let steerAngle;
+    if (this.steeringAssist) {
+      // 轉向輔助：前輪的滑移角不超過抓地力峰值，按到底就是「最大抓地力」的轉向量；
+      // 車尾滑出時，可用範圍會跟著速度方向移動，放開方向鍵就等於自動反打。
+      steer *= lerp(1, 0.6, invLerp(15, 85, speed));
+      steerAngle = steer * s.maxSteerAngle;
+      if (this.forwardSpeed > 5) {
+        const vf = this.body.pointVelocity(this.toWorld(this.frontAxle));
+        const travel = Math.atan2(vf.dot(this.right), Math.max(vf.dot(this.fwd), 1)) * 180 / Math.PI;
+        const win = s.tire.peakSlipAngle * 180 / Math.PI * 1.15 * lerp(1.6, 1, invLerp(5, 20, this.forwardSpeed));
+        steerAngle = clamp(steerAngle, travel - win, travel + win);
+      }
+      steerAngle = clamp(steerAngle, -s.maxSteerAngle, s.maxSteerAngle);
+      steer = steerAngle / s.maxSteerAngle;
+    } else steerAngle = steer * s.maxSteerAngle;
     this.steerInput = steer;
-    const steerAngle = steer * s.maxSteerAngle;
     const ack = (s.ackermann * Math.abs(steerAngle)) / s.maxSteerAngle;
     this.wheels[0].steerAngle = steerAngle * (steerAngle > 0 ? 1 - ack * 0.3 : 1 + ack * 0.3);
     this.wheels[1].steerAngle = steerAngle * (steerAngle > 0 ? 1 + ack * 0.3 : 1 - ack * 0.3);
@@ -199,7 +213,7 @@ export class Car {
       for (const w of this.wheels) {
         const inertia = (w.front ? s.wheelInertiaFront : s.wheelInertiaRear) + (w.front ? 0 : reflected);
         const bias = w.front ? s.brakeBias : 1 - s.brakeBias;
-        const brakeT = brakeTotal * bias * 0.5 * this.brakeEfficiency(w) * w.absFactor;
+        const brakeT = brakeTotal * bias * 0.5 * this.brakeEfficiency(w) * w.absFactor + (w.escTorque || 0);
         let fx = 0, fy = 0, kT = 0;
         if (w.grounded) {
           const surf = w.surface;
@@ -297,7 +311,10 @@ export class Car {
     const peak = this.spec.tire.peakSlipRatio;
     const rearSlip = Math.max(this.wheels[2].tire.slipRatio, this.wheels[3].tire.slipRatio);
     if (this.tractionControl && this.powertrain.gear > 0) {
-      const excess = invLerp(peak * 1.1, peak * 2.2, rearSlip);
+      // 除了打滑（縱向）之外，也看後輪「總共」用掉多少抓地力：過彎時再大腳油門，就算輪子沒空轉也會甩尾
+      const rl = this.wheels[2].tire, rr = this.wheels[3].tire;
+      const comb = Math.max(rl.slipRatio > 0.01 ? rl.combinedSlip : 0, rr.slipRatio > 0.01 ? rr.combinedSlip : 0);
+      const excess = Math.max(invLerp(peak * 1.1, peak * 2.0, rearSlip), invLerp(1.1, 1.7, comb));
       this.tcCut = moveTowards(this.tcCut, excess, dt * (excess > this.tcCut ? 25 : 6));
     } else this.tcCut = 0;
     this.tcActivity = this.tcCut;
@@ -305,13 +322,41 @@ export class Car {
     let absAct = 0;
     for (const w of this.wheels) {
       if (this.abs && w.grounded && Math.abs(w.vx) > 3) {
+        // 真正的 ABS：滑移超過峰值就一直放鬆煞車（低抓地路面要放很多），回到峰值以下再慢慢加回去
         const slip = -w.tire.slipRatio;
-        const target = slip > peak * 1.3 ? 0.55 : 1;
-        w.absFactor = moveTowards(w.absFactor, target, dt * 20);
+        if (slip > peak * 1.25) w.absFactor = Math.max(0.08, w.absFactor - dt * 12);
+        else if (slip < peak * 0.85) w.absFactor = Math.min(1, w.absFactor + dt * 6);
       } else w.absFactor = 1;
       absAct = Math.max(absAct, 1 - w.absFactor);
     }
     this.absActivity = absAct;
+    this.stability(dt);
+  }
+
+  /** 穩定輔助（ESC）：車尾滑出超過抓地力峰值時，煞外側前輪把車頭拉回來，並收一點油門。跟轉向輔助一起開關。 */
+  stability(dt) {
+    const [fl, fr, rl, rr] = this.wheels;
+    fl.escTorque = fr.escTorque = 0;
+    let target = 0;
+    if (this.steeringAssist && this.forwardSpeed > 8 && (rl.grounded || rr.grounded)) {
+      const peak = this.spec.tire.peakSlipAngle;
+      const rear = (rl.tire.slipAngle + rr.tire.slipAngle) * 0.5;
+      const front = (fl.tire.slipAngle + fr.tire.slipAngle) * 0.5;
+      // 過度轉向：後輪滑移角比前輪大，而且超過峰值
+      if (Math.abs(rear) > Math.abs(front) * 0.9) target = invLerp(peak * 1.15, peak * 2.2, Math.abs(rear));
+    }
+    this.escLevel = moveTowards(this.escLevel || 0, target, dt * (target > (this.escLevel || 0) ? 30 : 8));
+    this.escActivity = this.escLevel;
+    if (this.escLevel <= 0.001) return;
+    // 哪一個前輪的煞車力矩會抵消目前的偏航方向，就煞那一個
+    const yaw = this.body.w.dot(this.up);
+    for (const w of [fl, fr]) {
+      if (!w.grounded) continue;
+      const arm = w.contact.sub(this.body.pos);
+      const tq = arm.cross(w.fwd.mul(-1)).dot(this.up);
+      if (tq * yaw < 0) w.escTorque = 2600 * this.escLevel;
+    }
+    this.tcCut = Math.max(this.tcCut, this.escLevel * 0.6);
   }
 
   aerodynamics(localVelZ, dt) {

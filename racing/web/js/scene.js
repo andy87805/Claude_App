@@ -5,14 +5,15 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 
 const C = (r, g, b) => new THREE.Color().setRGB(r, g, b, THREE.SRGBColorSpace);
 
 // 名稱 → 參數。tex：貼圖前綴（_albedo / _normal / _orm），smooth：光滑度（= 1 - 粗糙度）
 const DEFS = {
   // 賽道
-  Road: { tex: 'road', smooth: 1, detail: 'asphalt_detail', detailTiling: 9.3 },
+  // 柏油：粗糙度再拉高一點、環境反光壓低（不然斜看會反射整片天空而發白發藍）；裂縫對比減半
+  Road: { tex: 'road', smooth: 1, roughScale: 1.18, env: 0.55, normalScale: 0.5, detail: 'asphalt_detail', detailTiling: 9.3, contrast: 0.5 },
   Kerb: { tex: 'kerb', smooth: 1, decal: true },
   Apron: { tex: 'asphalt_detail', color: C(0.5, 0.5, 0.52), smooth: 0.2, tiling: 1.3 },
   Grass: { tex: 'grass', smooth: 1 },
@@ -31,8 +32,8 @@ const DEFS = {
   Bark: { color: C(0.22, 0.15, 0.09), smooth: 0.1 },
   Foliage: { color: C(0.09, 0.2, 0.07), smooth: 0.08 },
   // 賽車
-  Paint_Primary: { color: C(0.02, 0.06, 0.2), metal: 0.45, smooth: 0.55, clearcoat: true },
-  Paint_Accent: { color: C(1, 0.32, 0.02), metal: 0.2, smooth: 0.5, clearcoat: true },
+  Paint_Primary: { color: C(0.02, 0.06, 0.2), metal: 0.25, smooth: 0.55, clearcoat: true },
+  Paint_Accent: { color: C(1, 0.32, 0.02), metal: 0.15, smooth: 0.5, clearcoat: true },
   Paint_White: { color: C(0.85, 0.85, 0.85), smooth: 0.5, clearcoat: true },
   Carbon: { tex: 'carbon', tiling: 10, smooth: 1, normalScale: 0.6 },
   Black_Matte: { color: C(0.02, 0.02, 0.02), smooth: 0.25 },
@@ -81,25 +82,26 @@ export function createMaterials(textures, quality) {
         params.aoMapIntensity = 0.8;
         // 金屬度與粗糙度完全由貼圖決定（同 Unity 的 Metallic/Smoothness 貼圖）
         params.metalness = 1;
-        params.roughness = 1;
+        params.roughness = d.roughScale ?? 1;
       }
     }
+    if (d.env !== undefined) params.envMapIntensity = d.env;
     if (d.emissive) { params.emissive = d.emissive; params.emissiveIntensity = d.emissiveIntensity; }
     if (d.alphaTest) { params.alphaTest = d.alphaTest; params.transparent = false; }
     if (d.doubleSided) params.side = THREE.DoubleSide;
     let m;
     if (d.clearcoat) {
-      m = new THREE.MeshPhysicalMaterial({ ...params, clearcoat: 1, clearcoatRoughness: 0.06 });
+      m = new THREE.MeshPhysicalMaterial({ ...params, clearcoat: 0.3, clearcoatRoughness: 0.2, envMapIntensity: 0.8 });
     } else m = new THREE.MeshStandardMaterial(params);
     if (d.decal) { m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -2; }
-    if (d.detail && quality > 0) addDetailMap(m, T(d.detail + '_albedo'), d.detailTiling);
+    if (d.detail && quality > 0) addDetailMap(m, T(d.detail + '_albedo'), d.detailTiling, d.contrast ?? 1);
     mats[name] = m;
   }
   return mats;
 }
 
 // 路面細節貼圖（像 Unity 的 Detail Albedo ×2）：近看柏油顆粒，遠看不會重複得太明顯
-function addDetailMap(mat, tex, tiling) {
+function addDetailMap(mat, tex, tiling, contrast) {
   if (!tex) return;
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.detailMap = { value: tex };
@@ -107,6 +109,7 @@ function addDetailMap(mat, tex, tiling) {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform sampler2D detailMap;\nuniform float detailTiling;')
       .replace('#include <map_fragment>', `#include <map_fragment>
+        diffuseColor.rgb = mix(vec3(0.07), diffuseColor.rgb, ${contrast.toFixed(2)});
         vec3 dtl = texture2D(detailMap, vMapUv * detailTiling).rgb;
         diffuseColor.rgb *= mix(vec3(1.0), dtl * 2.0, 0.45);`);
   };
@@ -190,10 +193,11 @@ function buildForest(template, track, quality) {
 // three.js 的 Sky 是為曝光 0.5 左右調的，天空比被太陽照亮的地面亮太多（約 20 倍）。
 // 這裡把天空整體降到真實比例（約地面的 2~3 倍），太陽圓盤從約六萬倍壓到幾十倍，避免 Bloom 洗白畫面。
 const SKY_SCALE = 0.25;
-function patchSky(sky) {
+function patchSky(sky, tint = [1, 1, 1]) {
+  const t = tint.map((x) => (x * SKY_SCALE).toFixed(3)).join(', ');
   sky.material.fragmentShader = sky.material.fragmentShader
     .replace('min( vSunE * Fex, 80.0 )', '( min( vSunE * Fex, 80.0 ) * 0.003 )')
-    .replace('gl_FragColor = vec4( texColor, 1.0 );', `gl_FragColor = vec4( texColor * ${SKY_SCALE.toFixed(3)}, 1.0 );`);
+    .replace('gl_FragColor = vec4( texColor, 1.0 );', `gl_FragColor = vec4( texColor * vec3( ${t} ), 1.0 );`);
 }
 
 /** 天空、太陽、環境光、霧 */
@@ -218,7 +222,8 @@ export function setupSky(renderer, scene, quality) {
   const envScene = new THREE.Scene();
   const envSky = new Sky();
   envSky.scale.setScalar(1000);
-  patchSky(envSky);
+  // 環境光稍微去藍：純天空的環境光太藍，草地與陰影會偏青色（真實世界還有地面、建築的反射光把它中和）
+  patchSky(envSky, [1.06, 1.0, 0.84]);
   Object.assign(envSky.material.uniforms, THREE.UniformsUtils.clone(u));
   envSky.material.uniforms.sunPosition.value.copy(sunDir);
   // 太陽圓盤亮度極高，模糊進環境貼圖會讓整個畫面過曝；環境光只取天空散射，直射光交給 DirectionalLight
@@ -230,6 +235,11 @@ export function setupSky(renderer, scene, quality) {
   floor.rotation.x = -Math.PI / 2;
   floor.position.y = -5;
   envScene.add(floor);
+  // 地平線一圈遠景（看台、樹林的平均色）：沒有這圈，車漆的透明漆層會把整片發白的地平線天空反射出來，看起來像銀色
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(900, 900, 150, 24, 1, true),
+    new THREE.MeshBasicMaterial({ color: 0x252b22, side: THREE.DoubleSide }));
+  band.position.y = 70;
+  envScene.add(band);
   const env = pmrem.fromScene(envScene, 0.02, 1, 3000).texture;
   scene.environment = env;
   scene.environmentIntensity = 1.0;
@@ -241,10 +251,12 @@ export function setupSky(renderer, scene, quality) {
   const size = quality > 1 ? 4096 : 2048;
   sun.shadow.mapSize.set(size, size);
   const sc = sun.shadow.camera;
-  sc.left = sc.bottom = -70; sc.right = sc.top = 70;
+  // 範圍越小，每個陰影像素越細（2048 → 每格約 5 cm；高畫質 4096 → 約 2.4 cm）
+  sc.left = sc.bottom = -50; sc.right = sc.top = 50;
   sc.near = 50; sc.far = 700;
+  sun.shadow.radius = quality > 1 ? 2.5 : 2; // 柔和邊緣（PCF 取樣半徑，單位：陰影像素）
   sun.shadow.bias = -0.0003;
-  sun.shadow.normalBias = 0.04;
+  sun.shadow.normalBias = 0.03;
   scene.add(sun, sun.target);
 
   scene.fog = new THREE.Fog(new THREE.Color(0.72, 0.78, 0.86), 600, 3800);
@@ -260,15 +272,41 @@ export function updateSunShadow(sun, sunDir, focus) {
   sun.target.updateMatrixWorld();
 }
 
-/** 後製：低畫質直接渲染；中：Bloom；高：Bloom + SMAA */
+/** 後製：低畫質直接渲染（畫布自帶 MSAA）；中、高：4× MSAA 的 HDR 畫面 → Bloom → 色調映射 → 調色與暗角
+ *  （EffectComposer 預設的畫面緩衝沒有抗鋸齒，之前中/高畫質的鋸齒就是這樣來的） */
 export function createComposer(renderer, scene, camera, quality) {
   if (quality === 0) return null;
-  const composer = new EffectComposer(renderer);
+  const size = renderer.getDrawingBufferSize(new THREE.Vector2());
+  const maxSamples = renderer.capabilities.maxSamples || 4;
+  const rt = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: Math.min(4, maxSamples) });
+  const composer = new EffectComposer(renderer, rt);
   composer.addPass(new RenderPass(scene, camera));
-  const size = renderer.getSize(new THREE.Vector2());
   const bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.25, 0.4, 2.5);
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
-  if (quality > 1) composer.addPass(new SMAAPass());
+  composer.addPass(new ShaderPass(GradeShader));
   return composer;
 }
+
+// 調色：輕微 S 曲線對比、飽和度、暖色高光／冷色陰影、暗角（顯示空間，在色調映射之後）
+const GradeShader = {
+  name: 'GradeShader',
+  uniforms: { tDiffuse: { value: null }, contrast: { value: 0.1 }, saturation: { value: 1.1 }, vignette: { value: 0.28 } },
+  vertexShader: /* glsl */`
+    varying vec2 vUv;
+    void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); }`,
+  fragmentShader: /* glsl */`
+    uniform sampler2D tDiffuse;
+    uniform float contrast, saturation, vignette;
+    varying vec2 vUv;
+    void main() {
+      vec3 c = texture2D( tDiffuse, vUv ).rgb;
+      float l = dot( c, vec3( 0.2126, 0.7152, 0.0722 ) );
+      c = mix( vec3( l ), c, saturation );
+      c = mix( c, c * c * ( 3.0 - 2.0 * c ), contrast );           // S 曲線
+      c *= mix( vec3( 0.97, 0.99, 1.03 ), vec3( 1.03, 1.0, 0.96 ), smoothstep( 0.1, 0.8, l ) ); // 分離色調
+      vec2 d = vUv - 0.5;
+      c *= 1.0 - vignette * smoothstep( 0.25, 0.85, dot( d, d ) * 2.2 );
+      gl_FragColor = vec4( clamp( c, 0.0, 1.0 ), 1.0 );
+    }`,
+};

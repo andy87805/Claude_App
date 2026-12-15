@@ -46,7 +46,7 @@ export class GameAudio {
     let panner = null;
     if (!isPlayer) {
       panner = ctx.createPanner();
-      panner.panningModel = 'HRTF';
+      panner.panningModel = 'equalpower'; // HRTF 很吃 CPU，9 台車同時用容易讓聲音和畫面卡頓
       panner.distanceModel = 'inverse';
       panner.refDistance = 12;
       panner.maxDistance = 800;
@@ -77,13 +77,23 @@ export class GameAudio {
   /** listener：攝影機（位置、前方、上方），paused：暫停時靜音 */
   update(dt, cam, paused, impacts) {
     const ctx = this.ctx, t = ctx.currentTime;
+    // 參數每秒更新 30 次就夠了（每次更新都會在聲音執行緒排一個事件），而且只有變動夠大才送
+    this.acc = (this.acc || 0) + dt;
+    const doParams = this.acc >= 1 / 30 || paused !== this.wasPaused;
+    this.wasPaused = paused;
+    if (doParams) this.acc = 0;
+    const set = (param, v, tc, eps = 0.004) => {
+      if (Math.abs((param._v ?? -1e9) - v) < eps) return;
+      param._v = v;
+      param.setTargetAtTime(v, t, tc);
+    };
     const L = ctx.listener;
     const p = cam.position;
     const f = cam.getWorldDirection(cam.userData.tmp || (cam.userData.tmp = cam.position.clone()));
-    if (L.positionX) {
-      L.positionX.setTargetAtTime(p.x, t, 0.02); L.positionY.setTargetAtTime(p.y, t, 0.02); L.positionZ.setTargetAtTime(p.z, t, 0.02);
-      L.forwardX.setTargetAtTime(f.x, t, 0.02); L.forwardY.setTargetAtTime(f.y, t, 0.02); L.forwardZ.setTargetAtTime(f.z, t, 0.02);
-      L.upX.value = 0; L.upY.value = 1; L.upZ.value = 0;
+    if (!doParams) { /* 這一格不更新參數 */ } else if (L.positionX) {
+      set(L.positionX, p.x, 0.03, 0.05); set(L.positionY, p.y, 0.03, 0.05); set(L.positionZ, p.z, 0.03, 0.05);
+      set(L.forwardX, f.x, 0.03, 0.01); set(L.forwardY, f.y, 0.03, 0.01); set(L.forwardZ, f.z, 0.03, 0.01);
+      if (L.upY.value !== 1) { L.upX.value = 0; L.upY.value = 1; L.upZ.value = 0; }
     } else {
       L.setPosition(p.x, p.y, p.z);
       L.setOrientation(f.x, f.y, f.z, 0, 1, 0);
@@ -94,39 +104,41 @@ export class GameAudio {
       const rpm = pt.rpm;
       e.loadBlend = moveTowards(e.loadBlend, c.throttle > 0.15 && !pt.shifting ? 1 : 0, dt * 8);
       let doppler = 1;
-      if (e.panner) {
+      if (e.panner && doParams) {
         const pos = c.rootPos;
-        e.panner.positionX.setTargetAtTime(pos.x, t, 0.02);
-        e.panner.positionY.setTargetAtTime(pos.y + 0.6, t, 0.02);
-        e.panner.positionZ.setTargetAtTime(pos.z, t, 0.02);
+        set(e.panner.positionX, pos.x, 0.03, 0.05);
+        set(e.panner.positionY, pos.y + 0.6, 0.03, 0.05);
+        set(e.panner.positionZ, pos.z, 0.03, 0.05);
         // 都卜勒：沿視線方向的相對速度
         const dx = pos.x - p.x, dy = pos.y - p.y, dz = pos.z - p.z;
         const d = Math.hypot(dx, dy, dz) || 1;
         const vr = (c.body.v.x * dx + c.body.v.y * dy + c.body.v.z * dz) / d;
         doppler = clamp(343 / (343 + vr), 0.7, 1.4);
       }
-      for (let i = 0; i < 3; i++) {
+      for (let i = 0; i < 3 && doParams; i++) {
         const w = weight(rpm, i) * mute;
         const pitch = clamp((rpm / CLIP_RPM[i]) * doppler, 0.4, 2.4);
         if (e.on[i]) {
-          e.on[i].src.playbackRate.setTargetAtTime(pitch, t, 0.015);
-          e.on[i].g.gain.setTargetAtTime(w * (e.off[i] ? 0.15 + 0.75 * e.loadBlend : 0.9), t, 0.02);
+          set(e.on[i].src.playbackRate, pitch, 0.025, 0.002);
+          set(e.on[i].g.gain, w * (e.off[i] ? 0.15 + 0.75 * e.loadBlend : 0.9), 0.03);
         }
         if (e.off[i]) {
-          e.off[i].src.playbackRate.setTargetAtTime(pitch, t, 0.015);
-          e.off[i].g.gain.setTargetAtTime(w * (0.55 - 0.5 * e.loadBlend), t, 0.02);
+          set(e.off[i].src.playbackRate, pitch, 0.025, 0.002);
+          set(e.off[i].g.gain, w * (0.55 - 0.5 * e.loadBlend), 0.03);
         }
       }
       // 胎噪：四輪最大的合成滑移（只在柏油、路緣石上）
       let slip = 0;
-      for (const w of c.wheels) if (w.grounded && (!w.surface || ['asphalt', 'kerb', 'apron'].includes(w.surface.kind))) slip = Math.max(slip, w.tire.combinedSlip);
+      if (doParams) for (const w of c.wheels) if (w.grounded && (!w.surface || (w.surface.kind !== 'grass' && w.surface.kind !== 'gravel'))) slip = Math.max(slip, w.tire.combinedSlip);
       const sp = c.speedKmh;
       const sq = invLerp(0.95, 1.8, slip) * invLerp(10, 40, sp);
-      e.squeal.g.gain.setTargetAtTime(sq * 0.5 * mute, t, 0.05);
-      e.squeal.src.playbackRate.setTargetAtTime(0.9 + clamp01(slip - 1) * 0.25, t, 0.05);
-      if (e.wind) {
-        e.wind.g.gain.setTargetAtTime(invLerp(60, 330, sp) * 0.45 * mute, t, 0.05);
-        e.wind.src.playbackRate.setTargetAtTime(0.8 + sp / 600, t, 0.05);
+      if (doParams) {
+        set(e.squeal.g.gain, sq * 0.5 * mute, 0.05);
+        set(e.squeal.src.playbackRate, 0.9 + clamp01(slip - 1) * 0.25, 0.05);
+        if (e.wind) {
+          set(e.wind.g.gain, invLerp(60, 330, sp) * 0.45 * mute, 0.05);
+          set(e.wind.src.playbackRate, 0.8 + sp / 600, 0.05);
+        }
       }
       if (pt.lastShiftTime > e.lastShift) {
         e.lastShift = pt.lastShiftTime;
@@ -135,8 +147,10 @@ export class GameAudio {
       }
     }
     // 碰撞聲：用換檔聲降頻當作撞擊聲
+    this.impactCool = Math.max(0, (this.impactCool || 0) - dt);
     for (const ev of impacts) {
-      if (ev.strength < 0.4 || paused) continue;
+      if (ev.strength < 0.4 || paused || this.impactCool > 0) continue;
+      this.impactCool = 0.15; // 貼著牆磨的時候不要每一格都新增聲音
       const s = this.ctx.createBufferSource();
       s.buffer = this.b.shift;
       s.playbackRate.value = 0.35;

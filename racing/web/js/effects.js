@@ -44,7 +44,7 @@ export class Skidmarks {
     scene.add(this.mesh);
     this.next = 0;
     this.last = new Map(); // 每個輪子上一個點
-    this.dirty = false;
+    this.dirtyMin = Infinity; this.dirtyMax = -1;
   }
 
   /** key：輪子識別；p：接地點；right：輪胎右方；intensity 0..1 */
@@ -62,20 +62,32 @@ export class Skidmarks {
         const i = this.next;
         this.next = (this.next + 1) % MAX_SEG;
         const o = i * 12;
-        this.pos.set([prev.l.x, prev.l.y, prev.l.z, l.x, l.y, l.z, r.x, r.y, r.z, prev.r.x, prev.r.y, prev.r.z], o);
-        this.alpha.set([prev.a, intensity, intensity, prev.a], i * 4);
-        this.dirty = true;
+        const P = this.pos;
+        P[o] = prev.l.x; P[o + 1] = prev.l.y; P[o + 2] = prev.l.z; P[o + 3] = l.x; P[o + 4] = l.y; P[o + 5] = l.z;
+        P[o + 6] = r.x; P[o + 7] = r.y; P[o + 8] = r.z; P[o + 9] = prev.r.x; P[o + 10] = prev.r.y; P[o + 11] = prev.r.z;
+        const A = this.alpha, k = i * 4;
+        A[k] = prev.a; A[k + 1] = intensity; A[k + 2] = intensity; A[k + 3] = prev.a;
+        this.dirtyMin = Math.min(this.dirtyMin, i);
+        this.dirtyMax = Math.max(this.dirtyMax, i);
       }
     }
     this.last.set(key, { p: { x: p.x, z: p.z }, l, r, a: intensity });
   }
 
+  /** 只把這一格新增的那幾段送到顯示卡（整個緩衝區有 380 KB，每格全部重送會卡） */
   flush() {
-    if (!this.dirty) return;
-    const g = this.mesh.geometry;
-    g.attributes.position.needsUpdate = true;
-    g.attributes.alpha.needsUpdate = true;
-    this.dirty = false;
+    if (this.dirtyMax < 0) return;
+    const { position, alpha } = this.mesh.geometry.attributes;
+    const a = this.dirtyMin, n = this.dirtyMax - this.dirtyMin + 1;
+    position.clearUpdateRanges(); alpha.clearUpdateRanges();
+    if (n > MAX_SEG / 2) {
+      // 環狀緩衝區剛好繞回開頭（很少發生）：整個重送
+    } else {
+      position.addUpdateRange(a * 12, n * 12);
+      alpha.addUpdateRange(a * 4, n * 4);
+    }
+    position.needsUpdate = alpha.needsUpdate = true;
+    this.dirtyMin = Infinity; this.dirtyMax = -1;
   }
 }
 
@@ -112,6 +124,7 @@ export class Smoke {
     this.points.renderOrder = 2;
     scene.add(this.points);
     this.next = 0;
+    this.alive = 0;
   }
 
   setViewportHeight(h, fovDeg) { this.points.material.uniforms.scale.value = h / (2 * Math.tan((fovDeg * Math.PI) / 360)); }
@@ -119,8 +132,10 @@ export class Smoke {
   emit(p, v, size, life, color) {
     const i = this.next;
     this.next = (this.next + 1) % MAX_P;
-    this.p.set([p.x, p.y, p.z], i * 3);
-    this.v.set([v.x, v.y, v.z], i * 3);
+    const k = i * 3;
+    this.p[k] = p.x; this.p[k + 1] = p.y; this.p[k + 2] = p.z;
+    this.v[k] = v.x; this.v[k + 1] = v.y; this.v[k + 2] = v.z;
+    this.alive = MAX_P;
     this.life[i] = life;
     this.maxLife[i] = life;
     this.size[i] = size;
@@ -128,6 +143,8 @@ export class Smoke {
   }
 
   update(dt) {
+    if (!this.alive) return; // 沒有粒子時不用更新也不用上傳
+    let alive = 0;
     for (let i = 0; i < MAX_P; i++) {
       if (this.life[i] <= 0) { this.alphaA[i] = 0; continue; }
       this.life[i] -= dt;
@@ -138,7 +155,9 @@ export class Smoke {
       const t = 1 - this.life[i] / this.maxLife[i];
       this.size[i] += dt * 2.2;
       this.alphaA[i] = Math.sin(Math.PI * Math.min(1, t * 1.2)) * 0.5;
+      alive++;
     }
+    this.alive = alive;
     const g = this.points.geometry.attributes;
     g.position.needsUpdate = g.size.needsUpdate = g.alpha.needsUpdate = g.color.needsUpdate = true;
   }
