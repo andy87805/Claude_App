@@ -26,6 +26,7 @@ from car_common import assign_by, bake, join, make  # noqa: E402
 import car_aero  # noqa: E402
 import car_body  # noqa: E402
 import car_detail  # noqa: E402
+import car_wheels  # noqa: E402
 
 # ---------------------------------------------------------------- 尺寸（接近現代規格）
 WHEEL_R = 0.36          # 18 吋輪圈 + 低扁平比輪胎，外徑約 720 mm
@@ -56,64 +57,66 @@ def mats():
     }
 
 
-# ---------------------------------------------------------------- 車輪
-def wheel(m, name, x, y, width):
-    sx = 1 if x > 0 else -1
-    hw = width / 2
-    r, rr = WHEEL_R, RIM_R
-    # 輪胎剖面（x 為軸向，從內側到外側）
-    prof = [(-hw + 0.01, rr + 0.005), (-hw - 0.005, rr + 0.04), (-hw, r - 0.05), (-hw + 0.03, r - 0.008),
-            (-hw + 0.06, r), (hw - 0.06, r), (hw - 0.03, r - 0.008), (hw, r - 0.05),
-            (hw + 0.005, rr + 0.04), (hw - 0.01, rr + 0.005)]
-    prof = [(px * sx, pr) for px, pr in prof] if sx > 0 else [(px * sx, pr) for px, pr in prof][::-1]
-    tyre = geom.revolve_x(prof, 72)
-    # 輪圈：外緣 + 內凹輪蓋
-    rim_prof = [(-hw * sx, rr + 0.003), (-hw * sx * 0.9, rr - 0.01), (hw * sx * 0.6, rr - 0.02),
-                (hw * sx * 0.85, rr - 0.005), (hw * sx * 0.95, rr + 0.004)]
-    if sx < 0:
-        rim_prof = rim_prof[::-1]
-    rim = geom.revolve_x(rim_prof, 48)
-    cover_prof = [(hw * sx * 0.80, 0.03), (hw * sx * 0.78, 0.10), (hw * sx * 0.82, rr - 0.02)]
-    if sx < 0:
-        cover_prof = cover_prof[::-1]
-    cover = geom.revolve_x(cover_prof, 48)
-    nut = geom.revolve_x([(hw * sx * 0.95, 0.0), (hw * sx * 0.95, 0.03), (hw * sx * 0.80, 0.035)]
-                         if sx > 0 else [(hw * sx * 0.80, 0.035), (hw * sx * 0.95, 0.03), (hw * sx * 0.95, 0.0)], 16)
-    disc = geom.revolve_x([(-hw * sx * 0.4, 0.09), (-hw * sx * 0.4, 0.17), (-hw * sx * 0.25, 0.17),
-                           (-hw * sx * 0.25, 0.09)] if sx > 0 else
-                          [(-hw * sx * 0.25, 0.09), (-hw * sx * 0.25, 0.17), (-hw * sx * 0.4, 0.17),
-                           (-hw * sx * 0.4, 0.09)], 32)
-    # 胎側色環（軟胎紅色）
-    band_prof = [(hw * sx * 1.004, r - 0.075), (hw * sx * 1.006, r - 0.055)]
-    if sx < 0:
-        band_prof = band_prof[::-1]
-    band = geom.revolve_x(band_prof, 72)
+# ---------------------------------------------------------------- LOD
+# 網頁端的調色盤順序（carview.js 的 PALETTE）：簡化版只用一個材質，每個面的 UV 指到調色盤的格子
+PALETTE = ["Paint_Primary", "Paint_Accent", "Paint_White", "Helmet", "Black_Matte", "Inlet_Dark", "TCam", "Metal", "Visor",
+           "Rim", "BrakeDisc", "TyreBand", "Caliper", "Carbon", "Tyre", "RainLight", "Screen"]
+MID_MAX, LOD_MAX = 45000, 12000
 
-    v, f = geom.merge(tyre, rim, cover, nut, disc, band)
-    counts = [len(tyre[1]), len(rim[1]), len(cover[1]), len(nut[1]), len(disc[1]), len(band[1])]
-    mat_idx = [0] * counts[0] + [1] * counts[1] + [1] * counts[2] + [2] * counts[3] + [3] * counts[4] + [4] * counts[5]
-    obj = mesh_object(name, v, f, mats=[m["tyre"], m["rim"], m["metal"], m["disc"], m["band"]], face_mats=mat_idx)
-    bm = bmesh.new()
-    bm.from_mesh(obj.data)
-    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-6)
-    bm.to_mesh(obj.data)
-    bm.free()
-    if hasattr(obj.data, "set_sharp_from_angle"):
-        obj.data.set_sharp_from_angle(angle=math.radians(50))
-    # 原點放在輪轂中心
-    obj.location = (x, y, WHEEL_R)
 
-    # UV：輪胎用圓柱投影，讓橡膠貼圖有東西可貼
-    uv = obj.data.uv_layers.new(name="UVMap")
-    for poly in obj.data.polygons:
-        for li in poly.loop_indices:
-            vx, vy, vz = obj.data.vertices[obj.data.loops[li].vertex_index].co
-            uv.data[li].uv = (math.atan2(vz, vy) / (2 * math.pi) * 6, vx * 4 + math.hypot(vy, vz) * 2)
+def tri_count(obj):
+    return sum(len(p.vertices) - 2 for p in obj.data.polygons)
 
-    cal = make("Caliper_" + name[-2:], geom.box(-hw * sx * 0.32, -0.14, 0.05, 0.07, 0.07, 0.14), [m["caliper"]],
-               smooth=False)
-    cal.location = (x, y, WHEEL_R)
+
+def decimate(obj, target):
+    n = tri_count(obj)
+    if n <= target:
+        return obj
+    mod = obj.modifiers.new("Decimate", "DECIMATE")
+    mod.ratio = target / n * 0.97
+    mod.use_collapse_triangulate = True
+    bake(obj)
     return obj
+
+
+def duplicate(objs):
+    out = []
+    for o in objs:
+        c = o.copy()
+        c.data = o.data.copy()
+        c.parent = None
+        c.matrix_world = o.matrix_world.copy()
+        bpy.context.scene.collection.objects.link(c)
+        out.append(c)
+    return out
+
+
+def make_mid(body):
+    """CarMid：靜態車身的減面版（保留材質）。"""
+    mid = duplicate([body])[0]
+    mid.name = mid.data.name = "CarMid"
+    return decimate(mid, MID_MAX)
+
+
+def make_lod(objs):
+    """CarLOD：全部零件合併、減面，只留一個材質；UV 指到調色盤格子（網頁端用隊伍調色盤上色）。"""
+    lod = join(duplicate(objs), "CarLOD")
+    me = lod.data
+    names = [(mt.name.split(".")[0] if mt else "") for mt in me.materials]
+    for nm in [u.name for u in me.uv_layers if not u.name.startswith(".")]:
+        if me.uv_layers.get(nm) is not None:
+            me.uv_layers.remove(me.uv_layers[nm])
+    uv = me.uv_layers.new(name="UVMap")
+    for poly in me.polygons:
+        name = names[poly.material_index] if poly.material_index < len(names) else ""
+        idx = PALETTE.index(name) if name in PALETTE else PALETTE.index("Black_Matte")
+        for li in poly.loop_indices:
+            uv.data[li].uv = ((idx + 0.5) / len(PALETTE), 0.5)
+    me.materials.clear()
+    me.materials.append(material("CarLOD", (0.5, 0.5, 0.5), 0.0, 0.5))
+    for poly in me.polygons:
+        poly.material_index = 0
+    return decimate(lod, LOD_MAX)
 
 
 def build(reset=True):
@@ -126,7 +129,7 @@ def build(reset=True):
     car_detail.build(m)
     for name, x, y, w in (("Wheel_FL", -FRONT_TRACK, FRONT_Y, FRONT_W), ("Wheel_FR", FRONT_TRACK, FRONT_Y, FRONT_W),
                           ("Wheel_RL", -REAR_TRACK, REAR_Y, REAR_W), ("Wheel_RR", REAR_TRACK, REAR_Y, REAR_W)):
-        wheel(m, name, x, y, w)
+        car_wheels.wheel(m, name, x, y, w)
 
     keep = {"DRS_Flap", "SteeringWheel", "SteeringScreen", "SteeringButtons"}
     static = [o for o in bpy.context.scene.objects
@@ -144,6 +147,9 @@ def build(reset=True):
         bpy.ops.mesh.select_all(action="SELECT")
         bpy.ops.uv.cube_project(cube_size=1.0, scale_to_bounds=False)
         bpy.ops.object.mode_set(mode="OBJECT")
+    parts = [o for o in bpy.context.scene.objects if o.type == "MESH" and o not in existing]
+    make_mid(body)
+    make_lod(parts)
     tris = sum(len(p.vertices) - 2 for o in bpy.context.scene.objects
                if o.type == "MESH" and o not in existing for p in o.data.polygons)
     print(f"[car] objects={len(bpy.context.scene.objects)} triangles≈{tris}")

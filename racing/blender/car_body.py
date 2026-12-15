@@ -48,7 +48,7 @@ def _profile_loft(keys, ys, n, exp_top, exp_bot_key=None, exp_bot=4.0):
 
 
 def chassis(m):
-    secs = _profile_loft(CHASSIS, np.linspace(3.02, -2.20, 64), 48, 2.4, exp_bot=5.0)
+    secs = _profile_loft(CHASSIS, np.linspace(3.02, -2.20, 84), 56, 2.4, exp_bot=5.0)
     obj = make("Chassis", geom.loft(secs), [m["primary"], m["matte"], m["carbon"]], subsurf=1)
     bake(obj)
     # 駕駛艙開口（布林減去圓角盒）

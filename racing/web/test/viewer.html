@@ -47,8 +47,8 @@ loader.parse(text, '', (gltf) => {
   const only = q.get('only'); // 只顯示某個節點：only=CarLOD
   root.traverse((o) => {
     if (o.isMesh) o.castShadow = true;
-    if (o.name === 'CarMid' || o.name === 'CarLOD') o.visible = only === o.name;
-    if (only && o.parent === root) o.visible = o.name === only;
+    if (o.name === 'CarMid' || o.name === 'CarLOD') o.visible = !!only && only.split(',').includes(o.name);
+    if (only && o.parent === root) o.visible = only.split(',').includes(o.name);
   });
   scene.add(root);
   let tris = 0; root.traverse((o) => { if (o.isMesh && o.visible) tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; });

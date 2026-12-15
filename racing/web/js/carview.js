@@ -105,6 +105,8 @@ function colorPalette(mats, team) {
  * - 另外做一個整台合併的 LOD 網格（車輪不轉，給遠處的車用）
  */
 export function optimizeCarTemplate(template, mats) {
+  // 模型內建的減面版（CarMid／CarLOD）暫不使用：先移除，避免和完整版疊在一起
+  for (const n of ['CarMid', 'CarLOD']) template.getObjectByName(n)?.removeFromParent();
   template.updateMatrixWorld(true);
   const inv = new THREE.Matrix4();
   const replace = (node) => {

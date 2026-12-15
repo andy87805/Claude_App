@@ -60,11 +60,11 @@ def suspension(m):
             for z_hub, z_ch, spread in ((zu, zu + 0.06, 0.24), (zl, zl - 0.03, 0.30)):
                 for dy in (spread, -spread):
                     parts.append(geom.tube([(0.16 * sx, ay + dy, z_ch), (hub_in * sx, ay + dy * 0.1, z_hub)], 0.016,
-                                           10, flatten=0.3))
+                                           16, flatten=0.3))
             # 轉向拉桿／推桿（前）或拉桿（後）
-            parts.append(geom.tube([(0.17 * sx, ay + 0.08, 0.30), (hub_in * sx, ay + 0.09, 0.30)], 0.012, 8,
+            parts.append(geom.tube([(0.17 * sx, ay + 0.08, 0.30), (hub_in * sx, ay + 0.09, 0.30)], 0.012, 14,
                                    flatten=0.4))
-            parts.append(geom.tube([(0.16 * sx, ay - 0.05, 0.52), (hub_in * sx, ay - 0.02, 0.24)], 0.013, 8,
+            parts.append(geom.tube([(0.16 * sx, ay - 0.05, 0.52), (hub_in * sx, ay - 0.02, 0.24)], 0.013, 14,
                                    flatten=0.4))
     return make("Suspension", geom.merge(*parts), [m["carbon"]])
 
