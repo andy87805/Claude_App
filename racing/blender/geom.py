@@ -163,3 +163,34 @@ def merge(*parts):
 def mirror_x(part):
     v, f = part
     return [(-x, y, z) for x, y, z in v], [tuple(reversed(face)) for face in f]
+
+
+def spline_profile(keys, y):
+    """跟 interp_profile 一樣，但用 Catmull-Rom（非等距）樣條：經過每個關鍵斷面、而且斜率連續，
+    不會在關鍵斷面處出現「平台」造成的波浪。"""
+    ys = [k[0] for k in keys]
+    if ys[0] > ys[-1]:
+        keys = keys[::-1]
+        ys = ys[::-1]
+    y = min(max(y, ys[0]), ys[-1])
+    n = len(keys)
+    i = max(0, min(n - 2, int(np.searchsorted(ys, y)) - 1))
+    y0, y1 = ys[i], ys[i + 1]
+    h = max(y1 - y0, 1e-9)
+    t = (y - y0) / h
+    out = {}
+    for k in keys[0][1]:
+        v = [kk[1][k] for kk in keys]
+
+        def slope(j):
+            if j == 0:
+                return (v[1] - v[0]) / (ys[1] - ys[0])
+            if j == n - 1:
+                return (v[-1] - v[-2]) / (ys[-1] - ys[-2])
+            return (v[j + 1] - v[j - 1]) / (ys[j + 1] - ys[j - 1])
+
+        m0, m1 = slope(i) * h, slope(i + 1) * h
+        t2, t3 = t * t, t * t * t
+        out[k] = ((2 * t3 - 3 * t2 + 1) * v[i] + (t3 - 2 * t2 + t) * m0 + (-2 * t3 + 3 * t2) * v[i + 1]
+                  + (t3 - t2) * m1)
+    return out

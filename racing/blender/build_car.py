@@ -15,13 +15,15 @@ import math
 import os
 import sys
 
-import bmesh
-import bpy
+import bpy  # 先載入 bpy（以 Python 模組執行時 bmesh 由它提供）
+import bmesh  # noqa: E402
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import geom  # noqa: E402
-from common import OUT_MODELS, add_bevel_subsurf, export_fbx, material, mesh_object, reset_scene  # noqa: E402
+from common import OUT_MODELS, export_fbx, material, mesh_object, reset_scene  # noqa: E402
+from car_common import assign_by, bake, join, make  # noqa: E402
+import car_body  # noqa: E402
 
 # ---------------------------------------------------------------- 尺寸（接近現代規格）
 WHEEL_R = 0.36          # 18 吋輪圈 + 低扁平比輪胎，外徑約 720 mm
@@ -50,200 +52,6 @@ def mats():
         "light": material("RainLight", (0.3, 0.0, 0.0), 0.0, 0.3, emission=(1.0, 0.02, 0.02)),
         "tcam": material("TCam", (1.0, 0.85, 0.0), 0.0, 0.4),
     }
-
-
-def fix_normals(obj):
-    bm = bmesh.new()
-    bm.from_mesh(obj.data)
-    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    bm.to_mesh(obj.data)
-    bm.free()
-    obj.data.update()
-
-
-def make(name, part, mat_list, smooth=True, subsurf=0, sharp_angle=40):
-    obj = mesh_object(name, part[0], part[1], mats=mat_list, smooth=smooth)
-    fix_normals(obj)
-    if subsurf:
-        add_bevel_subsurf(obj, levels=subsurf, weighted=False)
-    if smooth and hasattr(obj.data, "set_sharp_from_angle"):
-        obj.data.set_sharp_from_angle(angle=math.radians(sharp_angle))
-    return obj
-
-
-def assign_by(obj, fn):
-    """依照面中心位置/法線指定材質 index：fn(center, normal) -> index 或 None。"""
-    me = obj.data
-    for poly in me.polygons:
-        idx = fn(poly.center, poly.normal)
-        if idx is not None:
-            poly.material_index = idx
-
-
-def bake(obj):
-    """套用所有修改器（細分、倒角…）。"""
-    bpy.context.view_layer.objects.active = obj
-    for o in bpy.context.view_layer.objects:
-        o.select_set(o == obj)
-    for mod in list(obj.modifiers):
-        bpy.ops.object.modifier_apply(modifier=mod.name)
-
-
-# ---------------------------------------------------------------- 主要車身（單體殼 + 鼻錐 + 引擎蓋）
-CHASSIS = [  # y: 半寬、底、頂
-    (3.30, dict(hw=0.05, zb=0.20, zt=0.25)),
-    (3.05, dict(hw=0.09, zb=0.17, zt=0.33)),
-    (2.50, dict(hw=0.13, zb=0.16, zt=0.45)),
-    (1.90, dict(hw=0.18, zb=0.14, zt=0.56)),
-    (1.25, dict(hw=0.29, zb=0.08, zt=0.64)),
-    (0.60, dict(hw=0.36, zb=0.05, zt=0.67)),
-    (0.00, dict(hw=0.38, zb=0.05, zt=0.70)),
-    (-0.55, dict(hw=0.30, zb=0.07, zt=0.84)),
-    (-1.10, dict(hw=0.20, zb=0.14, zt=0.66)),
-    (-1.70, dict(hw=0.11, zb=0.22, zt=0.46)),
-    (-2.15, dict(hw=0.07, zb=0.26, zt=0.38)),
-]
-
-
-def chassis(m):
-    secs = []
-    for y in np.linspace(3.30, -2.15, 44):
-        p = geom.interp_profile(CHASSIS, y)
-        ring = geom.superellipse(p["hw"], p["zb"], p["zt"], n=40, exp_top=2.4, exp_bot=5.0)
-        secs.append([(x, y, z) for x, z in ring])
-    obj = make("Chassis", geom.loft(secs), [m["primary"], m["accent"], m["matte"], m["carbon"], m["white"]],
-               subsurf=1)
-    bake(obj)
-
-    # 駕駛艙開口：布林減去一個圓角盒
-    cut_v, cut_f = geom.loft([[(x, y, z) for x, z in geom.superellipse(0.25, 0.28, 1.2, n=24, exp_top=6, exp_bot=6)]
-                              for y in np.linspace(1.18, 0.02, 10)])
-    cutter = make("CockpitCut", (cut_v, cut_f), [m["matte"]], smooth=False)
-    mod = obj.modifiers.new("Cockpit", "BOOLEAN")
-    mod.object = cutter
-    mod.operation = "DIFFERENCE"
-    mod.solver = "EXACT"
-    bake(obj)
-    bpy.data.objects.remove(cutter)
-
-    # 塗裝：鼻尖與脊線用強調色、下緣碳纖維、駕駛艙內部霧黑、白色細線
-    def livery(c, n):
-        x, y, z = c
-        if abs(x) < 0.24 and 0.02 < y < 1.18 and z < 0.62:
-            return 2  # 駕駛艙內
-        if y > 2.75:
-            return 1  # 鼻尖
-        if z < 0.15 or n.z < -0.6:
-            return 3  # 底部碳纖維
-        if abs(x) < 0.06 and n.z > 0.7 and y < 0.0:
-            return 1  # 引擎蓋脊線
-        if 0.0 < (y + 0.35 * z) - 1.9 < 0.07:
-            return 4  # 白色斜線
-        return 0
-
-    assign_by(obj, livery)
-    return obj
-
-
-def sidepods(m):
-    """側箱：前方進氣口、下方大幅內縮（undercut）、往後收成可樂瓶形。"""
-    keys = [
-        (1.05, dict(cx=0.56, hw=0.17, zb=0.24, zt=0.56)),
-        (0.80, dict(cx=0.58, hw=0.19, zb=0.16, zt=0.58)),
-        (0.20, dict(cx=0.56, hw=0.20, zb=0.08, zt=0.57)),
-        (-0.40, dict(cx=0.48, hw=0.17, zb=0.08, zt=0.50)),
-        (-0.95, dict(cx=0.34, hw=0.12, zb=0.10, zt=0.38)),
-        (-1.45, dict(cx=0.22, hw=0.07, zb=0.14, zt=0.28)),
-    ]
-    secs = []
-    for y in np.linspace(1.05, -1.45, 26):
-        p = geom.interp_profile(keys, y)
-        ring = geom.superellipse(p["hw"], p["zb"], p["zt"], n=28, exp_top=2.8, exp_bot=2.2, cx=p["cx"])
-        secs.append([(x, y, z) for x, z in ring])
-    right = geom.loft(secs)
-    part = geom.merge(right, geom.mirror_x(right))
-    obj = make("Sidepods", part, [m["primary"], m["inlet"], m["accent"], m["carbon"]], subsurf=1)
-    bake(obj)
-
-    def livery(c, n):
-        x, y, z = c
-        if n.y > 0.75 and y > 0.95:
-            return 1  # 進氣口
-        if z < 0.13:
-            return 3
-        if 0.55 < (z - 0.25 * y) < 0.62 and y < 0.5:
-            return 2  # 側邊強調色條
-        return 0
-
-    assign_by(obj, livery)
-    return obj
-
-
-def airbox_and_fin(m):
-    keys = [
-        (0.05, dict(hw=0.13, zb=0.68, zt=1.00)),
-        (-0.30, dict(hw=0.16, zb=0.66, zt=0.99)),
-        (-0.70, dict(hw=0.12, zb=0.66, zt=0.90)),
-    ]
-    secs = []
-    for y in np.linspace(0.05, -0.70, 10):
-        p = geom.interp_profile(keys, y)
-        ring = geom.superellipse(p["hw"], p["zb"], p["zt"], n=24, exp_top=1.6, exp_bot=3)
-        secs.append([(x, y, z) for x, z in ring])
-    airbox = make("Airbox", geom.loft(secs), [m["primary"], m["inlet"]], subsurf=1)
-    bake(airbox)
-    assign_by(airbox, lambda c, n: 1 if n.y > 0.8 and c[2] > 0.72 else None)
-    # 鯊魚鰭
-    fin = geom.loft([
-        [(-0.006, -0.65, 0.80), (0.006, -0.65, 0.80), (0.006, -0.65, 0.92), (-0.006, -0.65, 0.92)],
-        [(-0.006, -2.05, 0.62), (0.006, -2.05, 0.62), (0.006, -2.05, 1.02), (-0.006, -2.05, 1.02)],
-    ])
-    make("Fin", fin, [m["primary"]], smooth=False)
-    # T 型攝影機
-    make("TCam", geom.merge(geom.box(0, 0.06, 1.03, 0.26, 0.05, 0.03), geom.box(0, 0.06, 1.01, 0.03, 0.04, 0.04)),
-         [m["tcam"]], smooth=False)
-    return airbox
-
-
-def floor_and_diffuser(m):
-    parts = []
-    # 底板外形（俯視）：y -> 半寬
-    outline = [(1.30, 0.28), (1.00, 0.62), (0.40, 0.78), (-0.60, 0.78), (-1.20, 0.62), (-1.45, 0.52)]
-    ys = np.array([o[0] for o in outline])[::-1]
-    ws = np.array([o[1] for o in outline])[::-1]
-    stations = np.linspace(1.30, -1.45, 24)
-    top, bot = 0.055, 0.03
-    left, right = [], []
-    for y in stations:
-        w = float(np.interp(y, ys, ws))
-        # 底板邊緣微微上翹
-        right.append([(w, y, bot), (w, y, top + 0.02), (0.0, y, top), (0.0, y, bot)])
-    secs = [[p for p in sec] for sec in right]
-    parts.append(geom.loft(secs))
-    parts.append(geom.mirror_x(geom.loft(secs)))
-    # 擴散器：後軸後方的上翹斜面 + 導流片
-    diff_secs = []
-    for t in np.linspace(0, 1, 8):
-        y = -1.45 - 0.75 * t
-        z = 0.03 + 0.30 * t ** 1.6
-        diff_secs.append([(0.52, y, z), (0.52, y, z + 0.02), (-0.52, y, z + 0.02), (-0.52, y, z)])
-    parts.append(geom.loft(diff_secs))
-    for x in (-0.52, -0.3, -0.1, 0.1, 0.3, 0.52):
-        parts.append(geom.loft([
-            [(x - 0.004, -1.45, 0.03), (x + 0.004, -1.45, 0.03), (x + 0.004, -1.45, 0.06), (x - 0.004, -1.45, 0.06)],
-            [(x - 0.004, -2.20, 0.03), (x + 0.004, -2.20, 0.03), (x + 0.004, -2.20, 0.36), (x - 0.004, -2.20, 0.36)],
-        ]))
-    # 底板邊緣導流片（floor fences）
-    for x in (0.30, 0.42):
-        fence = geom.loft([
-            [(x, 1.25, 0.03), (x + 0.006, 1.25, 0.03), (x + 0.006, 1.25, 0.20), (x, 1.25, 0.20)],
-            [(x + 0.1, 0.70, 0.03), (x + 0.106, 0.70, 0.03), (x + 0.106, 0.70, 0.08), (x + 0.1, 0.70, 0.08)],
-        ])
-        parts += [fence, geom.mirror_x(fence)]
-    # 木條（plank）
-    parts.append(geom.box(0, -0.1, 0.022, 0.3, 2.4, 0.012))
-    return make("Floor", geom.merge(*parts), [m["carbon"]], smooth=False)
 
 
 def front_wing(m):
@@ -460,33 +268,12 @@ def wheel(m, name, x, y, width):
     return obj
 
 
-def join(objs, name):
-    bpy.ops.object.select_all(action="DESELECT")
-    for o in objs:
-        o.select_set(True)
-    bpy.context.view_layer.objects.active = objs[0]
-    for o in objs:
-        if o.modifiers:
-            bake(o)
-    bpy.ops.object.select_all(action="DESELECT")
-    for o in objs:
-        o.select_set(True)
-    bpy.context.view_layer.objects.active = objs[0]
-    bpy.ops.object.join()
-    objs[0].name = name
-    objs[0].data.name = name
-    return objs[0]
-
-
 def build(reset=True):
     if reset:
         reset_scene()
     existing = set(bpy.context.scene.objects)
     m = mats()
-    chassis(m)
-    sidepods(m)
-    airbox_and_fin(m)
-    floor_and_diffuser(m)
+    car_body.build(m)
     front_wing(m)
     rear_wing(m)
     halo(m)
