@@ -12,3 +12,14 @@ export const COURT_HALF_LEN = 9;
 export const COURT_HALF_WID = 4.5;
 export const NET_HEIGHT = 2.24; // 女子網高
 export const ATTACK_LINE = 3;
+
+// 觸球與擊球
+export const REACH = 1.1; // 水平觸球距離
+export const SET_HEIGHT = 1.6; // 站著時球高於此＝舉球
+export const HEAD_TOP = 1.7; // 站立時頭頂高度
+export const ARM_REACH_UP = 1.0; // 頭頂以上手搆得到的高度
+export const RECEIVE_APEX = 4.5;
+export const SET_APEX = 4.0;
+export const SPIKE_SPEED = [16, 26]; // 依時機評價內插
+export const SERVE_SPEED = [11, 20];
+export const HIT_ERROR = { receive: 2.5, set: 1.5, spike: 2.0, serve: 2.0 }; // 評價 0 時的最大落點誤差
