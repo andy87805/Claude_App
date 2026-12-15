@@ -14,6 +14,7 @@ import { GameAudio } from './audio.js';
 import { Skidmarks, Smoke, emitTireEffects } from './effects.js';
 import { Input, PlayerDriver } from './input.js';
 import { AIDriver } from './ai.js';
+import { WheelScreen } from './wheelscreen.js';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -134,6 +135,7 @@ function parseGLB(loader, buf) {
 const canvas = $('#game');
 let renderer, scene, camera, composer, rig, sky, mats, carTemplate, layout, track, ground, audioCtx, gameAudio;
 let race = null, views = [], skid, smoke, player = new PlayerDriver();
+let wheelScreen = null; // 玩家方向盤上的螢幕（載入時建一次）
 let paused = false, uidCounter = 0, lastTime = performance.now(), hudTimer = 0, msgTimer = 0;
 
 async function boot() {
@@ -183,6 +185,7 @@ async function boot() {
   assignMaterials(carTemplate, mats);
   layout = readCarLayout(carTemplate);
   optimizeCarTemplate(carTemplate, mats);
+  wheelScreen = new WheelScreen((w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h }));
 
   const t = setupTrack(trackGltf, mats, track, settings.quality);
   scene.add(t.root);
@@ -280,6 +283,7 @@ function buildRace() {
   views = race.cars.map((c) => {
     c.uid = uidCounter++;
     const v = new CarView(carTemplate, mats, c, settings.quality);
+    if (c.isPlayer) v.setScreen(wheelScreen.texture);
     scene.add(v.root);
     return v;
   });
@@ -393,6 +397,7 @@ function loop(now) {
 
   const alpha = paused ? 1 : race.alpha;
   for (const v of views) v.update(alpha, camera.position);
+  if (race.player) wheelScreen.update(race.player, performance.now(), race.hasDelta ? race.liveDelta : NaN);
   const pv = views.find((v) => v.car === race.player);
   if (!window.__camOverride) rig.update(dt, pv, race.player, race.phase, track, ground);
   camera.getWorldDirection(tmpDir);

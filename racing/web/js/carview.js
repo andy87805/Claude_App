@@ -15,7 +15,8 @@ const PALETTE = ['Paint_Primary', 'Paint_Accent', 'Paint_White', 'Helmet', 'Blac
   'Rim', 'BrakeDisc', 'TyreBand', 'Caliper', 'Carbon', 'Tyre', 'RainLight', 'Screen'];
 const PAINT = new Set(['Paint_Primary', 'Paint_Accent', 'Paint_White', 'Helmet']); // 有透明漆層（clearcoat）
 const FLAT = new Set(['Black_Matte', 'Inlet_Dark', 'TCam', 'Metal', 'Visor', 'Rim', 'BrakeDisc', 'TyreBand']);
-const LOD_NEAR = 42, LOD_FAR = 52; // 公尺：超過 52 m 換簡化版，回到 42 m 內換回完整版
+// 三層 LOD（公尺）：完整 → 中距離在 25 m（回到 21 m 內換回）；中距離 → 遠距離在 60 m（回到 52 m 內換回）
+const LOD_UP = [25, 60], LOD_DOWN = [21, 52];
 
 // 車底接觸陰影：陰影貼圖解析度不夠，車底與地面之間會「浮起來」；加一片柔和的暗影貼在地上（所有車共用）
 let blobAssets = null;
@@ -108,8 +109,6 @@ function colorPalette(mats, team) {
 let liveryAssets = null;
 
 export function optimizeCarTemplate(template, mats) {
-  // 模型內建的減面版（CarMid／CarLOD）暫不使用：先移除，避免和完整版疊在一起
-  for (const n of ['CarMid', 'CarLOD']) template.getObjectByName(n)?.removeFromParent();
   // 塗裝貼花圖集（所有車共用，載入時畫一次）；輪胎換成有胎壁字樣的專用材質（賽道上的輪胎牆不受影響）
   const { canvas, rects } = buildDecalAtlas(TEAMS, (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h }));
   const atlas = new THREE.CanvasTexture(canvas);
@@ -118,6 +117,8 @@ export function optimizeCarTemplate(template, mats) {
   liveryAssets = { atlas, rects };
   const carTyre = applySidewall(mats.Tyre.clone(), atlas, rects.tyre);
   carTyre.name = 'Tyre';
+  // 第二組 UV 在車輪上是胎壁字樣用的，遮蔽貼圖改回第一組 UV
+  if (carTyre.aoMap) { carTyre.aoMap = carTyre.aoMap.clone(); carTyre.aoMap.channel = 0; }
   template.traverse((o) => { if (o.isMesh && o.material === mats.Tyre) o.material = carTyre; });
   template.updateMatrixWorld(true);
   const inv = new THREE.Matrix4();
@@ -138,26 +139,23 @@ export function optimizeCarTemplate(template, mats) {
       node.add(merged);
     }
   };
-  for (const name of ['Body', 'DRS_Flap', ...WHEELS.map((w) => 'Wheel_' + w)]) {
+  for (const name of ['Body', 'CarMid', 'DRS_Flap', ...WHEELS.map((w) => 'Wheel_' + w)]) {
     const n = template.getObjectByName(name);
     if (n) replace(n);
   }
-  // LOD：除了方向盤之外全部合併
-  template.updateMatrixWorld(true);
-  const all = [];
-  template.traverse((o) => {
-    if (!o.isMesh || !o.visible || o.userData.lod) return;
-    let p = o; let skip = false;
-    while (p) { if (p.name === 'SteeringWheel') skip = true; p = p.parent; }
-    if (!skip && o.geometry.attributes.position) all.push(o);
-  });
-  inv.copy(template.matrixWorld).invert();
-  const lod = new THREE.Mesh(mergeToPalette(all, inv), mats.Black_Matte);
-  lod.name = 'CarLOD';
-  lod.userData.palette = 'lod';
-  lod.userData.lod = true;
-  lod.visible = false;
-  template.add(lod);
+  // 中距離版：靜態車身的減面版（車輪、DRS 照用完整版的）；遠距離版：模型裡的 CarLOD，UV 本來就指到調色盤
+  const mid = template.getObjectByName('CarMid');
+  if (mid) mid.visible = false;
+  const lod = template.getObjectByName('CarLOD');
+  if (lod) {
+    lod.traverse((o) => {
+      if (!o.isMesh) return;
+      o.userData.palette = 'lod';
+      o.userData.lod = true;
+    });
+    lod.userData.lod = true;
+    lod.visible = false;
+  }
   template.ormPalette = ormPalette(mats); // 不放 userData：clone 時 userData 會被轉成 JSON
   return template;
 }
@@ -213,12 +211,15 @@ export class CarView {
       const tiny = /^(Caliper|RainLight|Screen)/.test(matName(o.material)) || (o.userData.palette === 'flat' && /^Wheel_/.test(o.name));
       o.castShadow = quality > 0 && !tiny;
       o.receiveShadow = quality > 0;
-      if (o.userData.lod) this.lod = o;
     });
+    this.lod = root.getObjectByName('CarLOD');
+    this.mid = root.getObjectByName('CarMid');
+    this.body = root.getObjectByName('Body');
     // 只有玩家看得到方向盤（座艙視角）
     if (!car.isPlayer) { const sw = root.getObjectByName('SteeringWheel'); if (sw) sw.visible = false; }
-    this.useLod = false;
+    this.level = 0;
     // 車輪：轉向樞軸（在輪轂）→ 轉動的車輪
+    this.calipers = [];
     this.wheels = WHEELS.map((w) => {
       const wheel = root.getObjectByName('Wheel_' + w);
       const caliper = root.getObjectByName('Caliper_' + w);
@@ -227,7 +228,7 @@ export class CarView {
       root.add(steer);
       steer.add(wheel);
       wheel.position.set(0, 0, 0);
-      if (caliper) { steer.add(caliper); caliper.position.set(0, 0, 0); }
+      if (caliper) { steer.add(caliper); caliper.position.set(0, 0, 0); this.calipers.push(caliper); }
       return { steer, spin: wheel, base: steer.position.clone() };
     });
     // 接觸陰影：放在車身座標系的地面高度（輪轂高度 − 輪胎半徑）
@@ -251,12 +252,31 @@ export class CarView {
     this.axisZ = new THREE.Vector3(0, 0, 1);
   }
 
-  setLod(on) {
-    if (on === this.useLod || !this.lod) return;
-    if (!this.full) this.full = this.root.children.filter((o) => o !== this.lod && o !== this.blob && o.visible); // 完整版的各個節點（不含隱藏的方向盤）
-    this.useLod = on;
-    this.lod.visible = on;
-    for (const o of this.full) o.visible = !on;
+  /** 方向盤螢幕改用即時畫的貼圖（只有玩家車） */
+  setScreen(texture) {
+    const scr = this.root.getObjectByName('SteeringScreen');
+    if (!scr) return;
+    scr.traverse((o) => {
+      if (!o.isMesh) return;
+      const m = o.material.clone();
+      m.color.setRGB(0, 0, 0);
+      m.map = null;
+      m.emissive.setRGB(1, 1, 1);
+      m.emissiveMap = texture;
+      m.emissiveIntensity = 1.1;
+      o.material = m;
+    });
+  }
+
+  /** 0 = 完整版、1 = 中距離版（減面車身＋完整車輪）、2 = 遠距離版（整台一個網格） */
+  setLevel(level) {
+    if (level === this.level) return;
+    if (!this.full) this.full = this.root.children.filter((o) => o !== this.lod && o !== this.mid && o !== this.blob && o.visible); // 完整版的各個節點（不含隱藏的方向盤）
+    this.level = level;
+    for (const o of this.full) o.visible = level === 0 || (level === 1 && o !== this.body && o !== this.steering);
+    if (this.mid) this.mid.visible = level === 1;
+    for (const c of this.calipers) c.visible = level === 0; // 卡鉗在輪框裡面，25 m 外看不到
+    if (this.lod) this.lod.visible = level === 2;
   }
 
   /** alpha：物理步之間的內插比例；cam：攝影機位置（決定用不用簡化版） */
@@ -264,10 +284,13 @@ export class CarView {
     const c = this.car, b = c.body;
     if (cam && !c.isPlayer) {
       const dx = b.pos.x - cam.x, dy = b.pos.y - cam.y, dz = b.pos.z - cam.z;
-      const d2 = dx * dx + dy * dy + dz * dz;
-      this.setLod(this.useLod ? d2 > LOD_NEAR * LOD_NEAR : d2 > LOD_FAR * LOD_FAR);
+      const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      let L = this.level;
+      while (L < 2 && d > LOD_UP[L]) L++;
+      while (L > 0 && d < LOD_DOWN[L - 1]) L--;
+      this.setLevel(L);
     }
-    if (this.useLod) {
+    if (this.level === 2) {
       const q = c.prevQ.slerp(b.q, alpha);
       const pos = c.prevPos.lerp(b.pos, alpha);
       const comW = q.rotate(new V3(c.com.x, c.com.y, -c.com.z));
