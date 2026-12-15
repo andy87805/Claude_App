@@ -228,7 +228,7 @@ async function boot() {
   setupUI();
   $('#loading').hidden = true;
   // 除錯與自動測試用
-  window.__apex = { THREE, AIDriver, get scene() { return scene; }, get renderer() { return renderer; }, get camera() { return camera; }, get race() { return race; }, mats };
+  window.__apex = { THREE, AIDriver, get scene() { return scene; }, get renderer() { return renderer; }, get camera() { return camera; }, get race() { return race; }, get track() { return track; }, get rig() { return rig; }, mats };
   showScreen('menu');
   requestAnimationFrame(loop);
 }
