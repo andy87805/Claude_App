@@ -100,3 +100,11 @@ test('標準賽制：25 分一局、三戰兩勝、第三局 15 分', () => {
   assert.equal(res.matchWon, 1);
   assert.deepEqual(s.sets, [1, 2]);
 });
+
+test('每局結束時記下該局比分', () => {
+  const s = createScore('standard');
+  for (let i = 0; i < 25; i++) awardPoint(s, 0);
+  for (let i = 0; i < 23; i++) awardPoint(s, 1);
+  for (let i = 0; i < 25; i++) awardPoint(s, 0);
+  assert.deepEqual(s.history, [[25, 0], [25, 23]]);
+});

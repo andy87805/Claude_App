@@ -45,7 +45,7 @@ export function faultWinner(rally, faultingTeam) {
 }
 
 export function createScore(format) {
-  return { points: [0, 0], sets: [0, 0], setIndex: 0, format };
+  return { points: [0, 0], sets: [0, 0], setIndex: 0, format, history: [] };
 }
 
 function setTarget(score) {
@@ -64,6 +64,7 @@ export function awardPoint(score, team) {
   if (Math.max(a, b) >= target && lead >= 2) {
     const winner = a > b ? 0 : 1;
     score.sets[winner] += 1;
+    score.history.push([a, b]);
     score.points = [0, 0];
     score.setIndex += 1;
     const matchWon = score.sets[winner] >= setsToWin(score) ? winner : null;
