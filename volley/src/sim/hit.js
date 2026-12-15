@@ -52,6 +52,18 @@ export function solveDrive(from, to, speed) {
 }
 
 const lerp = (a, b, t) => a + (b - a) * t;
+const NET_CLEARANCE = 0.3;
+
+// 強打要過網：太低就放慢速度（弧度變高），還是不行就改成高弧線
+function driveOverNet(from, to, speed) {
+  if (Math.sign(from.x) === Math.sign(to.x)) return solveDrive(from, to, speed);
+  for (let v = speed; v >= 5; v *= 0.95) {
+    const vel = solveDrive(from, to, v);
+    const t = -from.x / vel.x;
+    if (from.y + vel.y * t - 0.5 * GRAVITY * t * t >= NET_HEIGHT + NET_CLEARANCE) return vel;
+  }
+  return solveArc(from, to, NET_HEIGHT + 1.5);
+}
 
 // 算出擊球後的球速
 export function resolveHit(player, ball, kind, aim, quality, rng) {
@@ -66,8 +78,8 @@ export function resolveHit(player, ball, kind, aim, quality, rng) {
   switch (kind) {
     case 'receive': return solveArc(from, to, RECEIVE_APEX);
     case 'set': return solveArc(from, to, SET_APEX);
-    case 'spike': return solveDrive(from, to, lerp(SPIKE_SPEED[0], SPIKE_SPEED[1], quality));
-    case 'serve': return solveDrive(from, to, lerp(SERVE_SPEED[0], SERVE_SPEED[1], quality));
+    case 'spike': return driveOverNet(from, to, lerp(SPIKE_SPEED[0], SPIKE_SPEED[1], quality));
+    case 'serve': return driveOverNet(from, to, lerp(SERVE_SPEED[0], SERVE_SPEED[1], quality));
     default: throw new Error('未知的觸球種類：' + kind);
   }
 }

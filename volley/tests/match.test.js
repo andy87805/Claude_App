@@ -1,0 +1,83 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createMatch, stepMatch, takeEvents, advanceFixed } from '../src/sim/match.js';
+import { emptyCommand } from '../src/sim/player.js';
+import { FIXED_DT } from '../src/sim/constants.js';
+
+const cfg = (over = {}) => ({ mode: '1v1', difficulty: 'normal', format: 'quick', humanTeam: null, seed: 7, ...over });
+const cmd = (over = {}) => ({ ...emptyCommand(), ...over });
+
+// 走完一球：等到可以發球、蓄力 charge 秒後放開、再跑到得分為止
+function playServe(m, aim, charge, extra = () => ({})) {
+  const all = [];
+  let held = 0;
+  for (let i = 0; i < 60 * 30; i++) {
+    const commands = { ...extra(m) };
+    if (m.phase === 'serving') {
+      held += FIXED_DT;
+      commands[m.serverId] = cmd({ hitHeld: held < charge, aim });
+    }
+    stepMatch(m, commands, FIXED_DT);
+    const ev = takeEvents(m);
+    all.push(...ev);
+    if (ev.some((e) => e.type === 'point')) {
+      // 跑完分數停頓，回到下一球的準備
+      while (m.phase === 'point-pause') { stepMatch(m, {}, FIXED_DT); all.push(...takeEvents(m)); }
+      return all;
+    }
+  }
+  throw new Error('一球打太久沒結束');
+}
+
+test('沒人碰的發球落在對面界內，發球隊得分', () => {
+  const m = createMatch(cfg());
+  const server = m.serverId;
+  const team = m.players.find((p) => p.id === server).team;
+  const ev = playServe(m, { x: team === 0 ? 6 : -6, z: 0 }, 1.0);
+  const point = ev.find((e) => e.type === 'point');
+  assert.equal(point.team, team);
+  assert.equal(point.reason, 'in');
+  assert.ok(ev.some((e) => e.type === 'hit' && e.kind === 'serve'));
+});
+
+test('球在對面時按擊球會被忽略', () => {
+  const m = createMatch(cfg({ mode: '2v2' }));
+  const ev = playServe(m, { x: 6, z: 0 }, 1.0, (mm) =>
+    mm.phase === 'rally' ? { t0p1: cmd({ hit: true, aim: { x: 5, z: 0 } }) } : {});
+  assert.equal(ev.filter((e) => e.type === 'hit' && e.playerId === 't0p1').length, 0);
+  const point = ev.find((e) => e.type === 'point');
+  assert.equal(point.reason, 'in');
+  assert.equal(point.team, 0);
+});
+
+test('同一個種子、同樣的指令，結果完全相同', () => {
+  function run() {
+    const m = createMatch(cfg({ seed: 42 }));
+    for (let i = 0; i < 600; i++) {
+      const c = {};
+      if (m.phase === 'serving') c[m.serverId] = cmd({ hitHeld: i % 90 < 40, aim: { x: 5, z: 1 } });
+      stepMatch(m, c, FIXED_DT);
+    }
+    return JSON.stringify(m.ball.pos);
+  }
+  assert.equal(run(), run());
+});
+
+test('advanceFixed 每幀最多跑 5 步', () => {
+  let n = 0;
+  const acc = advanceFixed(0, 2, () => { n++; });
+  assert.equal(n, 5);
+  assert.ok(acc < FIXED_DT);
+});
+
+test('換發球時，發球員依順序輪替', () => {
+  const m = createMatch(cfg({ mode: '2v2' }));
+  const servers = [m.serverId];
+  // 每次都把球發到界外，讓對方得分 → 每一球都換發球權
+  for (let k = 0; k < 3; k++) {
+    const team = m.players.find((p) => p.id === m.serverId).team;
+    playServe(m, { x: team === 0 ? 14 : -14, z: 0 }, 1.0);
+    servers.push(m.serverId);
+  }
+  assert.deepEqual(servers, ['t0p0', 't1p0', 't0p1', 't1p1']);
+});

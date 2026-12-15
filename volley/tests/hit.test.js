@@ -53,3 +53,22 @@ test('完美觸球沒有誤差', () => {
     assert.ok(Math.hypot(r.x - aim.x, r.z - aim.z) < 0.05, `${kind} 落點 ${JSON.stringify(r)}`);
   }
 });
+
+// 球通過 x = 0 時的高度（不計空氣阻力）
+function heightAtNet(from, vel) {
+  const t = -from.x / vel.x;
+  return from.y + vel.y * t - 0.5 * GRAVITY * t * t;
+}
+
+test('底線發球與後排扣球都會越過網子', () => {
+  const server = player({ pos: { x: -9.6, y: 0, z: 0 } });
+  const b = ballAt(-9.9, 2.4, 0);
+  for (const q of [0.3, 0.7, 1]) {
+    const vel = resolveHit(server, b, 'serve', { x: 6, z: 0 }, q, createRng(3));
+    assert.ok(heightAtNet(b.pos, vel) > 2.24 + 0.15, `發球 q=${q} 過網高度 ${heightAtNet(b.pos, vel)}`);
+  }
+  const hitter = player({ pos: { x: -4, y: 0.8, z: 0 }, onGround: false });
+  const hb = ballAt(-4, 3.0, 0);
+  const vel = resolveHit(hitter, hb, 'spike', { x: 3, z: 1 }, 1, createRng(3));
+  assert.ok(heightAtNet(hb.pos, vel) > 2.24 + 0.15, `扣球過網高度 ${heightAtNet(hb.pos, vel)}`);
+});
