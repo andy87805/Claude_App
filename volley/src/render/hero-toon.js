@@ -17,14 +17,14 @@ export function heroShade(base, ao, { skin = float(0), gloss = float(0.1), edge 
   const width = mix(float(soft), float(soft * 2.1), skin);
   const lit = smoothstep(float(edge).sub(width), float(edge).add(width), ndl);
   const deep = smoothstep(-0.95, -0.35, ndl).mul(0.24).add(0.76);
-  const shaded = pow(base.max(0.0001), mix(vec3(1.0, 1.16, 1.12), vec3(1.0, 1.20, 1.20), skin)).mul(toonLight.shade).mul(deep).mul(0.93);
+  const shaded = pow(base.max(0.0001), mix(vec3(1.0, 1.16, 1.12), vec3(1.0, 1.15, 1.08), skin)).mul(toonLight.shade).mul(deep).mul(0.93);
   let col = mix(shaded, base.mul(toonLight.tint), lit);
   // 皮膚在明暗交界透出血色
   const band = lit.mul(float(1).sub(lit)).mul(4);
   col = col.mul(mix(vec3(1), vec3(1.05, 0.93, 0.90), band.mul(skin)));
   // 縫隙深處偏暖的暗色
   const deepAo = smoothstep(0.2, 0.95, ao);
-  col = col.mul(mix(mix(vec3(0.60, 0.60, 0.68), vec3(0.74, 0.50, 0.47), skin), vec3(1), deepAo));
+  col = col.mul(mix(mix(vec3(0.60, 0.60, 0.68), vec3(0.84, 0.64, 0.62), skin), vec3(1), deepAo));
   const H = L.add(V).normalize();
   const spec = pow(dot(N, H).max(0), mix(float(26), float(60), gloss)).mul(gloss).mul(lit).mul(0.5);
   const fres = float(1).sub(dot(N, V).max(0));
@@ -37,13 +37,13 @@ const material = (node) => { const m = new THREE.MeshBasicNodeMaterial(); m.colo
 /** 頭部：貼圖畫膚色與腮紅，立體五官由模型與遮蔽呈現 */
 export function heroSkin(map) {
   const t = toneAttr();
-  return material(heroShade(texture(map).rgb.mul(t.rgb), t.a, { skin: float(1), gloss: float(0.12), edge: -0.22, soft: 0.13, rim: 0.3, fold: 0.5 }));
+  return material(heroShade(texture(map).rgb.mul(t.rgb), t.a, { skin: float(1), gloss: float(0.04), edge: -0.30, soft: 0.10, rim: 0.25, fold: 0.5 }));
 }
 
 /** 單色部位：surf.r 皮膚、surf.g 光澤 */
 export function heroPalette() {
   const t = toneAttr(), s = attribute('surf', 'vec4');
-  return material(heroShade(t.rgb, t.a, { skin: s.r, gloss: s.g }));
+  return material(heroShade(t.rgb, t.a, { skin: s.r, gloss: s.g, edge: s.r.mul(-0.30), soft: 0.10, rim: 0.3 }));
 }
 
 let knit = null;
@@ -95,15 +95,15 @@ export function heroHair(root, tip) {
 /** 眼球：uv 為離眼睛中心的公分數；gaze 是虹膜位移 */
 export function heroEye(iris, gaze) {
   const p = uv();
-  const q = p.sub(gaze).div(vec2(1.30, 1.50));
+  const q = p.sub(gaze).sub(vec2(0, 0.10)).div(vec2(1.44, 1.66));
   const t = texture(iris, vec2(q.x.mul(0.5).add(0.5), q.y.mul(-0.5).add(0.5)));
   const inside = float(1).sub(smoothstep(0.985, 1.0, q.length()));
   const sclera = mix(vec3(0.80, 0.80, 0.90), vec3(1.0, 0.99, 0.985), smoothstep(1.6, 0.4, p.y));
   let col = mix(sclera, t.rgb, t.a.mul(inside));
   // 上眼瞼的影子
-  col = col.mul(mix(vec3(0.50, 0.44, 0.60), vec3(1), smoothstep(1.55, 0.72, p.y)));
+  col = col.mul(mix(vec3(0.50, 0.44, 0.60), vec3(1), smoothstep(1.60, 0.85, p.y)));
   const spot = (x, y, rx, ry) => float(1).sub(smoothstep(0.82, 1.0, p.sub(gaze.mul(0.55)).sub(vec2(x, y)).div(vec2(rx, ry)).length()));
-  col = mix(col, vec3(1.25), spot(-0.42, 0.52, 0.33, 0.38));
-  col = mix(col, vec3(1.05), spot(0.44, -0.58, 0.16, 0.19).mul(0.85));
+  col = mix(col, vec3(1.25), spot(-0.50, 0.62, 0.38, 0.44));
+  col = mix(col, vec3(1.05), spot(0.52, -0.62, 0.18, 0.21).mul(0.85));
   return material(col);
 }

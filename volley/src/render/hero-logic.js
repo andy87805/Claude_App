@@ -21,7 +21,7 @@ export function mergeMorphing(merge, list) {
   return g;
 }
 
-const EYES = { y: 1.47, z: 0.05 }; // 綁定姿勢裡兩眼中間的位置（公尺，面向 +Z）
+const EYES = { y: 1.452, z: 0.05 }; // 綁定姿勢裡兩眼中間的位置（公尺，面向 +Z）
 const clamp = (v, m) => Math.max(-m, Math.min(m, v));
 
 /** 目標（頭部綁定座標）→ 虹膜在眼睛表面的位移（公分） */

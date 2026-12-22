@@ -486,11 +486,30 @@ def shorts(p):
     return smax(d, 66.0 - y - 0.05 * x, 0.3)
 
 
-def collar(p):
-    """羅紋圓領"""
-    q = B.mirror(p)
-    r = np.linalg.norm((q - np.array([0, 132.6, -2.4])) / np.array([1, 0.72, 1]), axis=-1)
-    a = np.arctan2(q[..., 0], q[..., 2] + 2.4)
-    d = np.abs(r - 6.55) - 0.62
-    b = B.jersey_solid(q, False)
-    return smax(d, np.abs(b - 0.02 + 0.03 * np.sin(a * 60)) - 0.40, 0.3)
+def collar(segs=96, ring=8):
+    """羅紋圓領：沿著領口掃一圈扁帶子，前低後高，內緣往脖子收"""
+    a = np.arange(segs) / segs * 2 * np.pi
+    r = np.stack([np.sin(a), 0 * a, np.cos(a)], -1)
+    y = np.interp(np.abs(np.where(a > np.pi, a - 2 * np.pi, a)), np.radians([0, 25, 50, 75, 100, 130, 180]), [129.2, 129.4, 130.1, 131.1, 131.7, 131.7, 131.3])
+    for _ in range(3):
+        y = (np.roll(y, 1) + 2 * y + np.roll(y, -1)) / 4
+    c = np.stack([6.35 * np.sin(a), y, -3.05 + 5.45 * np.cos(a)], -1)
+    along = -0.72 * r + np.array([0, 0.69, 0])       # 帶子的寬度方向：往內往上
+    out = 0.69 * r + np.array([0, 0.72, 0])
+    t = np.cross(along, out)
+    rib = np.where(np.arange(segs) % 2, 0.22, -0.22)[:, None]
+    v, n = [], []
+    for k in range(ring):
+        b = k / ring * 2 * np.pi
+        v.append(c + along * (0.15 + 0.95 * np.cos(b)) + out * (0.16 + 0.34 * np.sin(b)))
+        m = along * np.cos(b) * 0.36 + out * np.sin(b) + t * rib
+        n.append(m / np.linalg.norm(m, axis=1, keepdims=True))
+    v, n = np.concatenate(v), np.concatenate(n)
+    f = []
+    for k in range(ring):
+        for i in range(segs):
+            p, q, u, w = k * segs + i, k * segs + (i + 1) % segs, (k + 1) % ring * segs + i, (k + 1) % ring * segs + (i + 1) % segs
+            f += [[p, q, u], [q, w, u]]
+    f = np.array(f)
+    fn = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
+    return v, n, f if np.sum(fn * n[f[:, 0]]) > 0 else f[:, ::-1]

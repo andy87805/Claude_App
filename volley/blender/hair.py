@@ -30,9 +30,9 @@ class Hair:
         w[:, J["Head"]] = 1
         return w
 
-    def cap(self, off=0.55, edge=None):
+    def cap(self, off=0.55, edge=None, nu=40):
         """貼著頭皮的底層，避免髮束之間露出頭皮。edge(az) 給髮際線的仰角"""
-        nu, nv = 40, 18
+        nv = 18
         v, uv = [], []
         for i in range(nv + 1):
             for j in range(nu):
@@ -52,7 +52,7 @@ class Hair:
         n /= np.linalg.norm(n, axis=1, keepdims=True)
         self.add(v, np.array(f), np.array(uv), n, self.head_w(len(v)))
 
-    def clump(self, path, width, thick=0.45, out=None, tail=None, taper=0.62, seg=8, ring=6, v0=0.0):
+    def clump(self, path, width, thick=0.45, out=None, tail=None, taper=0.62, seg=8, ring=6, v0=0.0, root=0.55):
         """沿 path 掃掠扁橢圓截面；中段最寬、尾端收尖。"""
         path = np.asarray(path, float)
         t = np.linspace(0, 1, len(path))
@@ -75,7 +75,7 @@ class Hair:
             side = np.cross(tan[i], o)
             side /= max(np.linalg.norm(side), 1e-6)
             o = np.cross(side, tan[i])
-            prof = np.interp(u, [0, 0.15, taper, 0.86, 1], [0.55, 0.9, 1.0, 0.55, 0.02])
+            prof = np.interp(u, [0, 0.15, taper, 0.86, 1], [root, 0.9, 1.0, 0.55, 0.02])
             for j in range(ring):
                 a = j / ring * 2 * np.pi
                 cs, sn = np.cos(a), np.sin(a)

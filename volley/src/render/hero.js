@@ -25,7 +25,7 @@ export function loadHero(id) {
 
 const FACE_BITS = ['Lid', 'Lash', 'Brow', 'Teeth', 'Tongue'];
 // 表面性質：[皮膚, 光澤]
-const SURFACE = { Lid: [1, 0.1], Arms: [1, 0.12], Legs: [1, 0.12], Nails: [0.6, 0.75], Shoe: [0, 0.2], ToeGuard: [0, 0.55], HeelGuard: [0, 0.55], Wave: [0, 0.6], Sole: [0, 0.35], Teeth: [0, 0.6], Tongue: [0.6, 0.5] };
+const SURFACE = { Lid: [1, 0.04], Arms: [1, 0.12], Legs: [1, 0.12], Nails: [0.6, 0.75], Shoe: [0, 0.2], ToeGuard: [0, 0.55], HeelGuard: [0, 0.55], Wave: [0, 0.6], Sole: [0, 0.35], Teeth: [0, 0.6], Tongue: [0.6, 0.5] };
 
 /** 複製幾何（頂點資料共用），再加上這名球員的顏色：tone＝底色＋遮蔽、surf＝表面性質 */
 function paint(src, hex, name) {
@@ -55,7 +55,7 @@ function paint(src, hex, name) {
 export function createHeroBody(hero, { style, info, bones, skeleton, add, own }) {
   const P = hero.parts;
   const colors = {
-    Lid: info.skin, Lash: `#${new THREE.Color(info.hairColor).multiplyScalar(0.18).getHexString()}`, Brow: `#${new THREE.Color(info.hairColor).multiplyScalar(0.55).getHexString()}`,
+    Lid: info.skin, Lash: `#${new THREE.Color(info.hairColor).multiplyScalar(0.18).getHexString()}`, Brow: `#${new THREE.Color(info.hairColor).multiplyScalar(0.62).getHexString()}`,
     Teeth: '#fffaf5', Tongue: '#e2706c', Arms: info.skin, Legs: info.skin, Nails: '#f6b9a8', Collar: style.trim, Kneepad: style.pad, Socks: style.socks, SockBand: style.jersey,
     Shoe: style.shoe, ToeGuard: style.jersey, HeelGuard: style.jersey, Wave: style.accent, Eyestay: style.jersey, ShoeTongue: style.shoe, Sole: '#f7f7f4', Outsole: style.sole, Laces: '#fbfbf6', Tie: style.accent,
     // 描邊外殼（減面替身）：貼圖部位用代表色

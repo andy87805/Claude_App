@@ -49,7 +49,7 @@ def side_tail():
     """葵衣：側分斜瀏海、單邊側馬尾"""
     h = Fine(11)
     r = h.r
-    h.cap(0.5, lambda az: np.interp(abs(az), [0, 50, 66, 76, 112, 128, 145, 180], [24, 20, 12, 8, 6, -14, -30, -32]))
+    h.cap(0.5, lambda az: np.interp(abs(az), [0, 50, 66, 80, 98, 112, 126, 145, 180], [24, 18, 8, 0, -1, -10, -26, -33, -34]), 64)
     knot = np.array(TAILS["Side"][0], float)
     # 所有頭髮沿頭皮弧線收向髮圈：髮根 → 後腦的轉折點 → 髮圈
     unit = lambda p: p / np.linalg.norm(p)
@@ -65,11 +65,11 @@ def side_tail():
             d = unit(a * (1 - t) ** 2 + w * 2 * t * (1 - t) + goal * t * t)
             path.append(HC + d * (HR + off + 0.55 * np.sin(np.pi * t) * min(1, far * 2)))
         path[-1] = knot + r.normal(0, 0.18, 3)
-        h.clump(path, wd, th, taper=0.38, seg=9, ring=ring)
+        h.clump(path, wd, th, taper=0.38, seg=9, ring=ring, root=0.08)
 
     # 髮際線：太陽穴 → 耳朵上緣 → 頸後
     line_az = np.array([-70, -84, -100, -114, -128, -150, -180, -205, -222, -236, -250, -262, -276, -290.0])
-    line_el = np.array([16, 10, 8, 3, -18, -29, -31, -29, -20, 0, 8, 10, 14, 20.0])
+    line_el = np.array([12, 3, 0, -9, -25, -32, -33, -32, -26, -12, -1, 2, 8, 16.0])
     for n, wd, th, off, lift, ring in ((22, 1.55, 0.30, 0.75, 0, 6), (17, 1.6, 0.26, 1.0, 26, 6), (26, 0.8, 0.18, 1.2, 9, 6), (14, 0.16, 0.10, 1.38, 4, 3)):
         for k in range(n):
             u = (k + 0.5 + h.j(0.25)) / n * (len(line_az) - 1)

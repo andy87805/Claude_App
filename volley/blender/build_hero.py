@@ -25,7 +25,7 @@ OUT = os.path.join(HERE, "..", "assets", "models", "hero_aoi.glb")
 # 描邊外殼：部位 → 顏色群組，以及各群組的面數
 OUTLINED = {"Arms": "Skin", "Legs": "Skin", "Jersey": "Jersey", "Shorts": "Shorts", "Kneepad": "Kneepad", "Socks": "Socks", "Shoe": "Socks", "Sole": "Socks", "Collar": "Socks"}
 SHELL = {"Skin": 6500, "Jersey": 2600, "Shorts": 1300, "Kneepad": 700, "Socks": 2400}
-NECK = 1.9  # 頭往下移幾公分
+NECK = 3.4  # 頭往下移幾公分
 
 # 部位：(函式, 取樣框（只做左半）, 間距, 單邊面數, 法線柔化)
 SIDES = {
@@ -54,7 +54,6 @@ def make_side(name):
 def make_whole(name):
     fn, lo, hi, step, tris, soft = {
         "Shorts": (H.shorts, (-22, 62, -16), (22, 103, 14), 0.32, 5200, 1.6),
-        "Collar": (H.collar, (-11, 122, -13), (11, 135, 8), 0.2, 1600, 0.12),
     }[name]
     v, f = mesh(fn, lo, hi, step)
     v, f = decimate(v, f, tris)
@@ -95,7 +94,7 @@ def relax(v, f, x, times):
 
 
 def make_face(_):
-    return "Face", F.build(0.15, 11000)
+    return "Face", F.build(0.15, 9600)
 
 
 def job(a):
@@ -146,11 +145,12 @@ def cavity(v, n, f):
 
 def main():
     t0 = time.time()
-    jobs = [("jersey", "Jersey"), ("face", "Face"), ("side", "Arms"), ("whole", "Shorts"), ("whole", "Collar"), ("bands", "")]
+    jobs = [("jersey", "Jersey"), ("face", "Face"), ("side", "Arms"), ("whole", "Shorts"), ("bands", "")]
     jobs += [("side", n) for n in SIDES if n != "Arms"]
     with ProcessPoolExecutor(4, mp_context=get_context("spawn")) as ex:
         res = dict(ex.map(job, jobs))
     head, bits, eyes = res.pop("Face")
+    res["Collar"] = H.collar()
     res["Nails"] = H.both_sides(H.nails())
     res["Laces"] = H.both_sides(H.laces())
     (hv, hn, hf, huv, hw, thin), ties = hero_hair.side_tail()
@@ -213,12 +213,15 @@ def main():
     # 臉與五官（會變形）
     v, n, f = head["v"], head["n"], head["f"]
     ao = occlusion(v, n, k=0.85) * under_hair(v, n)
-    ao = np.where(head["socket"] | head["inner"], 0.55, ao)
+    # 臉的正面不要髒髒的遮蔽，只留瀏海淡淡的影子
+    k = F.on_face(v)
+    ao = ao * (1 - k) + (1 - 0.35 * (1 - under_hair(v, n))) * k
+    ao = np.where(head["inner"], 0.55, np.where(head["socket"], 0.96, ao))
     shell("Skin", v, n, f, B.weights(v))
     skinned("Head", [prim("Head", v, n, f, B.weights(v), head["uv"], ao, head["inner"] * 1.0 + head["socket"] * 0.5, head["morph"])])
     prims = []
     for k, p in bits.items():
-        a = under_hair(p["v"], p["n"]) if k == "Lid" else None
+        a = 1 - 0.35 * (1 - under_hair(p["v"], p["n"])) if k == "Lid" else None
         prims.append(prim(k, p["v"], p["n"], p["f"], head_w(len(p["v"])), ao=a, morph=p["morph"]))
     skinned("Bits", prims)
     skinned("Eyes", [prim("Eyes", eyes["v"], eyes["n"], eyes["f"], head_w(len(eyes["v"])), eyes["uv"])])

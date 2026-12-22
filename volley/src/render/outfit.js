@@ -157,27 +157,31 @@ export function heroFaceTexture(info) {
     g.restore();
   };
   for (const s of [-1, 1]) {
-    glow(s * 4.5, 146.9, 2.3, 1.5, '255,118,104', 0.30); // 腮紅
-    glow(s * 3.7, 150.5, 2.6, 1.0, '214,112,96', 0.26); // 眼影
-    glow(s * 5.2, 148.6, 1.0, 1.0, '222,110,96', 0.24);
+    glow(s * 4.15, 146.4, 1.9, 1.15, '255,120,112', 0.26); // 腮紅
+    glow(s * 3.4, 150.0, 2.4, 0.7, '230,130,116', 0.12); // 眼影
     glow(s * 7.6, 149, 1.4, 2.4, '240,120,104', 0.3); // 耳朵透紅
   }
-  glow(0, 146.8, 1.0, 0.7, '255,125,108', 0.24); // 鼻頭
-  glow(0, 141.9, 1.8, 1.0, '240,130,112', 0.16);
-  glow(0, 147.2, 0.24, 0.32, '255,255,255', 0.75); // 鼻尖高光
+  glow(0, 146.7, 0.55, 0.34, '236,120,104', 0.34); // 鼻頭
+  glow(0.05, 147.35, 0.17, 0.22, '255,255,255', 0.7); // 鼻尖高光
   // 嘴唇
-  const MW = 1.36, lip = (x) => 144.15 - 0.09 * Math.exp(-((x / MW / 0.22) ** 2)) + 0.10 * (x / MW) ** 2;
+  const MW = 1.18, lip = (x) => 144.25 - 0.09 * Math.exp(-((x / MW / 0.22) ** 2)) + 0.10 * (x / MW) ** 2;
   const xs = Array.from({ length: 41 }, (_, i) => (-1 + i / 20) * MW * 0.98);
   const arch = (x) => Math.max(0, 1 - (x / MW) ** 2) ** 0.6;
   g.save();
   g.filter = `blur(${cm(0.07)}px)`;
   g.beginPath();
-  xs.forEach((x, i) => g[i ? 'lineTo' : 'moveTo'](fx(x), fy(lip(x) + 0.42 * arch(x) * (1 - 0.35 * Math.exp(-((x / 0.18) ** 2))))));
-  for (const x of [...xs].reverse()) g.lineTo(fx(x), fy(lip(x) - 0.60 * arch(x)));
+  xs.forEach((x, i) => g[i ? 'lineTo' : 'moveTo'](fx(x), fy(lip(x) + 0.26 * arch(x) * (1 - 0.35 * Math.exp(-((x / 0.18) ** 2))))));
+  for (const x of [...xs].reverse()) g.lineTo(fx(x), fy(lip(x) - 0.42 * arch(x)));
   g.closePath();
-  g.fillStyle = 'rgba(226,104,98,0.42)'; g.fill();
+  g.fillStyle = 'rgba(228,112,106,0.30)'; g.fill();
   g.restore();
-  glow(0, 143.74, 0.6, 0.17, '255,240,235', 0.6); // 下唇的光
+  // 唇縫：中間細、兩端稍重的一筆
+  const gap = (x) => 0.17 * Math.sqrt(Math.max(0, 1 - (x / MW) ** 2)) + 0.05; // 貼圖對應的是微張的嘴，要塗到開口外緣才看得到
+  g.beginPath();
+  xs.forEach((x, i) => g[i ? 'lineTo' : 'moveTo'](fx(x), fy(lip(x) + gap(x))));
+  for (const x of [...xs].reverse()) g.lineTo(fx(x), fy(lip(x) - gap(x)));
+  g.closePath(); g.fillStyle = 'rgba(150,54,54,0.9)'; g.fill();
+  glow(0, 143.93, 0.42, 0.09, '255,244,240', 0.55); // 下唇的光
   return toTexture(c);
 }
 
