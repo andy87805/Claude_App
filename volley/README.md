@@ -1,9 +1,10 @@
 # 青空排球（AOZORA VOLLEY）
 
 在瀏覽器裡玩的 3D 排球遊戲，跟電腦對打，只在本機玩。
-畫面用 three.js（WebGPU，不支援時自動改用 WebGL2），卡通渲染、描邊、泛光。
+隊伍、角色、場館、球、介面、音效都是原創，沒有使用任何動畫或其他遊戲的角色與素材。
+畫面用 three.js（WebGPU，不支援時自動改用 WebGL2）；球員與體育館由 `blender/` 的腳本產生，場館光照用 Cycles 預先烘焙。
 
-> 目前的角色是原創的替代角色（膠囊與球體組成）。第二部分會換成 VRoid 官方範例模型與 Mixamo 動作，並加上「載入自訂角色（VRM）」功能。
+> 還沒做：載入自訂角色（VRM）、連線對戰。
 
 ## 怎麼開
 
@@ -22,16 +23,18 @@
 
 | 動作 | 按鍵 |
 |---|---|
-| 移動 | W A S D（依鏡頭方向） |
+| 移動 | W A S D 或方向鍵（依鏡頭方向；注音輸入法開著也能用） |
 | 衝刺 | 按住 Shift（消耗體力） |
 | 瞄準 | 滑鼠指到地上的位置（白色準星） |
 | 擊球（接球／舉球／扣球／攔網） | 左鍵。依球的高度和你是否在空中自動判斷動作；時機越準評價越高（完美！／不錯／勉強） |
-| 發球 | 按住左鍵蓄力、放開發球；蓄力時按空白鍵＝跳發。發球前可用 A／D 沿底線移動 |
+| 發球 | 按住左鍵蓄力、放開發球；蓄力時按空白鍵＝跳發，要在蓄力條的亮區放開才會又快又準，放早放晚容易失誤。發球前可用 A／D 沿底線移動 |
 | 起跳 | 空白鍵 |
-| 魚躍 | 右鍵（消耗體力） |
+| 魚躍 | 右鍵（消耗體力）。撞到站著的隊友會把她撞倒 |
 | 暫停 | Esc |
 
-紅色虛線圈是球預計的落點。
+紅色虛線圈是球預計的落點。完美的扣球、攔網、跳發會有慢動作特寫。
+
+選單的「設定」可以調畫質（高／中／低）與音量。畫面不順時會自動降低解析度，還是不順就把畫質調低。
 
 ## 規則
 
@@ -46,7 +49,8 @@
 |---|---|
 | `?demo` | 只看兩支電腦隊伍對打 |
 | `?quickstart` | 跳過選單，直接用預設設定開打 |
-| `?debug` | 提供 `window.__volleyDebug.setMatchPoint(隊伍)` 測試結算畫面 |
+| `?quality=low` | 指定畫質（`low`／`medium`／`high`），不影響存檔的設定 |
+| `?debug` | 提供 `window.__volleyDebug` 給測試工具用 |
 
 ## 開發
 
@@ -56,11 +60,25 @@ npm test                         # 模擬與 AI 的單元測試（Node 22）
 node tools/smoke.mjs out.png     # 瀏覽器煙霧測試（AI 對打、比分有變）
 node tools/smoke.mjs --play out.png   # 真人操作：移動、發球
 node tools/smoke.mjs --menu out.png   # 選單 → 比賽 → 結算
+node tools/shots.mjs 輸出資料夾 high   # 固定機位截圖，並檢查繪圖量（≤250 次、≤80 萬三角形）
+node tools/view.mjs out.png "view=lineup"   # 單看角色或動作
+```
+
+重新產生模型（需要 Python 3.13 與 `pip install bpy==5.3.1 numpy scipy scikit-image pillow`）：
+
+```bash
+cd volley/blender
+python sample_mixamo.py   # 只有 Mixamo 動作檔有變時才需要
+python build_player.py    # → assets/models/player.glb
+python build_arena.py     # → assets/models/arena.glb 與光照貼圖（約 5～10 分鐘；--quick 為試看品質）
 ```
 
 - `src/sim/`：純邏輯模擬（固定 60 Hz、可重現的亂數），不碰畫面。
 - `src/ai/`：電腦球員。
-- `src/render/`：場景、卡通材質、角色、鏡頭、特效。
+- `src/render/`：場館、卡通材質、角色與動畫、鏡頭、特效、畫質設定。
+- `src/audio/`：音效合成（執行期用程式算出來，沒有錄音檔）。
+- `src/data/roster.js`：隊伍與球員資料。
+- `blender/`：產生球員與體育館的腳本。
 - `src/ui/`、`src/input/`：選單、HUD、鍵盤滑鼠。
 - `vendor/three/`：three.js 0.186.1（用 `tools/vendor.sh` 更新）。
 
@@ -69,6 +87,7 @@ node tools/smoke.mjs --menu out.png   # 選單 → 比賽 → 結算
 | 素材 | 來源 | 授權 |
 |---|---|---|
 | three.js 0.186.1 | https://threejs.org | MIT（見 `vendor/three/LICENSE`） |
-| 體育館、角色、球、特效 | 本專案以程式產生 | 本專案 |
+| 球員模型、髮型、排球動作、體育館、球、貼圖、音效 | 本專案以程式產生 | 本專案 |
+| 跑步、衝刺、側移、待命、歡呼、沮喪動作 | Adobe Mixamo（由使用者自己的帳號下載） | Mixamo 條款：可用在自己的作品裡，但不能把動作檔單獨散布 |
 
-第二部分加入 VRoid 範例模型與 Mixamo 動作時會補上它們的授權說明。
+`assets/incoming/` 是 Mixamo 的原始動作檔。如果要公開這個專案，先把這個資料夾移掉（遊戲執行時用不到）。

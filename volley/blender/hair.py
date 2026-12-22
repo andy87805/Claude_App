@@ -52,7 +52,7 @@ class Hair:
         n /= np.linalg.norm(n, axis=1, keepdims=True)
         self.add(v, np.array(f), np.array(uv), n, self.head_w(len(v)))
 
-    def clump(self, path, width, thick=0.45, out=None, tail=None, taper=0.62, seg=9, ring=8, v0=0.0):
+    def clump(self, path, width, thick=0.45, out=None, tail=None, taper=0.62, seg=8, ring=6, v0=0.0):
         """沿 path 掃掠扁橢圓截面；中段最寬、尾端收尖。"""
         path = np.asarray(path, float)
         t = np.linspace(0, 1, len(path))

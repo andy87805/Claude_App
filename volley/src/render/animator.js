@@ -1,45 +1,8 @@
 // 角色動畫：移動混合、排球動作、手臂 IK、頭髮彈簧。只讀模擬狀態，不改它。
 import * as THREE from 'three';
+import { locomotionWeights, chooseAction } from './action.js';
 
 const LOOPS = ['idle', 'run', 'sprint', 'back', 'left', 'right'];
-const HIT_CLIP = { receive: 'receive', set: 'set', spike: 'spike', serve: 'serve', block: 'block' };
-const HIT_LEN = { receive: 0.55, set: 0.55, spike: 0.55, serve: 0.75, block: 0.35 };
-
-/** 依地面速度（公尺/秒，角色自己的座標）算出各移動動作的權重。總和為 1 */
-export function locomotionWeights(forward, right) {
-  const sp = Math.hypot(forward, right);
-  const w = { idle: 0, run: 0, sprint: 0, back: 0, left: 0, right: 0 };
-  const move = Math.min(1, sp / 1.6);
-  w.idle = 1 - move;
-  if (sp < 1e-4) return w;
-  const f = forward / sp, r = right / sp;
-  const af = Math.abs(f), ar = Math.abs(r);
-  const sum = af + ar;
-  const fast = Math.min(1, Math.max(0, (sp - 4.8) / 1.6));
-  if (f > 0) { w.run = move * (af / sum) * (1 - fast); w.sprint = move * (af / sum) * fast; } else w.back = move * (af / sum);
-  if (r > 0) w.right = move * (ar / sum); else w.left = move * (ar / sum);
-  return w;
-}
-
-/** 由模擬狀態決定現在該播哪個全身動作；null＝只有移動動作 */
-export function chooseAction(p, time, extra = {}) {
-  if (p.state === 'dive') return { clip: 'dive', at: p.stateTime };
-  if (p.state === 'down') return p.knocked ? { clip: 'knocked', at: p.stateTime } : { clip: 'dive', at: 0.45 + p.stateTime };
-  const since = p.hitTime >= 0 ? time - p.hitTime : Infinity;
-  if (p.hitKind && since < HIT_LEN[p.hitKind]) return { clip: HIT_CLIP[p.hitKind], at: since };
-  if (extra.serving) return p.serveCharge > 0 ? { clip: 'serve_charge', at: p.serveCharge } : { clip: 'serve_hold', loop: true };
-  if (!p.onGround) {
-    if (extra.blocking) return { clip: 'block', at: p.stateTime };
-    if (extra.attacking) return { clip: 'spike_hold', at: p.stateTime };
-    return { clip: 'air', at: p.stateTime };
-  }
-  if (extra.mood === 'cheer') return { clip: 'cheer', loop: true };
-  if (extra.mood === 'sad') return { clip: 'sad', loop: true };
-  if (extra.anticipate === 'receive') return { clip: 'receive_hold', loop: true };
-  if (extra.anticipate === 'set') return { clip: 'set_hold', loop: true };
-  if (extra.ready && Math.hypot(p.vel.x, p.vel.z) < 0.6) return { clip: 'ready', loop: true };
-  return null;
-}
 
 const _v = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _m = new THREE.Quaternion();
 
@@ -74,6 +37,7 @@ export function createAnimator(root, bones, clips, seed = 0) {
   // 尾巴鏈：每節記住上一幀的世界位置，做彈簧
   const tails = [];
   const _tip = new THREE.Vector3();
+  const colliders = [{ bone: 'Neck', up: 0.03, r: 0.115 }, { bone: 'Neck', up: -0.1, r: 0.16 }, { bone: 'Spine2', up: 0, r: 0.17 }];
   function addTail(name) {
     const chain = [];
     for (let i = 0; bones[`Tail${name}${i}`]; i++) chain.push(bones[`Tail${name}${i}`]);
@@ -98,6 +62,13 @@ export function createAnimator(root, bones, clips, seed = 0) {
       t.prev.copy(t.cur);
       t.cur.add(vel).lerp(goal, Math.min(1, t.stiff * step));
       t.cur.y -= 0.0022 * step;
+      for (const c of colliders) { // 不要穿過脖子、頭和背
+        bones[c.bone].getWorldPosition(_b);
+        _b.y += c.up;
+        _v.copy(t.cur).sub(_b);
+        const d = _v.length();
+        if (d < c.r && d > 1e-5) t.cur.addScaledVector(_v, (c.r - d) / d);
+      }
       t.cur.sub(_a).normalize().multiplyScalar(t.len).add(_a);
       aimTail(t, goal);
     }

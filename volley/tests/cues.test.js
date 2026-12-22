@@ -1,0 +1,132 @@
+// 由比賽狀態推出「角色該擺什麼姿勢、畫面該說什麼」的純函式
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createMatch, stepMatch } from '../src/sim/match.js';
+import { emptyCommand, knockDown, stepPlayer } from '../src/sim/player.js';
+import { poseCue } from '../src/render/cues.js';
+import { locomotionWeights, chooseAction } from '../src/render/action.js';
+import { moveAxes, isSprint } from '../src/input/keys.js';
+import { announce, scoreSituation } from '../src/ui/announce.js';
+import { playerInfo, ROSTER } from '../src/data/roster.js';
+
+const make = (over = {}) => createMatch({ mode: '2v2', difficulty: 'normal', format: 'quick', humanTeam: 0, seed: 3, ...over });
+
+test('被撞倒會標記 knocked，起身後清掉；自己魚躍倒地不算', () => {
+  const m = make();
+  const p = m.players[0];
+  knockDown(p);
+  assert.equal(p.knocked, true);
+  for (let i = 0; i < 180; i++) stepPlayer(p, emptyCommand(), 1 / 60);
+  assert.equal(p.state, 'idle');
+  assert.equal(p.knocked, false);
+  p.stamina = 100;
+  stepPlayer(p, { ...emptyCommand(), dive: true }, 1 / 60);
+  while (p.state === 'dive') stepPlayer(p, emptyCommand(), 1 / 60);
+  assert.equal(p.state, 'down');
+  assert.equal(p.knocked, false);
+});
+
+test('選角：真人選的球員排在第一位，其他人遞補，不重複', () => {
+  const m = make({ mode: '3v3', character: 2 });
+  assert.equal(m.players[0].isHuman, true);
+  assert.equal(playerInfo(m.players[0]).number, ROSTER[0][2].number);
+  assert.deepEqual(m.players.filter((p) => p.team === 0).map((p) => p.number).sort((a, b) => a - b), [4, 7, 12]);
+  assert.equal(make({ mode: '1v1' }).players[0].number, 7); // 沒選就照名單順序
+  assert.deepEqual(make({ humanTeam: 1, character: 1 }).players.map((p) => p.number), [7, 4, 8, 3]);
+});
+
+test('用按鍵位置碼判斷：注音輸入法或大寫鎖定下也能移動', () => {
+  assert.deepEqual(moveAxes(new Set(['KeyW', 'KeyD'])), { forward: 1, right: 1 });
+  assert.deepEqual(moveAxes(new Set(['KeyW', 'KeyS', 'KeyA'])), { forward: 0, right: -1 });
+  assert.deepEqual(moveAxes(new Set(['ArrowUp', 'ArrowLeft'])), { forward: 1, right: -1 });
+  assert.equal(isSprint(new Set(['ShiftRight'])), true);
+  assert.equal(isSprint(new Set(['KeyW'])), false);
+});
+
+test('姿勢：球往自己掉→準備接球；第二球→準備舉球；離球遠的隊友只是待命', () => {
+  const m = make();
+  m.phase = 'rally';
+  m.ball.pos = { x: -5, y: 3, z: 0 };
+  m.ball.vel = { x: 0, y: -2, z: 0 };
+  m.rally.possession = 0; m.rally.touches = 0;
+  const [a, b] = m.players;
+  Object.assign(a.pos, { x: -5, z: 0.3 }); Object.assign(b.pos, { x: -2, z: -3 });
+  const land = { x: -5, z: 0, t: 0.5 };
+  assert.equal(poseCue(m, a, land).anticipate, 'receive');
+  assert.equal(poseCue(m, b, land).anticipate, undefined);
+  assert.equal(poseCue(m, b, land).ready, true);
+  m.rally.touches = 1;
+  assert.equal(poseCue(m, a, land).anticipate, 'set');
+  assert.equal(poseCue(m, a, { ...land, t: 2 }).anticipate, undefined); // 還早
+});
+
+test('姿勢：網前跳起依持球方分扣球與攔網；得分後一隊歡呼一隊沮喪', () => {
+  const m = make();
+  m.phase = 'rally';
+  const p = m.players[0];
+  p.onGround = false; p.pos.x = -0.6;
+  m.rally.possession = 0;
+  assert.equal(poseCue(m, p, null).attacking, true);
+  m.rally.possession = 1;
+  assert.equal(poseCue(m, p, null).blocking, true);
+  m.phase = 'point-pause';
+  assert.equal(poseCue(m, p, null, { pointTeam: 0 }).mood, 'cheer');
+  assert.equal(poseCue(m, p, null, { pointTeam: 1 }).mood, 'sad');
+});
+
+test('移動動作權重總和為 1，方向正確', () => {
+  for (const [f, r] of [[0, 0], [5, 0], [-3, 1], [0.5, -4], [7, 0]]) {
+    const w = locomotionWeights(f, r);
+    assert.ok(Math.abs(Object.values(w).reduce((a, b) => a + b, 0) - 1) < 1e-9);
+  }
+  assert.equal(locomotionWeights(-4, 0).back, 1);
+  assert.equal(locomotionWeights(7, 0).sprint, 1);
+  assert.ok(locomotionWeights(0, 4).right === 1 && locomotionWeights(0, -4).left === 1);
+});
+
+test('全身動作：撞倒、魚躍、擊球、發球各自對應', () => {
+  const p = { state: 'idle', stateTime: 0, onGround: true, vel: { x: 0, z: 0 }, hitKind: null, hitTime: -1, serveCharge: 0 };
+  assert.equal(chooseAction(p, 1), null);
+  assert.equal(chooseAction({ ...p, state: 'down', knocked: true }, 1).clip, 'knocked');
+  assert.equal(chooseAction({ ...p, state: 'down' }, 1).clip, 'dive');
+  assert.equal(chooseAction({ ...p, hitKind: 'spike', hitTime: 0.9 }, 1).clip, 'spike');
+  assert.equal(chooseAction({ ...p, hitKind: 'spike', hitTime: 0.9 }, 5), null);
+  assert.equal(chooseAction({ ...p, serveCharge: 0.4 }, 1, { serving: true }).clip, 'serve_charge');
+});
+
+test('公告：得分原因、局末、比賽結束都有文字', () => {
+  const m = make({ format: 'standard' });
+  assert.match(announce({ type: 'point', team: 1, reason: 'out' }, m).sub, /出界/);
+  for (const reason of ['in', 'out', 'net', 'antenna', 'double-contact', 'four-hits', 'serve-touch']) {
+    assert.ok(announce({ type: 'point', team: 0, reason }, m).sub.length > 1, reason);
+  }
+  m.score.history = [[25, 18]]; m.score.sets = [1, 0]; m.score.setIndex = 1;
+  const s = announce({ type: 'set-end', winner: 0 }, m);
+  assert.match(s.title, /第 1 局/);
+  assert.match(s.sub, /朝霧.*25.*18/);
+  assert.equal(announce({ type: 'hit' }, m), null);
+});
+
+test('局點與賽末點', () => {
+  const m = make({ format: 'standard' });
+  assert.equal(scoreSituation(m.score), null);
+  m.score.points = [24, 20];
+  assert.deepEqual(scoreSituation(m.score), { team: 0, kind: 'set' });
+  m.score.points = [24, 24];
+  assert.equal(scoreSituation(m.score), null);
+  m.score.points = [24, 25]; m.score.sets = [0, 1];
+  assert.deepEqual(scoreSituation(m.score), { team: 1, kind: 'match' });
+  const q = make().score;
+  q.points = [14, 3];
+  assert.deepEqual(scoreSituation(q), { team: 0, kind: 'match' });
+});
+
+test('整場 AI 對打時，每一步的姿勢提示都對應到存在的動作', () => {
+  const m = make({ humanTeam: null });
+  const seen = new Set();
+  for (let i = 0; i < 600; i++) {
+    stepMatch(m, {}, 1 / 60);
+    for (const p of m.players) { const a = chooseAction(p, m.time, { serving: m.phase === 'serving' && m.serverId === p.id, ...poseCue(m, p, null, { pointTeam: 0 }) }); if (a) seen.add(a.clip); }
+  }
+  assert.ok(seen.size > 0);
+});

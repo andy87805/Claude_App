@@ -36,6 +36,7 @@ function prepare(gltf) {
     return [name, {
       hair: h.Hair,
       flat: merge([...pick(FLAT), ...tie]),
+      shadow: mergeGeometries([byMat.Shadow, h.Shadow]),
       shell: merge([...pick([...FLAT, 'Face', 'Jersey', 'Shorts']), ['Hair', h.Hair], ...tie]),
     }];
   }));

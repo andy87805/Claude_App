@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>青空排球</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='15' fill='white' stroke='%23101828' stroke-width='2'/><path d='M3 12q13 2 20 17M16 1q-4 13 14 18' fill='none' stroke='%231f8f63' stroke-width='4'/></svg>">
 <link rel="stylesheet" href="./src/ui/style.css">
 <script type="importmap">
 {
@@ -18,8 +19,21 @@
 </head>
 <body>
 <canvas id="game"></canvas>
-<div id="ui"></div>
 <div id="fx"></div>
-<script type="module" src="./src/main.js"></script>
+<div id="ui"></div>
+<div id="boot" role="status">
+  <h1>青空排球</h1>
+  <div class="bar"><i></i></div>
+  <p>載入中…</p>
+</div>
+<script>
+// 主程式還沒載入前的錯誤也要看得懂
+window.bootFail = function (reason) {
+  var b = document.getElementById('boot');
+  b.className = 'failed';
+  b.querySelector('p').textContent = reason;
+};
+</script>
+<script type="module" src="./src/main.js" onerror="bootFail(location.protocol === 'file:' ? '瀏覽器不允許直接開啟這個檔案。\n請改按資料夾裡的「開始遊戲.cmd」。' : '遊戲程式載入失敗，請重新整理再試一次。')"></script>
 </body>
 </html>

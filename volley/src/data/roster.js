@@ -24,4 +24,11 @@ export const ROSTER = [
   ],
 ];
 
-export const playerInfo = (playerId) => ROSTER[Number(playerId[1])][Number(playerId.at(-1))];
+// 主審：沒有背號、隊徽的素色球衣
+export const REFEREE = {
+  style: { plain: true, jersey: '#dfeaf5', dark: '#b9cde2', trim: '#24406e', accent: '#24406e', shorts: '#1c2740', socks: '#1c2740', shoe: '#f4f4f4', sole: '#8a94a6', pad: '#ffdcc6', number: '#24406e', crest: 'mist' },
+  info: { number: 1, name: '主審', roman: '', hair: 'bob', hairColor: '#2e2a33', hairTip: '#5a5364', eye: '#5b6472', skin: '#ffdcc6', height: 1.02 },
+};
+
+/** 由模擬裡的球員（隊伍＋背號）找出球員資料 */
+export const playerInfo = (p) => ROSTER[p.team].find((r) => r.number === p.number);

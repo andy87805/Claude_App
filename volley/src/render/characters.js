@@ -4,10 +4,13 @@ import { TEAM_STYLE } from '../data/roster.js';
 import { loadPlayerModel, cloneSkeleton, toned } from './player-model.js';
 import { createAnimator } from './animator.js';
 import { toonTextured, toonPalette, toonHair, outlineMaterial } from './toon.js';
+import { SHADOW_LAYER, DETAIL_LAYER } from './layers.js';
 import { faceTexture, jerseyTexture, shortsTexture, MOODS } from './outfit.js';
 
 export { TEAM_STYLE };
 export { loadPlayerModel };
+
+const SHADOW_MATERIAL = new THREE.MeshBasicNodeMaterial();
 
 const TAIL_OF = { pony: ['Pony'], side: ['Side'], twin: ['TwinL', 'TwinR'] };
 
@@ -28,21 +31,29 @@ export function createCharacter(model, { style, info }) {
   };
   const owned = []; // 這個角色專屬、dispose 時要釋放的資源
   const own = (x) => { owned.push(x); return x; };
-  const faces = Object.fromEntries(MOODS.map((m) => [m, own(toonTextured(own(faceTexture(info, m)), { edge: -0.18, rim: 0.25 }))]));
+  const faceMaps = MOODS.map((m) => own(faceTexture(info, m)));
+  const faces = Object.fromEntries(MOODS.map((m, i) => [m, own(toonTextured(faceMaps[i], { edge: -0.5, rim: 0.2 }))]));
+  const solid = []; // 會出現在地板倒影裡的網格
   const add = (geo, mat) => {
     const m = new THREE.SkinnedMesh(geo, mat);
     m.bind(skeleton, new THREE.Matrix4());
-    m.frustumCulled = false;
+    m.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 1.8); // 含起跳與魚躍的範圍，不必每幀重算
     root.add(m);
     return m;
   };
-  add(own(toned(parts.flat, colors)), toonPalette());
   const face = add(model.face, faces.normal);
-  add(model.jersey, own(toonTextured(own(jerseyTexture(style, info)))));
-  add(model.shorts, own(toonTextured(own(shortsTexture(style, info)))));
-  add(parts.hair, own(toonHair(info.hairColor, info.hairTip)));
-  const shell = add(own(toned(parts.shell, colors)), outlineMaterial(0.0036, true));
-  shell.castShadow = true; // 影子只畫這一個合併過的網格
+  solid.push(
+    face,
+    add(own(toned(parts.flat, colors)), toonPalette()),
+    add(model.jersey, own(toonTextured(own(jerseyTexture(style, info))))),
+    add(model.shorts, own(toonTextured(own(shortsTexture(style, info))))),
+    add(parts.hair, own(toonHair(info.hairColor, info.hairTip))),
+  );
+  add(own(toned(parts.shell, colors)), outlineMaterial(0.0036, true)).layers.set(DETAIL_LAYER);
+  // 影子用低面數替身，只有燈光的攝影機看得到
+  const shadow = add(parts.shadow, SHADOW_MATERIAL);
+  shadow.castShadow = true;
+  shadow.layers.set(SHADOW_LAYER);
 
   const seed = info.number;
   const anim = createAnimator(root, bones, model.clips, seed);
@@ -50,7 +61,9 @@ export function createCharacter(model, { style, info }) {
   let blink = 1 + (seed % 5) * 0.7;
 
   return {
-    root, bones, face, animator: anim,
+    root, bones, face, faceMaps, animator: anim,
+    /** 遠處的人不必畫進地板倒影 */
+    setReflected(on) { for (const m of solid) m.layers.set(on ? 0 : DETAIL_LAYER); },
     /**
      * @param p 模擬裡的球員（pos 可換成插值後的位置）
      * @param extra {serving, lookAt, contact, attacking, blocking, anticipate, ready, mood, yaw}

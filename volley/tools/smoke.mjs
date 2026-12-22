@@ -1,87 +1,89 @@
-// 瀏覽器煙霧測試：起本機伺服器、開遊戲、截圖、收集 console error。
-// 用法：node tools/smoke.mjs [截圖路徑] [--play|--menu]
+// 瀏覽器煙霧測試：開遊戲、操作、截圖、收集 console error。
+// 用法：node tools/smoke.mjs [截圖路徑] [--play|--menu]；不給路徑就存到系統暫存資料夾
 import { createRequire } from 'node:module';
-import { spawn } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import os from 'node:os';
 import path from 'node:path';
+import { serve } from './serve.mjs';
 
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
-
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const { chromium } = createRequire(import.meta.url)('playwright');
 const args = process.argv.slice(2);
-const shot = args.find((a) => !a.startsWith('--')) ?? path.join(root, 'smoke.png');
 const mode = args.includes('--play') ? 'play' : args.includes('--menu') ? 'menu' : 'basic';
-const port = 8800 + Math.floor(Math.random() * 100);
-
-const server = spawn('python3', ['-m', 'http.server', String(port), '--bind', '127.0.0.1'], { cwd: root, stdio: 'ignore' });
+const shot = args.find((a) => !a.startsWith('--')) ?? path.join(os.tmpdir(), `volley-smoke-${mode}.png`);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const errors = [];
-let browser;
-let failed = false;
+let browser, failed = false;
 
 function check(cond, msg) {
   if (!cond) { failed = true; console.error('檢查失敗：' + msg); }
 }
 
+const srv = await serve();
 try {
-  await sleep(600);
   browser = await chromium.launch();
-  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   page.on('pageerror', (e) => errors.push(String(e)));
-  const query = mode === 'menu' ? '?debug' : mode === 'play' ? '?quickstart' : '?demo';
-  await page.goto(`http://127.0.0.1:${port}/index.html${query}`);
-  await page.waitForFunction(() => window.__volleyReady === true, null, { timeout: 30000 });
-  const backend = await page.evaluate(() => document.getElementById('ui').dataset.backend ?? '');
-  console.log('後端：' + (backend || '（未標示）'));
+  const query = mode === 'menu' ? '' : mode === 'play' ? '&quickstart' : '&demo';
+  await page.goto(`${srv.url}/index.html?debug&quality=low${query}`);
+  await page.waitForFunction(() => window.__volleyReady || document.querySelector('#boot.failed'), null, { timeout: 60000 });
+  check(await page.evaluate(() => !!window.__volleyReady), '遊戲沒有啟動：' + await page.textContent('#boot p'));
+  console.log('後端：' + await page.evaluate(() => document.getElementById('ui').dataset.backend));
 
   if (mode === 'basic') {
-    const hasMatch = await page.evaluate(() => !!window.__volleyMatch);
-    if (hasMatch) {
-      const read = () => page.evaluate(() => JSON.stringify([window.__volleyMatch.score.points, window.__volleyMatch.score.sets]));
-      const before = await read();
-      const t0 = await page.evaluate(() => window.__volleyMatch.time);
-      // 無頭瀏覽器用軟體繪圖，模擬比真實時間慢：最多等 60 秒
-      let after = before;
-      for (let i = 0; i < 60 && after === before; i++) { await sleep(1000); after = await read(); }
-      const t1 = await page.evaluate(() => window.__volleyMatch.time);
-      console.log(`比分 ${before} → ${after}（比賽時間 ${t0.toFixed(1)}s → ${t1.toFixed(1)}s）`);
-      check(before !== after, '60 秒內比分沒有變化（AI 沒在打球？）');
-    } else {
-      await sleep(1000);
-    }
+    // 無頭瀏覽器用軟體繪圖，模擬比真實時間慢：最多等 60 秒
+    await page.waitForFunction(() => window.__volleyMatch.score.points.some((p) => p > 0), null, { timeout: 60000 })
+      .catch(() => check(false, '60 秒內沒有人得分（AI 沒在打球？）'));
+    console.log(await page.evaluate(() => `比分 ${window.__volleyMatch.score.points}，比賽時間 ${window.__volleyMatch.time.toFixed(1)} 秒`));
+    check(await page.isVisible('.banner.show'), '得分後沒有公告');
   }
 
   if (mode === 'play') {
-    const id = await page.evaluate(() => window.__volleyMatch.humanId);
-    // 等到輪到人類發球（quickstart 讓人類先發）；發球前可沿底線移動
+    const me = () => page.evaluate(() => { const m = window.__volleyMatch; return { ...m.players.find((p) => p.id === m.humanId).pos }; });
     await page.waitForFunction(() => window.__volleyMatch.phase === 'serving', null, { timeout: 15000 });
     check(await page.evaluate(() => window.__volleyMatch.serverId === window.__volleyMatch.humanId), 'quickstart 應由人類先發球');
-    const p0 = await page.evaluate((i) => ({ ...window.__volleyMatch.players.find((p) => p.id === i).pos }), id);
-    await page.mouse.move(640, 300);
+    check(await page.isVisible('.charge.show'), '輪到自己發球時沒有顯示蓄力條');
+    const p0 = await me();
+    await page.mouse.move(480, 220);
     await page.keyboard.down('d'); await sleep(1000); await page.keyboard.up('d');
-    const p1 = await page.evaluate((i) => ({ ...window.__volleyMatch.players.find((p) => p.id === i).pos }), id);
+    const p1 = await me();
     check(Math.hypot(p1.x - p0.x, p1.z - p0.z) > 0.2, '按 D 一秒後人類球員沒有移動');
-    await page.mouse.move(640, 260);
+    await page.mouse.move(480, 200);
     await page.mouse.down(); await sleep(900); await page.mouse.up();
-    await sleep(300);
+    await page.waitForFunction(() => window.__volleyEvents.some((e) => e.type === 'hit' && e.kind === 'serve'), null, { timeout: 10000 })
+      .catch(() => check(false, '發球後沒有 hit 事件'));
+    check(await page.evaluate(() => window.__volleyDebug.audio.running), '操作過後音效沒有啟動');
     await page.screenshot({ path: shot.replace(/\.png$/, '') + '-rally.png' });
-    await sleep(300);
-    const hits = await page.evaluate(() => window.__volleyEvents.filter((e) => e.type === 'hit').length);
-    check(hits > 0, '發球後沒有 hit 事件');
-    await sleep(1500);
+    // Esc 暫停時比賽時間要停住，回選單後不能再被拉回比賽
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('.pause', { timeout: 5000 });
+    const t0 = await page.evaluate(() => window.__volleyMatch.time);
+    await sleep(600);
+    check(await page.evaluate(() => window.__volleyMatch.time) === t0, '暫停時比賽還在跑');
+    await page.click('text=回選單');
+    await page.waitForSelector('.menu', { timeout: 5000 });
   }
 
   if (mode === 'menu') {
-    await page.click('text=1v1');
+    await page.click('text=紫電學園');
+    await page.click('text=早川 紬希');
+    await page.click('text=1 對 1');
     await page.click('text=困難');
     await page.click('text=開始比賽');
-    await page.waitForFunction(() => window.__volleyMatch && window.__volleyMatch.phase !== undefined, null, { timeout: 10000 });
-    const cfg = await page.evaluate(() => window.__volleyMatch.config);
-    check(cfg.mode === '1v1' && cfg.difficulty === 'hard', '選單設定沒有傳到比賽：' + JSON.stringify(cfg));
-    await page.evaluate(() => window.__volleyDebug.setMatchPoint(0));
-    await page.waitForSelector('text=再來一場', { timeout: 60000 });
+    await page.waitForFunction(() => window.__volleyMatch, null, { timeout: 10000 });
+    const cfg = await page.evaluate(() => ({ ...window.__volleyMatch.config, number: window.__volleyMatch.players.find((p) => p.isHuman).number }));
+    check(cfg.mode === '1v1' && cfg.difficulty === 'hard' && cfg.humanTeam === 1 && cfg.number === 15, '選單設定沒有傳到比賽：' + JSON.stringify(cfg));
+    const win = async () => {
+      await page.evaluate(() => window.__volleyDebug.setMatchPoint(1));
+      await page.waitForSelector('text=再來一場', { timeout: 40000 });
+    };
+    await win();
+    const before = await page.evaluate(() => window.__volleyDebug.info());
+    await page.screenshot({ path: shot.replace(/\.png$/, '') + '-result.png' });
+    await page.click('text=再來一場');
+    await sleep(800);
+    await win();
+    const after = await page.evaluate(() => window.__volleyDebug.info());
+    check(after.geometries <= before.geometries && after.textures <= before.textures, `重開比賽後顯示資源變多：${JSON.stringify([before, after])}`);
   }
 
   await page.screenshot({ path: shot });
@@ -91,11 +93,12 @@ try {
   console.error(e);
 } finally {
   await browser?.close();
-  server.kill();
+  srv.close();
 }
 
 if (errors.length) {
   console.error('console error：\n' + errors.join('\n'));
   failed = true;
 }
+console.log(failed ? `${mode}：失敗` : `${mode}：通過`);
 process.exit(failed ? 1 : 0);

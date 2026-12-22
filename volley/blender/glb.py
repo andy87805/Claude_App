@@ -41,10 +41,10 @@ class Glb:
         return self.mats[name]
 
     def primitive(self, mat, v, n, f, uv=None, uv1=None, joints=None, weights=None, color=None):
-        """法線、權重、顏色用 8 位元存；位置與 UV 用 float32。"""
+        """權重與顏色用 8 位元存；位置、法線、UV 用 float32。"""
         a = {"POSITION": self.accessor(v.astype(np.float32), 34962, minmax=True)}
-        n8 = np.zeros((len(n), 3), np.float32) + n
-        a["NORMAL"] = self.accessor(n8.astype(np.float32), 34962)
+        if n is not None:
+            a["NORMAL"] = self.accessor(n.astype(np.float32), 34962)
         if uv is not None:
             a["TEXCOORD_0"] = self.accessor(uv.astype(np.float32), 34962)
         if uv1 is not None:

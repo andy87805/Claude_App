@@ -18,7 +18,7 @@ function toTexture(c) {
 const shadeHex = (hex, k) => `#${new THREE.Color(hex).multiplyScalar(k).getHexString()}`;
 
 // 臉的 UV：x ∈ [-9, 9] 公分、y ∈ [140.5, 158.5] 公分 → 512×512
-const S = 1024;
+const S = 768;
 const fx = (cm) => ((cm + 9) / 18) * S;
 const fy = (cm) => (1 - (cm - 140.5) / 18) * S;
 const cm = (v) => (v / 18) * S;
@@ -213,7 +213,7 @@ export function jerseyTexture(style, info) {
     const grad = g.createLinearGradient(0, 0, 0, H);
     grad.addColorStop(0, style.jersey); grad.addColorStop(0.62, style.jersey); grad.addColorStop(1, style.dark);
     g.fillStyle = grad; g.fillRect(0, 0, W, H);
-    if (style.crest === 'mist') {
+    if (style.plain) { /* 裁判：素色 */ } else if (style.crest === 'mist') {
       // 朝霧：下襬層層的霧與山稜
       for (let i = 0; i < 4; i++) {
         g.globalAlpha = 0.16 + i * 0.07;
@@ -239,6 +239,7 @@ export function jerseyTexture(style, info) {
       g.restore();
     }
     const line = style.crest === 'mist' ? style.dark : '#1d1038';
+    if (style.plain) { g.restore(); continue; }
     if (!back) {
       number(g, info.number, X(0), Y(110.5), u * 11.5, style.number, line);
       drawCrest(g, X(6.6), Y(121.6), u * 2.1, style);
@@ -269,7 +270,7 @@ export function shortsTexture(style, info) {
       g.fillStyle = style.jersey; g.fillRect(x - u * 1.6, 0, u * 3.2, H);
       g.fillStyle = style.trim; g.fillRect(x - s * u * 2.2 - u * 0.3, 0, u * 0.6, H);
     }
-    if (!back) number(g, info.number, (12.2) * u, H * 0.68, u * 4.6, style.number, style.shorts);
+    if (!back && !style.plain) number(g, info.number, (12.2) * u, H * 0.68, u * 4.6, style.number, style.shorts);
   }
   return toTexture(c);
 }

@@ -17,6 +17,7 @@ export function createPlayer({ id, team, number, isHuman, pos }) {
     onGround: true, stamina: STAMINA_MAX, winded: false,
     state: 'idle', stateTime: 0,
     hitKind: null, hitTime: -1, serveCharge: 0,
+    knocked: false, // 正因為被隊友撞倒而躺著
   };
 }
 
@@ -34,7 +35,7 @@ export function stepPlayer(p, cmd, dt) {
   if (p.state === 'dive') {
     if (p.stateTime >= DIVE_TIME) { setState(p, 'down'); p.vel.x = 0; p.vel.z = 0; }
   } else if (p.state === 'down') {
-    if (p.stateTime >= DOWN_TIME) setState(p, 'idle');
+    if (p.stateTime >= DOWN_TIME) { setState(p, 'idle'); p.knocked = false; }
   } else if (p.onGround) {
     // 魚躍
     if (cmd.dive && p.stamina >= DIVE_COST) {
@@ -91,4 +92,5 @@ export function knockDown(p) {
   p.vel.x = p.vel.z = 0;
   p.state = 'down';
   p.stateTime = 0;
+  p.knocked = true;
 }

@@ -263,10 +263,10 @@ def build(fast=False):
     s = 1.8 if fast else 1.0
     parts = {}
 
-    def make(name, fn, lo, hi, step, tris, loose=0.0, uv=None):
+    def make(name, fn, lo, hi, step, tris, loose=0.0, uv=None, soft=0.5):
         v, f = mesh(fn, lo, hi, step * s)
         v, f = decimate(v, f, tris)
-        n = grad_normals(fn, v)
+        n = grad_normals(fn, v, soft)  # soft 越大，卡通陰影的邊界越乾淨
         chunks = [(0, v, n, f)]
         if uv:
             fn_n = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
@@ -280,16 +280,16 @@ def build(fast=False):
         parts[name] = (v, np.concatenate(ns), np.concatenate(fs), np.concatenate(us), weights(v, loose, name in ("Jersey", "Collar")))
         print(f"{name:8s} {len(v):6d} 點 {off and sum(len(a) for a in fs):6d} 面")
 
-    make("Head", head, (-13, 125, -12), (13, 163, 13), 0.42, 9000)
-    make("Arms", arms, (-79, 118, -13), (79, 134, 8), 0.42, 9000)
-    make("Legs", legs, (-20, 10, -12), (20, 82, 10), 0.6, 3600)
-    make("Jersey", jersey, (-30, 82, -16), (30, 136, 14), 0.5, 9000, uv=(27, 84, 133))
-    make("Collar", collar, (-11, 122, -13), (11, 134, 8), 0.32, 1400)
-    make("Shorts", shorts, (-22, 62, -16), (22, 103, 14), 0.5, 5000, loose=1.5, uv=(20, 62, 101))
-    make("Kneepad", kneepad, (-16, 38, -10), (16, 57, 9), 0.5, 1800)
-    make("Socks", socks, (-14, 2, -10), (14, 31, 5), 0.42, 2600)
-    make("Shoe", shoe, (-14, 0, -11), (14, 12.5, 15), 0.42, 3000)
-    make("Sole", sole, (-14, -1, -11), (14, 5, 15), 0.42, 1400)
+    make("Head", head, (-13, 125, -12), (13, 163, 13), 0.42, 5600)
+    make("Arms", arms, (-79, 118, -13), (79, 134, 8), 0.42, 5600, soft=0.7)
+    make("Legs", legs, (-20, 10, -12), (20, 82, 10), 0.6, 2400, soft=1.0)
+    make("Jersey", jersey, (-30, 82, -16), (30, 136, 14), 0.5, 5000, uv=(27, 84, 133), soft=2.2)
+    make("Collar", collar, (-11, 122, -13), (11, 134, 8), 0.32, 900)
+    make("Shorts", shorts, (-22, 62, -16), (22, 103, 14), 0.5, 2600, loose=1.5, uv=(20, 62, 101), soft=1.8)
+    make("Kneepad", kneepad, (-16, 38, -10), (16, 57, 9), 0.5, 1400)
+    make("Socks", socks, (-14, 2, -10), (14, 31, 5), 0.42, 1300, soft=0.9)
+    make("Shoe", shoe, (-14, 0, -11), (14, 12.5, 15), 0.42, 1900)
+    make("Sole", sole, (-14, -1, -11), (14, 5, 15), 0.42, 800)
     # 臉：頭部正面拆成自己的材質，方便執行期畫眼睛與表情
     v, n, f, _, w = parts.pop("Head")
     c, fnn = v[f].mean(1), n[f].mean(1)

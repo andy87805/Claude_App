@@ -31,9 +31,12 @@ export function createMatch(config) {
   const size = TEAM_SIZE[config.mode];
   const players = [];
   for (const team of [0, 1]) {
+    // 真人選的球員排第一，其餘照名單遞補
+    const pick = config.humanTeam === team ? config.character ?? 0 : 0;
+    const numbers = [NUMBERS[team][pick], ...NUMBERS[team].filter((_, i) => i !== pick)];
     for (let i = 0; i < size; i++) {
       players.push(createPlayer({
-        id: `t${team}p${i}`, team, number: NUMBERS[team][i],
+        id: `t${team}p${i}`, team, number: numbers[i],
         isHuman: config.humanTeam === team && i === 0,
         pos: homePosition(team, i, size),
       }));
@@ -72,7 +75,7 @@ function placeForServe(m) {
     const i = m.serveOrder[p.team].indexOf(p.id);
     Object.assign(p.pos, homePosition(p.team, i, m.size));
     p.vel = { x: 0, y: 0, z: 0 };
-    p.onGround = true; p.state = 'idle'; p.stateTime = 0; p.serveCharge = 0;
+    p.onGround = true; p.state = 'idle'; p.stateTime = 0; p.serveCharge = 0; p.knocked = false;
     p.facing = p.team === 0 ? 0 : Math.PI;
   }
   const s = byId(m, m.serverId);

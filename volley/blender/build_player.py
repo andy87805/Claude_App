@@ -7,11 +7,13 @@ import sys
 
 import bpy
 import numpy as np
+from scipy.spatial import cKDTree
 
 import body
 import hair
 import moves
 from glb import Glb
+from sdf import decimate
 from skeleton import J, NAMES, PARENT, POS, ROT, continuous, local_from_world, mixamo_clip, quat, world_rest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -55,8 +57,19 @@ def main():
         j, q = body.pack(w)
         return g.primitive(g.material(mat), v / 100, n, f, uv=uv, joints=j, weights=q)
 
+    def shadow(src, tris):
+        """影子專用的低面數替身：把幾個部位併起來減面，權重取最近的原始頂點。"""
+        v = np.concatenate([p[0] for p in src])
+        w = np.concatenate([p[4] for p in src])
+        off = np.cumsum([0] + [len(p[0]) for p in src[:-1]])
+        f = np.concatenate([p[2] + o for p, o in zip(src, off)])
+        lv, lf = decimate(v, f, tris)
+        i = cKDTree(v).query(lv)[1]
+        return lv, None, lf, np.zeros((len(lv), 2)), w[i]
+
     parts = body.build("--fast" in sys.argv)
-    skinned("Body", [prim(k, p) for k, p in parts.items()])
+    low = shadow([p for k, p in parts.items() if k not in ("Collar", "Sole")], 3600)
+    skinned("Body", [prim(k, p) for k, p in parts.items()] + [prim("Shadow", low)])
     st, ties = hair.styles()
     for k, h in st.items():
         prims = [prim("Hair", h)]
@@ -67,6 +80,7 @@ def main():
                     a.append(b)
                 off += len(t[0])
             prims.append(prim("Tie", tuple(np.concatenate(a) for a in acc)))
+        prims.append(prim("Shadow", shadow([h], 1100)))
         skinned("Hair_" + k, prims)
         print("髮型", k, len(h[2]), "面")
 

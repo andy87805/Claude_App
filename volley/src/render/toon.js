@@ -9,18 +9,18 @@ import {
 export const toonLight = {
   dir: uniform(new THREE.Vector3(-0.45, 0.8, 0.4).normalize()),
   tint: uniform(new THREE.Color('#fffaf0')),
-  shade: uniform(new THREE.Color('#cdb4d2')), // 陰影偏暖紫；再配合下面的加飽和，皮膚才不會發灰
+  shade: uniform(new THREE.Color('#d6bccb')), // 陰影偏暖紫；再配合下面的加飽和，皮膚才不會發灰
   rim: uniform(new THREE.Color('#fff3d6')),
 };
 
 /** 對任意底色節點套用卡通光照 */
-export function toonShade(base, { edge = 0.02, soft = 0.035, shade = toonLight.shade, rim = 0.55 } = {}) {
+export function toonShade(base, { edge = -0.04, soft = 0.05, shade = toonLight.shade, rim = 0.55 } = {}) {
   const N = normalWorld.normalize();
   const V = cameraPosition.sub(positionWorld).normalize();
   const ndl = dot(N, toonLight.dir);
   const lit = smoothstep(float(edge - soft), float(edge + soft), ndl);
   const deep = smoothstep(float(-0.75), float(-0.55), ndl).mul(0.18).add(0.82); // 背光最深處再暗一階
-  const shaded = pow(base.max(0.0001), vec3(1.0, 1.32, 1.22)).mul(shade).mul(deep).mul(0.86);
+  const shaded = pow(base.max(0.0001), vec3(1.0, 1.24, 1.18)).mul(shade).mul(deep).mul(0.92);
   const col = mix(shaded, base.mul(toonLight.tint), lit);
   const fres = float(1).sub(dot(N, V).max(0));
   const edgeLight = smoothstep(0.66, 0.78, fres).mul(smoothstep(-0.35, 0.5, dot(N, toonLight.dir).add(N.y.mul(0.35)))).mul(rim);
@@ -47,7 +47,7 @@ export function toonHair(root, tip) {
   const m = new THREE.MeshBasicNodeMaterial();
   const t = uv().y;
   const base = mix(color(root), color(tip), smoothstep(0.35, 1.0, t));
-  const strand = sin(uv().x.mul(18.85).add(positionLocal.x.mul(0))).mul(0.05);
+  const strand = sin(uv().x.mul(18.85)).mul(0.05);
   const band = normalView.y.add(strand);
   const ring = smoothstep(0.36, 0.42, band).mul(float(1).sub(smoothstep(0.5, 0.56, band))).mul(float(1).sub(smoothstep(0.45, 0.7, t)));
   const lit = toonShade(base, { edge: 0.12, soft: 0.05, rim: 0.7 });
