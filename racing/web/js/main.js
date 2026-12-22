@@ -16,6 +16,7 @@ import { Input, PlayerDriver } from './input.js';
 import { AIDriver } from './ai.js';
 import { WheelScreen } from './wheelscreen.js';
 import { REAL_TEX, photorealMaterials, weatherBuildings, photorealSky, placePeople, buildBanks, plantVegetation, FilmComposer, DriverRig, HANDS } from './real/index.js';
+import { TiltSensor } from './tilt.js';
 import { AdaptiveScale } from './adaptive.js';
 import { Menu } from './menu.js';
 import { applyTheme } from './menutheme.js';
@@ -32,7 +33,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 const isTouch = matchMedia('(pointer: coarse)').matches;
 const DEFAULTS = {
   timeTrial: false, laps: 5, aiCount: 9, aiSkill: 0.95, tc: true, abs: true, autoGears: true, steerAssist: true,
-  quality: isTouch ? 0 : 1, volume: 0.8, playerTeam: 0, cameraMode: 3, padSteerSens: 1, padDeadzone: 0.06, track: 'apex', ghost: true,
+  quality: isTouch ? 0 : 1, volume: 0.8, playerTeam: 0, cameraMode: 3, padSteerSens: 1, padDeadzone: 0.06, track: 'apex', ghost: true, touchSteer: 'buttons', tiltSens: 1,
 };
 const KEY = 'apex-formula-settings';
 function loadSettings() {
@@ -352,7 +353,42 @@ function showGhost() {
   if (race.ghost) ghostView.setTeam(race.ghost.team);
 }
 
+// ------------------------------------------------------------ 傾斜手機轉向
+const TILT_WHY = {
+  denied: '沒有取得感應器權限，已改回按鈕。',
+  silent: '這裡讀不到手機的感應器，已改回按鈕。請用 Safari 或 Chrome 開遊戲連結。',
+};
+if (isTouch) {
+  Input.tilt = new TiltSensor();
+  let was = 'off';
+  Input.tilt.onChange = (state) => {
+    // 讀得到資料時才收起左右按鈕：不管哪裡出錯，都還有按鈕可以開
+    $('#touch').classList.toggle('tilt', state === 'on');
+    if (state === 'on') { Input.touch.left = Input.touch.right = false; for (const b of document.querySelectorAll('#touch .l button')) b.classList.remove('on'); }
+    if (was === 'on' && state === 'silent') flash('讀不到傾斜資料，先用按鈕轉向');
+    was = state;
+  };
+}
+/** 啟動感應器，要在點按的當下呼叫。選項選「傾斜手機」以外時不做事 */
+function startTilt() {
+  if (!Input.tilt || settings.touchSteer !== 'tilt') return Promise.resolve('off');
+  return Input.tilt.start();
+}
+function tiltForRace() { startTilt().then((s) => { if (TILT_WHY[s] && settings.touchSteer === 'tilt') flash(TILT_WHY[s]); }); }
+function chooseSteer() {
+  menu.phoneNote('');
+  if (settings.touchSteer !== 'tilt') { if (Input.tilt) Input.tilt.stop(); return; }
+  startTilt().then((s) => {
+    if (!TILT_WHY[s]) return;
+    Input.tilt.stop();
+    settings.touchSteer = 'buttons';
+    saveSettings();
+    menu.phoneNote(TILT_WHY[s]);
+  });
+}
+
 function startRace() {
+  tiltForRace();
   audioCtx.resume();
   showScreen('hud');
   race.beginCountdown();
@@ -450,13 +486,14 @@ function loop(now) {
   requestAnimationFrame(loop);
   const t0 = performance.now();
   renderer.info.reset();
-  const dt = Math.min(0.1, (now - lastTime) / 1000);
+  const dt = Math.min(0.1, (now - lastTime) / 1000), away = now - lastTime > 500; // away：剛從別的 App 回來
   adapt(now - lastTime);
   lastTime = now;
   Input.poll();
   const inRace = race.phase === 'countdown' || race.phase === 'racing';
 
   if (Input.pause && (inRace || paused)) togglePause();
+  if (Input.tilt) Input.tilt.tick(inRace && !paused && !away);
   if (Input.key('KeyF') && !perf.held) perf.toggle();
   perf.held = Input.key('KeyF');
   if (!paused) {
@@ -550,10 +587,12 @@ function setupUI() {
     },
     volume: (v) => gameAudio.setVolume(v),
     pad: (key, v) => { Input.pad[key] = v; },
+    touch: isTouch,
+    tilt: (v) => { if (Input.tilt) Input.tilt.sens = v; },
     best: () => (records.best ? formatTime(records.best) : ''),
   });
 
-  $('#btn-resume').addEventListener('click', togglePause);
+  $('#btn-resume').addEventListener('click', () => { tiltForRace(); togglePause(); });
   $('#btn-restart').addEventListener('click', () => { paused = false; audioCtx.resume(); buildRace(); startRace(); });
   $('#btn-menu').addEventListener('click', () => { paused = false; audioCtx.resume(); buildRace(); showScreen('menu'); });
   $('#btn-again').addEventListener('click', () => { buildRace(); startRace(); });
@@ -575,6 +614,7 @@ function setupUI() {
 }
 
 function onSettingChanged(key) {
+  if (key === 'touchSteer') { chooseSteer(); return; }
   if (key === 'quality') { applyQuality(); renderer.compileAsync(scene, camera).catch(() => {}); return; }
   buildRace();
 }

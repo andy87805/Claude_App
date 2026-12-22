@@ -104,6 +104,7 @@ nav button:hover::after, nav button:focus-visible::after { opacity: 1; clip-path
 .seg button:hover { background: color-mix(in srgb, var(--team-ink) 14%, transparent); }
 .seg button[aria-pressed=true] { background: var(--team-ink); color: var(--team-paint); font-weight: 700; }
 .seg button:focus-visible { outline-offset: -5px; outline-color: var(--team-mark); }
+.note { margin: 0 0 10px; padding: 8px 12px; background: var(--team-mark); color: var(--team-mark-ink); border-radius: 3px; font-size: 14px; }
 .slider { display: grid; grid-template-columns: 124px 44px; gap: 8px; align-items: center; }
 .slider output { font: 600 17px var(--num); text-align: right; font-variant-numeric: tabular-nums; }
 input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 40px; margin: 0; background: none; cursor: pointer; --at: 0;
@@ -227,6 +228,10 @@ th { text-align: left; font-weight: 500; }
 #touch .l button { width: 86px; height: 86px; font-size: 28px; }
 #touch .r { position: absolute; right: 12px; bottom: 16px; display: flex; gap: 10px; align-items: flex-end; }
 #touch .r .gas { width: 86px; height: 120px; } #touch .r .brk { width: 86px; height: 86px; } #touch .r .drs { width: 64px; height: 50px; font-size: 14px; }
+/* 傾斜手機轉向：左右轉按鈕收起，兩隻拇指各管一個踏板 */
+#touch.tilt .l { display: none; }
+#touch.tilt .brk { position: fixed; left: 12px; bottom: 16px; width: 110px; height: 110px; }
+#touch.tilt .gas { width: 110px; height: 130px; }
 #touch .t { position: absolute; right: 12px; top: 50%; display: grid; gap: 8px; }
 #touch .t button { width: 64px; height: 44px; font-size: 14px; }
 

@@ -6,7 +6,8 @@ const $ = (s) => document.querySelector(s);
 const SKILL = { 0.88: '新手', 0.92: '業餘', 0.95: '職業', 0.99: '傳奇' };
 
 export class Menu {
-  /** o：{ settings, tracks, trackId, pickTrack(id), save(), changed(key), start(timeTrial), volume(v), pad(key, v), best() 最快圈文字或 '' } */
+  /** o：{ settings, tracks, trackId, pickTrack(id), save(), changed(key), start(timeTrial), volume(v), pad(key, v), best() 最快圈文字或 ''、
+   *  touch 是不是觸控裝置, tilt(v) 傾斜靈敏度 } */
   constructor(o) {
     this.o = o;
     this.el = $('#menu');
@@ -85,7 +86,7 @@ export class Menu {
 
   // ---------------------------------------------------------- 設定
   buildSettings() {
-    const { settings, save, changed, volume, pad } = this.o;
+    const { settings, save, changed, volume, pad, touch, tilt } = this.o;
     const seg = (id, key, values, fmt) => {
       const el = $('#opt-' + id);
       el.innerHTML = values.map((v) => `<button type="button" data-v="${v}">${fmt(v)}</button>`).join('');
@@ -93,10 +94,11 @@ export class Menu {
       el.addEventListener('click', (e) => {
         const b = e.target.closest('button');
         if (!b || b.getAttribute('aria-pressed') === 'true') return;
-        settings[key] = JSON.parse(b.dataset.v);
+        settings[key] = values.find((v) => String(v) === b.dataset.v);
         save(); sync(); changed(key);
       });
       sync();
+      return sync;
     };
     seg('laps', 'laps', [3, 5, 10, 20], (v) => v);
     seg('ai', 'aiCount', [3, 5, 9], (v) => v);
@@ -115,8 +117,18 @@ export class Menu {
       el.addEventListener('input', () => { settings[key] = +el.value; show(); save(); });
     };
     slider('volume', 'volume', volume);
+    $('#group-phone').hidden = !touch;
+    this.syncSteer = seg('touchSteer', 'touchSteer', ['buttons', 'tilt'], (v) => ({ buttons: '按鈕', tilt: '傾斜手機' }[v]));
+    slider('tiltsens', 'tiltSens', tilt);
     slider('padsens', 'padSteerSens', (v) => pad('steerSens', v));
     slider('paddz', 'padDeadzone', (v) => pad('deadzone', v));
+  }
+
+  /** 轉向方式被程式改掉時（例如沒有感應器）更新按鈕，並說明原因（空字串 = 不顯示） */
+  phoneNote(text) {
+    this.syncSteer();
+    $('#phone-note').textContent = text;
+    $('#phone-note').hidden = !text;
   }
 
   // ---------------------------------------------------------- 車隊：一排號碼牌

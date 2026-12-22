@@ -28,6 +28,8 @@ export const Input = {
   touch,
   /** 手把轉向：靈敏度（0.5–2）、死區（0–0.2），由選單設定 */
   pad: { steerSens: 1, deadzone: 0.06 },
+  /** 傾斜手機轉向的感應器（tilt.js 的 TiltSensor）；不是觸控裝置時是 null */
+  tilt: null,
   /** 每個畫面開頭呼叫 */
   poll() {
     const p = pad();
@@ -48,11 +50,16 @@ export const Input = {
   get pause() { return this.down('Escape', 'KeyP') || this.padDown(9); },
   get lookBack() { return keys.has('KeyB') || this.padHeld(11); },
   axes() {
-    const r = { throttle: 0, brake: 0, steer: 0, analog: false };
+    // analog：手把，全部直接用；tilt：轉向直接用，油門、煞車仍是按鈕，要平滑
+    const r = { throttle: 0, brake: 0, steer: 0, analog: false, tilt: false };
     if (keys.has('KeyW') || keys.has('ArrowUp') || touch.gas) r.throttle = 1;
     if (keys.has('KeyS') || keys.has('ArrowDown') || touch.brake) r.brake = 1;
     if (keys.has('KeyA') || keys.has('ArrowLeft') || touch.left) r.steer -= 1;
     if (keys.has('KeyD') || keys.has('ArrowRight') || touch.right) r.steer += 1;
+    if (this.tilt && this.tilt.state === 'on') {
+      r.tilt = true;
+      if (Math.abs(this.tilt.steer) > Math.abs(r.steer)) r.steer = this.tilt.steer;
+    }
     const p = pad();
     if (p) {
       const s = padSteer(p.axes[0] || 0, this.pad.steerSens, this.pad.deadzone);
@@ -89,7 +96,8 @@ export class PlayerDriver {
       c.digitalInput = false;
     } else {
       ({ steer, throttle, brake } = this.smooth.update(a, c, dt));
-      c.digitalInput = true;
+      if (a.tilt) steer = a.steer;
+      c.digitalInput = !a.tilt;
     }
     const input = {
       steer: clamp(steer, -1, 1), throttle, brake,

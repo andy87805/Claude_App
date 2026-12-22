@@ -16,7 +16,7 @@ for (const t of TEAMS) {
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const home = html.slice(html.indexOf('id="view-home"'), html.indexOf('id="view-settings"'));
 const set = html.slice(html.indexOf('id="view-settings"'), html.indexOf('id="view-controls"'));
-const OPTS = ['laps', 'ai', 'skill', 'tc', 'abs', 'autoGears', 'steerAssist', 'ghost', 'quality', 'volume', 'padsens', 'paddz'];
+const OPTS = ['laps', 'ai', 'skill', 'tc', 'abs', 'autoGears', 'steerAssist', 'ghost', 'quality', 'volume', 'padsens', 'paddz', 'touchSteer', 'tiltsens'];
 check(!/id="opt-/.test(home), '首頁沒有任何設定項目');
 check(OPTS.every((o) => set.includes(`id="opt-${o}"`)), `${OPTS.length} 項設定都在設定頁`);
 console.log(fails ? `\n${fails} 項失敗` : '\n全部通過');

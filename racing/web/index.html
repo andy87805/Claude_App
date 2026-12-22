@@ -56,6 +56,11 @@
           <div class="row"><div><b id="l-quality">畫質</b><span>畫面不順就調低一級</span></div><div class="seg" id="opt-quality" role="group" aria-labelledby="l-quality"></div></div>
           <div class="row"><div><b id="l-volume">音量</b><span>引擎、輪胎和風聲</span></div><div class="slider"><input type="range" id="opt-volume" aria-labelledby="l-volume" min="0" max="1" step="0.05"><output id="opt-volume-v"></output></div></div>
         </section>
+        <section class="group" id="group-phone" hidden><h3>手機</h3>
+          <div class="row"><div><b id="l-touchSteer">轉向方式</b><span>傾斜手機：像握方向盤一樣左右轉動手機</span></div><div class="seg" id="opt-touchSteer" role="group" aria-labelledby="l-touchSteer"></div></div>
+          <p class="note" id="phone-note" role="status" hidden></p>
+          <div class="row"><div><b id="l-tiltsens">傾斜靈敏度</b><span>越高，微微傾斜就轉越多</span></div><div class="slider"><input type="range" id="opt-tiltsens" aria-labelledby="l-tiltsens" min="0.5" max="2" step="0.05"><output id="opt-tiltsens-v"></output></div></div>
+        </section>
         <section class="group"><h3>手把</h3>
           <div class="row"><div><b id="l-padsens">轉向靈敏度</b><span>越高，輕推就轉越多</span></div><div class="slider"><input type="range" id="opt-padsens" aria-labelledby="l-padsens" min="0.5" max="2" step="0.05"><output id="opt-padsens-v"></output></div></div>
           <div class="row"><div><b id="l-paddz">搖桿死區</b><span>放開搖桿車會偏就調高</span></div><div class="slider"><input type="range" id="opt-paddz" aria-labelledby="l-paddz" min="0" max="0.2" step="0.01"><output id="opt-paddz-v"></output></div></div>
@@ -80,6 +85,7 @@
           <tr><th>顯示 fps</th><td><kbd>F</kbd></td><td></td></tr>
         </tbody>
       </table>
+      <p class="credit">用手機玩時，螢幕上有左右轉、油門和煞車按鈕；也可以在「設定」的「手機」改成傾斜手機轉向。</p>
       <p class="credit">天空、植物與地面素材來自 Poly Haven 和 ambientCG（CC0）。</p>
     </div>
   </div>
