@@ -46,6 +46,7 @@ export class Track {
     for (let i = 0; i < j.trees.length; i += 5) {
       this.trees.push({ pos: toWorld(j.trees[i], j.trees[i + 1], j.trees[i + 2]), scale: j.trees[i + 3], yaw: j.trees[i + 4] });
     }
+    this.treeCover = j.treeCover ?? 1; // 賽道旁樹林的覆蓋比例（1 = 整圈都是樹林；越小越開闊，露出草坡）
     this.people = j.people || []; // 觀眾與工作人員（Blender 座標，每 6 個數字一人，見 blender/buildings.py）；real/people.js 使用
     this.cornerNames = j.cornerNames || [];
     this.cornerIndices = j.cornerIndices || [];

@@ -88,6 +88,24 @@ for (const [id, [data, model]] of Object.entries(FILES)) {
     check(mb <= 4, `兩個檔案合計 ${mb.toFixed(2)} MB ≤ 4 MB`);
   }
 }
+// ---- 選單的賽道目錄
+console.log('賽道目錄');
+{
+  const { TRACKS, trackFor } = await import('../js/tracks.js');
+  check(TRACKS.map((t) => t.id).join() === 'apex,spielberg', '兩條賽道，第一條是預設');
+  for (const t of TRACKS) {
+    check('assets/' + FILES[t.id][0] === t.data && 'assets/' + FILES[t.id][1] === t.model, `${t.name} 的檔案路徑`);
+    const { center: C, count, step, cornerNames } = loadTrack(t.id), span = (k) => Math.max(...C.map((p) => p[k])) - Math.min(...C.map((p) => p[k]));
+    const n = [...t.outline.matchAll(/(-?[\d.]+) (-?[\d.]+)/g)].map((m) => [+m[1], +m[2]]), sp = (k) => Math.max(...n.map((p) => p[k])) - Math.min(...n.map((p) => p[k]));
+    check(Math.abs(sp(0) / sp(1) / (span('x') / span('z')) - 1) < 0.02 && t.outline.length < 1500, `${t.name} 的輪廓和賽道一致`);
+    check(t.info === `${(count * step / 1000).toFixed(2)} 公里，${cornerNames.length} 個彎，高低差 ${Math.round(span('y'))} 公尺`, `${t.name}：${t.info}`);
+  }
+  check(!/red bull|grand prix|ring|f1|circuit/i.test(TRACKS.map((t) => t.name + t.info).join()), '名稱只有地名');
+  check(trackFor({}, '').id === 'apex' && trackFor({ track: 'x' }, '#y').id === 'apex', '沒選過或不認得時用第一條');
+  check(trackFor({ track: 'spielberg' }, '').id === 'spielberg', '記得上次選的賽道');
+  check(trackFor({ track: 'apex' }, '#spielberg').id === 'spielberg', '存不了設定時改看網址的 #');
+}
+
 // ---- 賽車線
 console.log('賽車線');
 {

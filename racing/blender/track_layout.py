@@ -45,6 +45,7 @@ ROAD_WIDTH = 14.0   # 路寬（公尺）
 NAME = "Apex Valley Circuit"
 GRANDSTANDS = [(-110, 1), (-30, 1), (50, 1)]  # （離起終點線的公尺數，1 左／-1 右）
 TREE_MIN_DIST = 70.0    # 遠處的樹離賽道至少多遠
+TREE_COVER = None       # None = 整圈都有樹林
 RACING_LINE = None      # None = 網頁端原本的賽車線算法
 terrain_height = None   # None = 用公式產生丘陵
 

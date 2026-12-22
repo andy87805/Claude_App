@@ -122,7 +122,21 @@ export function assignMaterials(root, mats) {
   });
 }
 
-const FLAT = /^(Road|Kerb|Apron|Gravel|Grass|Terrain|StartLine|GridBox)/;
+const FLAT = /^(Road|Kerb|Apron|Gravel|Grass|Terrain|Mountains|StartLine|GridBox)/;
+
+/** 遠山：一片片深色的樹林夾著草地（離賽道 450 公尺以上，不需要貼圖細節） */
+function mountainMaterial(mesh) {
+  const p = mesh.geometry.attributes.position, n = mesh.geometry.attributes.normal, col = new Float32Array(p.count * 3), v = new THREE.Vector3();
+  const forest = new THREE.Color(0.022, 0.04, 0.018), meadow = new THREE.Color(0.115, 0.15, 0.055), c = new THREE.Color();
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i).applyMatrix4(mesh.matrixWorld);
+    const a = Math.sin(v.x / 173 + 1.3 * Math.sin(v.z / 241)) + Math.sin(v.z / 137 + 1.7 * Math.sin(v.x / 209)) + 0.6 * Math.sin((v.x + v.z) / 67);
+    const k = Math.min(1, Math.max(0, (a + 1.1 + v.y / 160 + (1 - n.getY(i)) * 3) / 0.9)); // 越高、越陡越多樹
+    c.copy(meadow).lerp(forest, k * k * (3 - 2 * k)).toArray(col, i * 3);
+  }
+  mesh.geometry.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return new THREE.MeshStandardMaterial({ name: 'Mountains', vertexColors: true, roughness: 1, metalness: 0 });
+}
 
 /** 設定賽道物件（陰影、樹林），回傳 { root, ground, props }（props：模板名稱 → 模板物件，已從場景移除） */
 export function setupTrack(gltf, mats, track, quality) {
@@ -151,6 +165,8 @@ export function setupTrack(gltf, mats, track, quality) {
   if (tree) {
     tree.removeFromParent(); // 樹林改由 real/plants.js 種
   }
+  const far = root.getObjectByName('Mountains');
+  if (far) far.material = mountainMaterial(far);
   // 起跑線與發車格線：11 個小網格合成一個
   const lines = root.children.filter((o) => o.isMesh && /^(StartLine|GridBox)/.test(o.name));
   if (lines.length > 1) {
@@ -160,6 +176,32 @@ export function setupTrack(gltf, mats, track, quality) {
     root.add(m);
   }
   return { root, ground, props };
+}
+
+/** 相鄰（中心相距 250 公尺內）的看台依材質合成一組：發車直線旁的三座本來各要七次 draw call。
+ * 要在種樹之後呼叫（種樹用每座看台各自的外框避開建築） */
+export function mergeStands(root, quality) {
+  const stands = root.children.filter((o) => /^Grandstand/.test(o.name)).map((o) => ({ o, c: new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3()) }));
+  while (stands.length) {
+    const near = [stands.shift()];
+    for (let i = 0; i < near.length; i++) {
+      for (let k = stands.length - 1; k >= 0; k--) if (stands[k].c.distanceTo(near[i].c) < 250) near.push(...stands.splice(k, 1));
+    }
+    if (near.length < 2) continue;
+    const byMat = new Map(), group = new THREE.Group();
+    group.name = near[0].o.name;
+    for (const { o } of near) {
+      o.traverse((m) => { if (m.isMesh) byMat.set(m.material, [...(byMat.get(m.material) || []), m.geometry.clone().applyMatrix4(m.matrixWorld)]); });
+      o.removeFromParent();
+    }
+    for (const [mat, geos] of byMat) {
+      const m = new THREE.Mesh(mergeGeometries(geos), mat);
+      m.receiveShadow = true; m.castShadow = quality > 0;
+      m.matrixAutoUpdate = false;
+      group.add(m);
+    }
+    root.add(group);
+  }
 }
 
 /** 影子專用圖層：主攝影機看不到，只有太陽的陰影攝影機會畫 */

@@ -85,9 +85,9 @@ export function placePeople(track, T, quality, height, bank = [], posts = []) {
   let s = 4242;
   const R = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
   const pick = ([a, b]) => a + Math.floor(R() * (b - a));
-  const cells = new Map(); // 40 m 一格，方便視錐剔除
+  const cells = new Map(); // 100 m 一格，方便視錐剔除
   const put = (x, y, z, yaw, kind, lit) => {
-    const key = Math.floor(x / 40) + ',' + Math.floor(z / 40);
+    const key = Math.floor(x / 100) + ',' + Math.floor(z / 100);
     if (!cells.has(key)) cells.set(key, { P: [], K: [], T: [], box: new THREE.Box3() });
     const c = cells.get(key), sc = kind === KIND.emptySeat ? 1 : 0.94 + R() * 0.12;
     c.P.push(x, y, z, yaw); c.K.push(kind, lit, sc, R() < 0.5 ? 1 : -1);

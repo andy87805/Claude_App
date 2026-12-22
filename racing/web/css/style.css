@@ -68,10 +68,15 @@ nav button::after { content: ''; position: absolute; inset: 3px; pointer-events:
   mask: linear-gradient(#000, #000) top / 100% 3px no-repeat, linear-gradient(#000, #000) left top / 3px 60% no-repeat, linear-gradient(#000, #000) right top / 3px 60% no-repeat; }
 nav button:hover::after, nav button:focus-visible::after { opacity: 1; clip-path: inset(0); }
 #menu nav button:focus-visible { outline: 0; }
-.circuit { display: grid; grid-template-columns: 84px 1fr; gap: 16px; align-items: center; }
-.circuit svg { width: 84px; height: 74px; fill: none; stroke: currentColor; stroke-width: 3px; stroke-linejoin: round; }
-.circuit path { vector-effect: non-scaling-stroke; } .circuit .start { stroke: var(--team-mark); stroke-width: 4px; }
-.circuit p { margin: 0; font-weight: 500; line-height: 1.4; } .circuit span { display: block; color: var(--team-dim); font-size: 13px; font-weight: 400; }
+.circuit { display: grid; gap: 8px; }
+.tracks { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 0 -10px; }
+.tracks button { display: grid; justify-items: start; gap: 8px; padding: 10px; border: 2px solid transparent; border-radius: 4px; background: none; font-weight: 500; line-height: 1.3; text-align: left; }
+.tracks button:hover { background: color-mix(in srgb, var(--team-ink) 14%, transparent); }
+.tracks button[aria-pressed=true] { border-color: var(--team-ink); }
+.tracks svg { width: 100%; max-width: 110px; height: 64px; fill: none; stroke: currentColor; stroke-width: 3px; stroke-linejoin: round; opacity: 0.55; }
+.tracks [aria-pressed=true] svg { opacity: 1; }
+.tracks path { vector-effect: non-scaling-stroke; } .tracks .start { stroke: var(--team-mark); stroke-width: 4px; }
+#track-info { margin: 0; color: var(--team-dim); font-size: 13px; }
 
 /* 車隊：號碼牌，選到的那張往上抽出來 */
 .numbers { position: absolute; left: var(--slab); right: 0; bottom: 0; display: flex; align-items: flex-end; gap: 6px;
@@ -113,7 +118,7 @@ kbd { display: inline-block; min-width: 28px; padding: 2px 7px; border: 2px soli
 .credit { color: var(--team-dim); font-size: 13px; margin: 18px 0 0; }
 
 /* 矮螢幕（橫拿手機、小筆電視窗） */
-@media (max-height: 640px) { .circuit { display: none; } #view-home { gap: 10px; } nav button { padding-block: 6px; } nav .cta { padding-block: 9px 10px; } #team-name { font-size: 18px; } }
+@media (max-height: 640px) { .tracks svg, #track-info { display: none; } .tracks button { padding: 5px 10px; justify-items: center; border-color: color-mix(in srgb, var(--team-ink) 35%, transparent); } #view-home { gap: 10px; } nav button { padding-block: 6px; } nav .cta { padding-block: 9px 10px; } #team-name { font-size: 18px; } }
 @media (max-height: 480px) { .entry { display: flex; align-items: center; gap: 10px; } #team-number { font-size: 60px; } .numbers { height: 70px; } .numbers button { height: 40px; } .numbers button[aria-pressed=true] { height: 54px; }
   #view-home { padding-block: 12px; } }
 @media (max-width: 760px) { .groups { grid-template-columns: 1fr; } }
@@ -121,6 +126,7 @@ kbd { display: inline-block; min-width: 28px; padding: 2px 7px; border: 2px soli
 @media (max-width: 700px) and (orientation: portrait) {
   .slab { inset: auto 0 0 0; width: 100%; height: 62%; border-right: 0; border-top: 6px solid var(--team-stripe); transition-property: height, background-color, color; }
   #menu:not([data-view=home]) .slab { width: 100%; height: 100%; }
+  .tracks button { grid-template-columns: auto 1fr; align-items: center; padding: 6px 8px; } .tracks svg { width: 40px; height: 34px; } #track-info { display: none; }
   .entry { display: flex; align-items: center; gap: 14px; } #team-number { font-size: 76px; } #view-home .wordmark { display: none; }
   .numbers { left: 0; bottom: 62%; padding-inline: 14px; } .numbers button { flex: 0 0 58px; }
   #loading.done { clip-path: inset(38% 0 0 0); }

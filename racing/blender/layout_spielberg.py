@@ -20,6 +20,7 @@ NAME = "Spielberg"
 GRANDSTANDS = [(-110, 1), (-30, 1), (50, 1), (535, 1), (1485, 1), (3655, 1)]
 TREE_MIN_DIST = 110.0
 RACING_LINE = "mincurv"
+TREE_COVER = 0.35        # 賽道旁大約三分之一有樹林，其餘是開闊的草坡
 
 START_S = 250.0      # 起終點線在第 250 公尺（build_track 的約定）
 MIN_RADIUS = 18.0    # 髮夾彎的中心線半徑；再小的話內側路緣石與緩衝帶會擠在一起，車速也會低得不像賽車

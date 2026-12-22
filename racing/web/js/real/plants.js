@@ -109,9 +109,9 @@ export function plantVegetation(track, root, T, quality, keepOut = []) {
   // 建築物佔用的格子（4 m）：不種樹
   const occ = new Set(), v = new THREE.Vector3(), ok = (x, z) => Math.floor(x / 4) * 100000 + Math.floor(z / 4);
   root.traverse((o) => {
-    if (!o.isMesh || /^(Road|Kerb|Apron|Grass|Gravel|Terrain|Wall|Fence|Tyre|Start|Grid|Shadow)/.test(o.name) || o.isInstancedMesh) return;
+    if (!o.isMesh || /^(Road|Kerb|Apron|Grass|Gravel|Terrain|Mountains|Wall|Fence|Tyre|Start|Grid|Shadow)/.test(o.name) || o.isInstancedMesh) return;
     let p = o; while (p.parent && p.parent !== root) p = p.parent;
-    if (/^(Road|Kerb|Apron|Grass|Gravel|Terrain|Wall|Fence|Tyre|Start|Grid|Forest)/.test(p.name)) return;
+    if (/^(Road|Kerb|Apron|Grass|Gravel|Terrain|Mountains|Wall|Fence|Tyre|Start|Grid|Forest)/.test(p.name)) return;
     const b = new THREE.Box3().setFromObject(o);
     for (let x = b.min.x - 8; x <= b.max.x + 8; x += 4) for (let z = b.min.z - 8; z <= b.max.z + 8; z += 4) occ.add(ok(x, z));
   });
@@ -129,7 +129,7 @@ export function plantVegetation(track, root, T, quality, keepOut = []) {
     const c = track.center[i], L = track.left[i], o = (side > 0 ? track.wallLeft[i] : track.wallRight[i]) + d;
     for (const e of [-3, 0, 4]) occ.add(ok(c.x + L.x * (o + e) * side + L.z * j, c.z + L.z * (o + e) * side - L.x * j));
   }
-  const CH = 100, chunks = new Map(); // 每 200 m 一塊，方便視錐剔除
+  const CH = 200, chunks = new Map(); // 每 400 m 一塊，方便視錐剔除
   const put = (type, x, y, z, k, shade, ci) => {
     const d = VEG[type], key = d[0] + ':' + ci;
     if (!chunks.has(key)) chunks.set(key, { atlas: d[0], A: [], B: [], C: [], box: new THREE.Box3() });
@@ -144,9 +144,11 @@ export function plantVegetation(track, root, T, quality, keepOut = []) {
     for (const side of [1, -1]) {
       const wall = side > 0 ? track.wallLeft[i] : track.wallRight[i];
       const at = (d, j = 0) => { const f = track.left[i]; return [c.x + L.x * d * side + f.z * j, c.z + L.z * d * side - f.x * j]; };
+      // 開闊的賽道：只有一段一段有樹林
+      const cover = track.treeCover >= 1 ? 1 : Math.min(1, Math.max(0, (wave(i, 3, side * 2.1 + 0.7) - 0.5) * 5 + track.treeCover * 2 - 0.5));
       const forest = wave(i, 5, side * 1.7 + 1), broad = wave(i, 9, side * 0.9 + 4);
       // 樹林：靠外側越密越高，前緣用闊葉樹與灌木收邊
-      const depthN = Math.round((1.6 + 3.2 * forest) * dens + R() * 0.8);
+      const depthN = Math.round(((1.6 + 3.2 * forest) * dens + R() * 0.8) * cover);
       for (let k = 0; k < depthN; k++) {
         const d = wall + 4 + (forest > 0.45 ? 1 : 9) + 48 * R() ** 1.3, [x, z] = at(d, (R() - 0.5) * 2);
         if (occ.has(ok(x, z)) || !clear(x, z, 6)) continue;
@@ -156,7 +158,7 @@ export function plantVegetation(track, root, T, quality, keepOut = []) {
         put(t, x, y - 0.15 - (t[0] === 'b' ? R() * 1.5 : 0), z, (0.8 + R() * 0.5) * (t === 'firA' ? 0.95 : 1), edge ? 0.6 : 0.22, ci);
       }
       // 林緣灌木：闊葉樹「種低一點」就是濃密的矮叢
-      for (let k = 0; k < 2; k++) if (R() < 0.8 * dens) {
+      for (let k = 0; k < 2; k++) if (R() < 0.8 * dens * (0.15 + 0.85 * cover)) {
         const d = wall + 3 + R() * (k ? 26 : 7), [x, z] = at(d, R() * 2);
         if (!occ.has(ok(x, z)) && clear(x, z, 4)) { const y = height(x, z); if (y !== null) { const t = R() < 0.6 ? 'broadA' : 'broadB', k = 0.45 + R() * 0.3; put(t, x, y - VEG[t][7] * k * (0.36 + R() * 0.12), z, k, 0.8, ci); } }
       }
@@ -181,7 +183,7 @@ export function plantVegetation(track, root, T, quality, keepOut = []) {
       const x = t.pos.x + (R() - 0.5) * 34, z = t.pos.z + (R() - 0.5) * 34;
       if (occ.has(ok(x, z)) || !clear(x, z, 12)) continue;
       const y = height(x, z); if (y === null) continue;
-      put(['firA', 'firB', 'firC', 'firS', 'firA'][Math.floor(R() * 5)], x, y - 0.3, z, 0.8 + R() * 0.5, 0.35, 'far' + (Math.floor(x / 400) * 100 + Math.floor(z / 400)));
+      put(['firA', 'firB', 'firC', 'firS', 'firA'][Math.floor(R() * 5)], x, y - 0.3, z, 0.8 + R() * 0.5, 0.35, 'far' + (Math.floor(x / 800) * 100 + Math.floor(z / 800)));
     }
   });
   const mat = [vegMaterial(T.trees1, ATLAS_H[0]), vegMaterial(T.trees2, ATLAS_H[1])], nearMat = vegMaterial(T.trees2, ATLAS_H[1], false, true), nearChunks = [], dep = [vegMaterial(T.trees1, ATLAS_H[0], true), vegMaterial(T.trees2, ATLAS_H[1], true)];

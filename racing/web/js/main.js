@@ -8,7 +8,7 @@ import { Ground } from './physics/ground.js';
 import { surfaceForMesh } from './physics/spec.js';
 import { Race, TEAMS, formatTime } from './race.js';
 import { CarView, readCarLayout, optimizeCarTemplate } from './carview.js';
-import { createMaterials, assignMaterials, setupTrack, buildShadowProxy, SHADOW_ONLY_LAYER } from './scene.js';
+import { createMaterials, assignMaterials, setupTrack, mergeStands, buildShadowProxy, SHADOW_ONLY_LAYER } from './scene.js';
 import { CameraRig, CAMERA_MODES } from './camera.js';
 import { GameAudio } from './audio.js';
 import { Skidmarks, Smoke, emitTireEffects } from './effects.js';
@@ -19,6 +19,7 @@ import { REAL_TEX, photorealMaterials, weatherBuildings, photorealSky, placePeop
 import { AdaptiveScale } from './adaptive.js';
 import { Menu } from './menu.js';
 import { applyTheme } from './menutheme.js';
+import { TRACKS, trackFor } from './tracks.js';
 import { planBankCrowd } from './trackplan.js';
 import { buildTrackside, buildSurfaceDetail } from './trackside.js';
 
@@ -29,7 +30,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 const isTouch = matchMedia('(pointer: coarse)').matches;
 const DEFAULTS = {
   timeTrial: false, laps: 5, aiCount: 9, aiSkill: 0.95, tc: true, abs: true, autoGears: true, steerAssist: true,
-  quality: isTouch ? 0 : 1, volume: 0.8, playerTeam: 0, cameraMode: 3, padSteerSens: 1, padDeadzone: 0.06,
+  quality: isTouch ? 0 : 1, volume: 0.8, playerTeam: 0, cameraMode: 3, padSteerSens: 1, padDeadzone: 0.06, track: 'apex',
 };
 const KEY = 'apex-formula-settings';
 function loadSettings() {
@@ -38,14 +39,27 @@ function loadSettings() {
 function saveSettings() { try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch { /* 無痕模式 */ } }
 const settings = loadSettings();
 applyTheme(TEAMS[settings.playerTeam] || TEAMS[0]); // 載入畫面就先漆成車隊顏色
+const TRACK = trackFor(settings, location.hash);
+const BEST_KEY = TRACK.id === 'apex' ? 'apex-formula-best' : `apex-formula-best-${TRACK.id}`;
 let bestLapRecord = 0;
-try { bestLapRecord = +localStorage.getItem('apex-formula-best') || 0; } catch { /* 無 */ }
+try { bestLapRecord = +localStorage.getItem(BEST_KEY) || 0; } catch { /* 無 */ }
+
+/** 換賽道：記住選擇後重新載入頁面。存不了設定（無痕、空間滿）時改寫在網址的 # 後面 */
+function changeTrack(id) {
+  settings.track = id;
+  saveSettings();
+  let kept = false;
+  try { kept = JSON.parse(localStorage.getItem(KEY)).track === id; } catch { /* 無 */ }
+  if (!kept) location.hash = id;
+  else if (location.hash) location.hash = '';
+  location.reload();
+}
 
 // ------------------------------------------------------------ 載入
 const FILES = {
-  track: 'assets/track.json',
+  track: TRACK.data,
   car: 'assets/models/car.gltf.json',
-  trackModel: 'assets/models/track.gltf.json',
+  trackModel: TRACK.model,
   hands: HANDS,
 };
 const TEX = ['kerb_albedo', 'kerb_normal', 'kerb_orm', 'tyrewall_albedo', 'tyrewall_normal', 'fence_albedo', 'carbon_albedo',
@@ -219,6 +233,7 @@ async function boot() {
   scene.add(trackside, buildSurfaceDetail(track), buildBanks(track, veg.userData.height, mats.Terrain), placePeople(track, real, settings.quality, veg.userData.height, bankCrowd, trackside.userData.posts));
   if (settings.quality > 0) for (const n of ['Fence_L', 'Fence_R', 'FencePosts', 'TyreWall_L', 'TyreWall_R']) { const o = t.root.getObjectByName(n); if (o) o.visible = false; }
   // 靜態建築的影子合成一個網格（只在陰影圖層），省下陰影那一輪約 30 個 draw call
+  mergeStands(t.root, settings.quality);
   const shadowProxy = buildShadowProxy(t.root);
   if (shadowProxy) scene.add(shadowProxy);
   // 地面碰撞：把路面網格轉成世界座標
@@ -309,7 +324,7 @@ function buildRace() {
     let rec = '';
     if (best && (!bestLapRecord || st.bestLap < bestLapRecord)) {
       bestLapRecord = st.bestLap;
-      try { localStorage.setItem('apex-formula-best', String(bestLapRecord)); } catch { /* 無 */ }
+      try { localStorage.setItem(BEST_KEY, String(bestLapRecord)); } catch { /* 無 */ }
       rec = '　個人紀錄！';
     }
     flash(`第 ${st.lap} 圈　${formatTime(st.lastLap)}${best ? '　最快圈' : ''}${rec}`, best ? 'purple' : '');
@@ -516,7 +531,7 @@ function flash(text, cls = '') {
 
 function setupUI() {
   menu = new Menu({
-    settings, track, save: saveSettings, changed: onSettingChanged,
+    settings, tracks: TRACKS, trackId: TRACK.id, pickTrack: changeTrack, save: saveSettings, changed: onSettingChanged,
     start: (timeTrial) => {
       if (settings.timeTrial !== timeTrial) { settings.timeTrial = timeTrial; saveSettings(); buildRace(); }
       startRace();

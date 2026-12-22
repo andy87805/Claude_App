@@ -541,7 +541,7 @@ def track_data(t, grid, lights, lights_fwd, trees, people):
     # Unity 的 JsonUtility 不支援巢狀陣列，所以全部攤平成一維陣列
     flat = lambda rows: [float(v) for r in rows for v in r]  # noqa: E731
     corner_names = [k for k in names if k.startswith("T")]
-    extra = {"line": TL.RACING_LINE} if TL.RACING_LINE else {}
+    extra = {k: v for k, v in (("line", TL.RACING_LINE), ("treeCover", TL.TREE_COVER)) if v}
     return {
         **extra,
         "name": TL.NAME,

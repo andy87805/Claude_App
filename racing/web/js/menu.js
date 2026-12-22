@@ -6,7 +6,7 @@ const $ = (s) => document.querySelector(s);
 const SKILL = { 0.88: '新手', 0.92: '業餘', 0.95: '職業', 0.99: '傳奇' };
 
 export class Menu {
-  /** o：{ settings, track, save(), changed(key), start(timeTrial), volume(v), pad(key, v), best() 最快圈文字或 '' } */
+  /** o：{ settings, tracks, trackId, pickTrack(id), save(), changed(key), start(timeTrial), volume(v), pad(key, v), best() 最快圈文字或 '' } */
   constructor(o) {
     this.o = o;
     this.el = $('#menu');
@@ -16,7 +16,7 @@ export class Menu {
     this.opener = null;
     this.buildSettings();
     this.buildTeams();
-    this.drawCircuit();
+    this.buildTracks();
     $('#btn-start').addEventListener('click', () => o.start(false));
     $('#btn-trial').addEventListener('click', () => o.start(true));
     for (const b of this.el.querySelectorAll('[data-open]')) b.addEventListener('click', () => { this.opener = b; this.open(b.dataset.open); });
@@ -64,18 +64,21 @@ export class Menu {
     if (e.code === 'Escape' && this.el.dataset.view !== 'home') { this.back(); return; }
     const at = document.activeElement;
     if (at && at.type === 'range') return; // 滑桿自己用方向鍵
-    const team = at && at.closest('.numbers'), seg = at && at.closest('.seg');
+    const team = at && at.closest('.numbers'), seg = at && at.closest('.seg'), circuit = at && at.closest('.tracks');
     const step = { ArrowUp: -1, ArrowDown: 1, ArrowLeft: -1, ArrowRight: 1 }[e.code];
     if (!step) return;
     if (/Left|Right/.test(e.code)) {
       if (seg || team) { const n = step > 0 ? at.nextElementSibling : at.previousElementSibling; if (n) { n.focus(); n.click(); } }
+      // 賽道只移動焦點、按 Enter 才換：換賽道要重新載入，不能一按方向鍵就觸發
+      if (circuit) { const n = step > 0 ? at.nextElementSibling : at.previousElementSibling; if (n) n.focus(); }
       return;
     }
     // 上下鍵：一組選項只停一次（停在目前選的那個）
     const list = [...this.el.querySelectorAll('button, input')].filter((b) => b.offsetParent
-      && (!b.closest('.seg, .numbers') || b.getAttribute('aria-pressed') === 'true'));
+      && (!b.closest('.seg, .numbers, .tracks') || b.getAttribute('aria-pressed') === 'true'));
     let i = list.indexOf(at);
-    if (i < 0 && (seg || team)) i = list.findIndex((b) => (seg || team).contains(b));
+    const group = seg || team || circuit;
+    if (i < 0 && group) i = list.findIndex((b) => group.contains(b));
     const n = list[(i + step + list.length) % list.length];
     if (n) { n.focus({ preventScroll: true }); n.scrollIntoView({ block: 'nearest' }); }
   }
@@ -140,14 +143,15 @@ export class Menu {
     sync();
   }
 
-  // ---------------------------------------------------------- 賽道外形
-  drawCircuit() {
-    const { center, startIndex } = this.o.track, pts = center.filter((_, i) => i % 6 === 0);
-    const xs = pts.map((p) => p.x), zs = pts.map((p) => p.z);
-    const x0 = Math.min(...xs), z0 = Math.min(...zs), w = Math.max(...xs) - x0, h = Math.max(...zs) - z0, m = Math.max(w, h) * 0.04;
-    const s = center[startIndex], n = center[(startIndex + 3) % center.length];
-    const l = Math.hypot(n.x - s.x, n.z - s.z), a = -(n.z - s.z) / l * m, b = (n.x - s.x) / l * m;
-    $('#circuit').setAttribute('viewBox', `${x0 - m} ${z0 - m} ${w + 2 * m} ${h + 2 * m}`);
-    $('#circuit').innerHTML = `<path d="M${pts.map((p) => `${p.x.toFixed(0)} ${p.z.toFixed(0)}`).join('L')}Z"/><path class="start" d="M${s.x - a} ${s.z - b}L${s.x + a} ${s.z + b}"/>`;
+  // ---------------------------------------------------------- 選賽道
+  buildTracks() {
+    const { tracks, trackId, pickTrack } = this.o, el = $('#track-pick');
+    el.innerHTML = tracks.map((t) => `<button type="button" data-track="${t.id}" aria-pressed="${t.id === trackId}">
+      <svg viewBox="-4 -4 ${t.size[0] + 8} ${t.size[1] + 8}" preserveAspectRatio="xMinYMid" aria-hidden="true"><path d="${t.outline}"/><path class="start" d="${t.start}"/></svg><span>${t.name}</span></button>`).join('');
+    $('#track-info').textContent = tracks.find((t) => t.id === trackId).info;
+    el.addEventListener('click', (e) => {
+      const b = e.target.closest('button');
+      if (b && b.dataset.track !== trackId) pickTrack(b.dataset.track);
+    });
   }
 }

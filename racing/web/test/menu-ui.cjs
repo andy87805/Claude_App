@@ -21,6 +21,10 @@ const url = process.argv[2] || 'http://localhost:8765/index.html';
   const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('apex-formula-settings')));
   const focused = () => page.evaluate(() => document.activeElement.id || document.activeElement.dataset.open || document.activeElement.closest('[id]')?.id);
 
+  const pickable = () => page.evaluate(() => [...document.querySelectorAll('#track-pick button')].filter((b) => {
+    const q = b.getBoundingClientRect(), at = document.elementFromPoint(q.x + q.width / 2, q.y + q.height / 2);
+    return q.height >= 30 && q.top >= 0 && q.bottom <= innerHeight && b.contains(at);
+  }).length);
   // 首頁：每種螢幕不用捲動就看得到入口，而且沒有東西超出畫面
   for (const [w, h] of [[1920, 1080], [1280, 720], [1024, 600], [844, 390], [390, 844]]) {
     await page.setViewportSize({ width: w, height: h });
@@ -34,6 +38,7 @@ const url = process.argv[2] || 'http://localhost:8765/index.html';
       return { cut, wide: document.documentElement.scrollWidth > innerWidth, opts: [...document.querySelectorAll('[id^=opt-]:not(#opt-team)')].filter((e) => e.offsetParent).length };
     });
     check(!r.cut.length && !r.wide && !r.opts, `${w}×${h} 首頁完整、不用捲動、沒有設定項目${r.cut.length ? '：被切到 ' + r.cut : ''}`);
+    check(await pickable() === 2, `${w}×${h} 兩條賽道都看得到、點得到`);
     await page.evaluate(() => document.querySelector('[data-open=settings]').click());
     await page.waitForTimeout(150);
     const s = await page.evaluate(() => { const b = document.querySelector('.slab'); return { over: b.scrollWidth - b.clientWidth, n: [...document.querySelectorAll('[id^=opt-]:not(#opt-team):not(output)')].filter((e) => e.offsetParent).length }; });
@@ -74,6 +79,25 @@ const url = process.argv[2] || 'http://localhost:8765/index.html';
   check(await view() === 'home' && await focused() === 'btn-start', '回主選單');
   await page.keyboard.press('Enter');
   check(await page.evaluate(() => __apex.race.mode === 'race' && __apex.race.cars.length === 4 && __apex.race.laps === 10), '按 Enter 直接開始正式比賽（4 台車、10 圈）');
+
+  // 換賽道：重新載入、只下載選中的那條、其他設定保留；存不了設定也換得過去
+  const boot = async () => { await page.waitForFunction(() => window.__apex && document.querySelector('#menu.show') && document.querySelector('#loading').hidden); await page.evaluate(() => { __apex.renderer.render = () => {}; }); };
+  const now = () => page.evaluate(() => ({ len: __apex.track.length, info: document.querySelector('#track-info').textContent, on: document.querySelector('#track-pick [aria-pressed=true]').dataset.track, laps: JSON.parse(localStorage.getItem('apex-formula-settings') || '{}').laps }));
+  let files = [];
+  page.on('request', (q) => { if (/track/.test(q.url())) files.push(q.url().split('/').pop()); });
+  await page.keyboard.press('Escape'); await page.waitForSelector('#pause.show'); await page.click('#btn-menu');
+  await page.evaluate(() => { window.__old = true; });
+  const swap = async (act) => { files = []; await act(); await page.waitForFunction(() => !window.__old); await boot(); };
+  await page.focus('#track-pick [aria-pressed=true]'); await page.keyboard.press('ArrowRight');
+  check(await page.evaluate(() => document.activeElement.dataset.track === 'spielberg' && window.__old), '方向鍵移到另一條賽道，還不會換');
+  await swap(() => page.keyboard.press('Enter'));
+  let t = await now();
+  check(t.len > 4270 && t.len < 4350 && t.on === 'spielberg' && /^4\.30 公里，10 個彎/.test(t.info) && t.laps === 10, `換到 Spielberg，其他設定保留（${t.info}）`);
+  check(files.length > 0 && files.filter((f) => /\.json$/.test(f)).every((f) => /^track_spielberg\./.test(f)), `只下載選中的賽道（${files.filter((f) => /json/.test(f))}）`);
+  await page.evaluate(() => { window.__old = true; Storage.prototype.setItem = () => { throw new Error('滿了'); }; });
+  await swap(() => page.click('#track-pick [data-track=apex]'));
+  t = await now();
+  check(t.on === 'apex' && t.len < 4200, '瀏覽器不能存檔時，照樣換得過去');
   check(!errors.length, `沒有程式錯誤${errors.length ? '：' + errors.join(' | ') : ''}`);
   console.log(fails ? `\n${fails} 項失敗` : '\n全部通過');
   await browser.close();
