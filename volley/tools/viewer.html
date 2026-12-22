@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><title>角色檢視（開發用）</title>
+<style>body{margin:0;overflow:hidden}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"../vendor/three/three.webgpu.js","three/webgpu":"../vendor/three/three.webgpu.js","three/tsl":"../vendor/three/three.tsl.js","three/addons/":"../vendor/three/addons/"}}</script>
+</head><body><script type="module">
+// ?view=lineup|face|back|clips&clip=...  固定機位看角色，給 tools/shots.mjs 截圖用
+import * as THREE from 'three';
+import { loadPlayerModel, createCharacter } from '../src/render/characters.js';
+import { TEAM_STYLE, ROSTER } from '../src/data/roster.js';
+const q = new URLSearchParams(location.search);
+const view = q.get('view') ?? 'lineup';
+const r = new THREE.WebGPURenderer({ antialias: true });
+r.setSize(innerWidth, innerHeight); r.toneMapping = THREE.NeutralToneMapping;
+document.body.append(r.domElement); await r.init();
+const scene = new THREE.Scene(); scene.background = new THREE.Color('#cfd8e6');
+const cam = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 0.05, 50);
+const model = await loadPlayerModel();
+const all = [];
+const make = (t, i, x, z = 0) => { const c = createCharacter(model, { style: TEAM_STYLE[t], info: ROSTER[t][i] }); scene.add(c.root); all.push({ c, x, z, t }); return c; };
+const yaw = view === 'back' ? -Math.PI / 2 : Math.PI / 2;
+const P = (o, over = {}) => ({ team: 0, pos: { x: o.x, y: 0, z: o.z }, vel: { x: 0, y: 0, z: 0 }, facing: 0, onGround: true, state: 'idle', stateTime: 0, hitTime: -1, serveCharge: 0, ...over });
+if (view === 'lineup' || view === 'back') {
+  for (let i = 0; i < 6; i++) make(i < 3 ? 0 : 1, i % 3, (i - 2.5) * 0.85);
+  cam.position.set(0, 1.25, 6.4); cam.lookAt(0, 0.9, 0);
+} else if (view === 'face') {
+  for (let i = 0; i < 6; i++) make(i < 3 ? 0 : 1, i % 3, ((i % 3) - 1) * 0.46, i < 3 ? 0 : -0.001);
+  all.forEach((o, i) => { o.x += 0; o.y = i < 3 ? 0.42 : 0; });
+  cam.position.set(0, 1.62, 2.1); cam.lookAt(0, 1.73, 0);
+}
+for (const o of all) { o.c.update(P(o), 0.016, 1, { yaw }); o.c.root.position.y = o.y ?? 0; }
+if (view === 'clips') {
+  const list = q.get('clip').split(',');
+  list.forEach((s, i) => {
+    const [clip, at] = s.split('@');
+    const o = { x: 0, z: (i - (list.length - 1) / 2) * 1.25 };
+    const c = make(i % 2, i % 3, 0, o.z);
+    c.animator.mixer.stopAllAction();
+    const a = c.animator.mixer.clipAction(model.clips.find((k) => k.name === clip)); a.reset().setEffectiveWeight(1).play(); a.time = +at || 0; c.animator.mixer.update(0);
+    c.root.position.set(0, 0, o.z); c.root.rotation.y = Math.PI / 2 + (+(q.get('rot') ?? -0.6));
+  });
+  cam.position.set(9, 1.6, 0); cam.fov = 38; cam.updateProjectionMatrix(); cam.lookAt(0, 0.95, 0);
+}
+scene.updateMatrixWorld(true);
+for (let i = 0; i < 3; i++) { r.render(scene, cam); await new Promise(requestAnimationFrame); }
+window.__info = { calls: r.info.render.drawCalls, tris: r.info.render.triangles };
+window.__ready = true;
+</script></body></html>

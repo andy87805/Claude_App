@@ -1,0 +1,27 @@
+// 隊伍與球員資料（全部原創）
+export const TEAM_STYLE = [
+  {
+    name: '朝霧', full: '朝霧高校', roman: 'ASAGIRI', jersey: '#1f8f63', dark: '#0f5a3e', trim: '#ffffff', accent: '#ffd25e',
+    shorts: '#12281f', socks: '#ffffff', shoe: '#ffffff', sole: '#2fbf87', pad: '#17332a', number: '#ffffff', crest: 'mist',
+  },
+  {
+    name: '紫電', full: '紫電學園', roman: 'SHIDEN', jersey: '#6a3bbd', dark: '#3a1d73', trim: '#ffc93c', accent: '#ffc93c',
+    shorts: '#1d1433', socks: '#2a1b4d', shoe: '#231a38', sole: '#ffc93c', pad: '#2a1b4d', number: '#ffc93c', crest: 'bolt',
+  },
+];
+
+// hair 對應 player.glb 裡的髮型；height 為相對身高
+export const ROSTER = [
+  [
+    { number: 7, name: '森澤 葵衣', role: '主攻', roman: 'MORISAWA', hair: 'side', hairColor: '#5b3a2a', hairTip: '#a8693f', eye: '#3f9c6a', skin: '#ffdcc6', height: 1.03, note: '出手乾脆，越關鍵的球越冷靜' },
+    { number: 4, name: '白峰 澪音', role: '舉球', roman: 'SHIRAMINE', hair: 'bob', hairColor: '#8fa6c4', hairTip: '#d5e2f2', eye: '#4f7fc9', skin: '#ffe6d8', height: 1.0, note: '總是看得到全場的節拍器' },
+    { number: 12, name: '橘內 小晴', role: '自由', roman: 'KITSUNAI', hair: 'twin', hairColor: '#e0a24a', hairTip: '#ffd98a', eye: '#c9722b', skin: '#ffdcc2', height: 0.96, note: '沒有她撲不到的球' },
+  ],
+  [
+    { number: 3, name: '黑部 玲緒', role: '攔中', roman: 'KUROBE', hair: 'pony', hairColor: '#2d2740', hairTip: '#6b4fa0', eye: '#8a5fd6', skin: '#fbd6c0', height: 1.08, note: '網前的一道高牆' },
+    { number: 8, name: '緋山 朱里', role: '舉球', roman: 'HIYAMA', hair: 'wolf', hairColor: '#a8323e', hairTip: '#ea6f63', eye: '#d9a02a', skin: '#ffd9c4', height: 1.02, note: '喜歡用假動作騙人' },
+    { number: 15, name: '早川 紬希', role: '主攻', roman: 'HAYAKAWA', hair: 'bun', hairColor: '#24586b', hairTip: '#58b3bd', eye: '#2fa5b5', skin: '#f6cdb2', height: 1.05, note: '一記斜線球走天下' },
+  ],
+];
+
+export const playerInfo = (playerId) => ROSTER[Number(playerId[1])][Number(playerId.at(-1))];
