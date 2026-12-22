@@ -197,7 +197,7 @@ kbd { display: inline-block; min-width: 28px; padding: 2px 7px; border: 2px soli
 #hud-cam { font: 11px 'Noto Sans TC', sans-serif; color: var(--dim); text-align: right; margin-top: 4px; }
 #countdown { position: absolute; left: 50%; top: 28%; transform: translateX(-50%); font: 700 40px 'Noto Sans TC', sans-serif; }
 #message { position: absolute; left: 50%; top: 18%; transform: translateX(-50%); background: var(--panel); padding: 8px 18px; border-radius: 10px;
-  font: 600 20px 'Noto Sans TC', sans-serif; opacity: 0; transition: opacity 0.3s; white-space: nowrap; }
+  font: 600 20px 'Noto Sans TC', sans-serif; opacity: 0; transition: opacity 0.3s; width: max-content; max-width: 94vw; text-align: center; }
 #message.show { opacity: 1; } #message.purple { border-left: 4px solid var(--purple); }
 
 /* ---------- 暫停／結果：跟主選單同一套烤漆 */

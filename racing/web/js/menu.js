@@ -102,7 +102,7 @@ export class Menu {
     seg('ai', 'aiCount', [3, 5, 9], (v) => v);
     seg('skill', 'aiSkill', [0.88, 0.92, 0.95, 0.99], (v) => SKILL[v]);
     seg('quality', 'quality', [0, 1, 2], (v) => ['低', '中', '高'][v]);
-    for (const k of ['tc', 'abs', 'autoGears', 'steerAssist']) seg(k, k, [true, false], (v) => (v ? '開' : '關'));
+    for (const k of ['tc', 'abs', 'autoGears', 'steerAssist', 'ghost']) seg(k, k, [true, false], (v) => (v ? '開' : '關'));
     const slider = (id, key, apply) => {
       const el = $('#opt-' + id), out = $(`#opt-${id}-v`);
       const show = () => {

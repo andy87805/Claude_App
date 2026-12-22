@@ -3,7 +3,7 @@
 import { V3, Quat } from '../js/math.js';
 import { Race, DT, formatTime } from '../js/race.js';
 import { AIDriver } from '../js/ai.js';
-import { GhostRecorder, encodeGhost, decodeGhost, poseAt, ghostTrace, GhostStore } from '../js/ghost.js';
+import { GhostRecorder, encodeGhost, decodeGhost, poseAt, ghostTrace, GhostStore, ghostOpacity } from '../js/ghost.js';
 import { HUBS, loadTrack, trackGround } from './util.mjs';
 
 const failures = [];
@@ -63,11 +63,14 @@ for (const id of ['apex', 'spielberg']) {
   go(off);
   while (again.time < from + off + lap.time - 0.1) { go(DT); if (again.hasDelta) { seen++; worst = Math.max(worst, Math.abs(again.liveDelta)); } }
   check(seen > lap.time * 235 && worst < 0.05, `${id}：同一圈重跑，差距最多 ${worst.toFixed(3)} 秒`);
-  check(ghostTrace(lap, track).length === Math.ceil(track.length / 10) + 1, '分段時間格式和 lapTrace 相同');
+  const fresh = ghostTrace(lap, track);
+  check(lap.trace && lap.trace.every((x, i) => Math.abs(x - fresh[i]) < 0.02), '剛跑完的圈直接帶著分段時間，不必在過線時重算');
+  check(fresh.length === Math.ceil(track.length / 10) + 1, '分段時間格式和 lapTrace 相同');
   if (id === 'apex') apexLap = lap;
 }
 
 console.log('錄製');
+check(ghostOpacity(0) === 0 && ghostOpacity(2) === 0 && ghostOpacity(6) === 0.4 && ghostOpacity(100) === 0.4 && ghostOpacity(3) < ghostOpacity(4) && ghostOpacity(4) < ghostOpacity(5) && ghostOpacity(5) < 0.4, '靠近時漸漸消失，不擋視線');
 {
   const r = new GhostRecorder();
   r.begin(10);

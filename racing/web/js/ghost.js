@@ -1,6 +1,7 @@
 // 幽靈車（計時賽）：錄下一圈、存進瀏覽器、照時間重播。只有邏輯，畫面在 ghostview.js。
 // 圈資料 lap = { time, team, n, data }：data 每筆 7 個數（車的位置 xyz、方向四元數 xyzw），第 k 筆在 k / 20 秒；
 // 最後一筆在終點之後一點點（照最後的速度外推），所以整圈都能內插。
+// 另外可能帶著 trace（分段時間，race.js 用，不存檔）。
 import { V3, Quat } from './math.js';
 import { TRACE_STEP, closeTrace } from './race.js';
 
@@ -140,4 +141,10 @@ export class GhostStore {
     if (ghost) { this.ghost = lap; this.write(this.ghostKey, encodeGhost(lap)); }
     return { record, ghost };
   }
+}
+
+/** 離玩家（或鏡頭）d 公尺時的不透明度：2 公尺內完全看不見，6 公尺外 0.4 */
+export function ghostOpacity(d) {
+  const k = Math.min(1, Math.max(0, (d - 2) / 4));
+  return 0.4 * k * k * (3 - 2 * k);
 }

@@ -42,7 +42,7 @@ const url = process.argv[2] || 'http://localhost:8765/index.html';
     await page.evaluate(() => document.querySelector('[data-open=settings]').click());
     await page.waitForTimeout(150);
     const s = await page.evaluate(() => { const b = document.querySelector('.slab'); return { over: b.scrollWidth - b.clientWidth, n: [...document.querySelectorAll('[id^=opt-]:not(#opt-team):not(output)')].filter((e) => e.offsetParent).length }; });
-    check(s.over <= 0 && s.n === 11, `${w}×${h} 設定頁 11 項都在，沒有左右超出（${s.n}、${s.over}）`);
+    check(s.over <= 0 && s.n === 12, `${w}×${h} 設定頁 12 項都在，沒有左右超出（${s.n}、${s.over}）`);
     await page.keyboard.press('Escape');
   }
   await page.setViewportSize({ width: 1280, height: 720 });

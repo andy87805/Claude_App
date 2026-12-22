@@ -2,11 +2,11 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { V3, clamp, invLerp } from './math.js';
+import { V3, Quat, clamp, invLerp } from './math.js';
 import { Track } from './track.js';
 import { Ground } from './physics/ground.js';
 import { surfaceForMesh } from './physics/spec.js';
-import { Race, TEAMS, formatTime } from './race.js';
+import { Race, TEAMS, DT, formatTime } from './race.js';
 import { CarView, readCarLayout, optimizeCarTemplate } from './carview.js';
 import { createMaterials, assignMaterials, setupTrack, mergeStands, buildShadowProxy, SHADOW_ONLY_LAYER } from './scene.js';
 import { CameraRig, CAMERA_MODES } from './camera.js';
@@ -20,6 +20,8 @@ import { AdaptiveScale } from './adaptive.js';
 import { Menu } from './menu.js';
 import { applyTheme } from './menutheme.js';
 import { TRACKS, trackFor } from './tracks.js';
+import { GhostStore, poseAt } from './ghost.js';
+import { GhostView } from './ghostview.js';
 import { planBankCrowd } from './trackplan.js';
 import { buildTrackside, buildSurfaceDetail } from './trackside.js';
 
@@ -30,7 +32,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 const isTouch = matchMedia('(pointer: coarse)').matches;
 const DEFAULTS = {
   timeTrial: false, laps: 5, aiCount: 9, aiSkill: 0.95, tc: true, abs: true, autoGears: true, steerAssist: true,
-  quality: isTouch ? 0 : 1, volume: 0.8, playerTeam: 0, cameraMode: 3, padSteerSens: 1, padDeadzone: 0.06, track: 'apex',
+  quality: isTouch ? 0 : 1, volume: 0.8, playerTeam: 0, cameraMode: 3, padSteerSens: 1, padDeadzone: 0.06, track: 'apex', ghost: true,
 };
 const KEY = 'apex-formula-settings';
 function loadSettings() {
@@ -40,9 +42,9 @@ function saveSettings() { try { localStorage.setItem(KEY, JSON.stringify(setting
 const settings = loadSettings();
 applyTheme(TEAMS[settings.playerTeam] || TEAMS[0]); // 載入畫面就先漆成車隊顏色
 const TRACK = trackFor(settings, location.hash);
-const BEST_KEY = TRACK.id === 'apex' ? 'apex-formula-best' : `apex-formula-best-${TRACK.id}`;
-let bestLapRecord = 0;
-try { bestLapRecord = +localStorage.getItem(BEST_KEY) || 0; } catch { /* 無 */ }
+let storage = null;
+try { storage = localStorage; } catch { /* 有些網頁環境完全不給用 */ }
+const records = new GhostStore(storage, TRACK.id); // 計時賽的個人最快圈與幽靈車
 
 /** 換賽道：記住選擇後重新載入頁面。存不了設定（無痕、空間滿）時改寫在網址的 # 後面 */
 function changeTrack(id) {
@@ -157,6 +159,7 @@ const canvas = $('#game');
 let renderer, scene, camera, composer, rig, sky, mats, carTemplate, layout, track, ground, audioCtx, gameAudio;
 let menu = null;
 let race = null, views = [], skid, smoke, player = new PlayerDriver();
+let ghostView = null; const ghostPose = { p: new V3(), q: new Quat() };
 let wheelScreen = null; // 玩家方向盤上的螢幕（載入時建一次）
 let trackside = null, towerClock = 0; // 賽道設施（計時塔螢幕每秒更新一次）
 let paused = false, uidCounter = 0, lastTime = performance.now(), hudTimer = 0, msgTimer = 0;
@@ -219,6 +222,8 @@ async function boot() {
   assignMaterials(carTemplate, mats);
   layout = readCarLayout(carTemplate);
   optimizeCarTemplate(carTemplate, mats);
+  ghostView = new GhostView(carTemplate);
+  scene.add(ghostView.root);
   wheelScreen = new WheelScreen((w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h }));
 
   const t = setupTrack(trackGltf, mats, track, settings.quality);
@@ -319,16 +324,15 @@ function buildRace() {
   if (gameAudio) gameAudio.cars = [];
   player = new PlayerDriver();
   race = new Race(track, ground, settings, layout.hubs, layout.hull, player);
+  let kept = null; // 這圈有沒有破紀錄、換幽靈車（只有計時賽）
+  race.onGhostLap = (lap, time) => { kept = records.submit(lap, time); if (kept.ghost) showGhost(); };
   race.onLap = (st) => {
     const best = st.lastLap === st.bestLap;
-    let rec = '';
-    if (best && (!bestLapRecord || st.bestLap < bestLapRecord)) {
-      bestLapRecord = st.bestLap;
-      try { localStorage.setItem(BEST_KEY, String(bestLapRecord)); } catch { /* 無 */ }
-      rec = '　個人紀錄！';
-    }
-    flash(`第 ${st.lap} 圈　${formatTime(st.lastLap)}${best ? '　最快圈' : ''}${rec}`, best ? 'purple' : '');
+    const notes = [kept?.record ? '個人紀錄！' : best ? '最快圈' : '', kept?.ghost && settings.ghost ? '新的幽靈車' : ''].filter(Boolean);
+    flash([`第 ${st.lap} 圈`, formatTime(st.lastLap), ...notes].join('　'), best ? 'purple' : '');
+    kept = null;
   };
+  showGhost();
   views = race.cars.map((c) => {
     c.uid = uidCounter++;
     const v = new CarView(carTemplate, mats, c, settings.quality);
@@ -340,6 +344,12 @@ function buildRace() {
   rig.initialized = false;
   paused = false;
   setLights(0);
+}
+
+/** 計時賽開著幽靈車時，讓比賽跟紀錄裡那一圈比 */
+function showGhost() {
+  race.ghost = settings.ghost && race.mode === 'timetrial' ? records.ghost : null;
+  if (race.ghost) ghostView.setTeam(race.ghost.team);
 }
 
 function startRace() {
@@ -469,6 +479,8 @@ function loop(now) {
   if (race.phase === 'menu') rig.free = menu.free;
   if (!window.__camOverride) rig.update(dt, pv, race.player, race.phase, track, ground);
   veg.userData.update(camera.position);
+  const seen = race.ghost && race.ghostTime >= 0 && poseAt(race.ghost, Math.max(0, race.ghostTime - (1 - alpha) * DT), ghostPose);
+  ghostView.update(seen ? ghostPose : null, pv.root.position, camera.position);
   const t1 = performance.now();
 
   if (!paused) {
@@ -538,7 +550,7 @@ function setupUI() {
     },
     volume: (v) => gameAudio.setVolume(v),
     pad: (key, v) => { Input.pad[key] = v; },
-    best: () => (bestLapRecord ? formatTime(bestLapRecord) : ''),
+    best: () => (records.best ? formatTime(records.best) : ''),
   });
 
   $('#btn-resume').addEventListener('click', togglePause);

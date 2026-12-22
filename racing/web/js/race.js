@@ -104,7 +104,8 @@ export class Race {
   get ghost() { return this._ghost; }
   set ghost(lap) {
     this._ghost = lap;
-    this.ghostTimes = lap ? ghostTrace(lap, this.track) : null;
+    if (lap && !lap.trace) lap.trace = ghostTrace(lap, this.track);
+    this.ghostTimes = lap ? lap.trace : null;
   }
 
   /** 玩家這一圈跑了幾秒；還沒過起跑線（或倒車退回線後）是 −1 */
@@ -214,6 +215,7 @@ export class Race {
       if (st.car === this.player && this.recorder) {
         this.recorder.sample(now, st.car.rootPos, st.car.body.q);
         const lap = this.recorder.end(now, st.lastLap, st.car.team);
+        if (lap) lap.trace = st.lapTrace; // 剛跑完的圈已經有分段時間，過線時不必重算（要十幾毫秒，會卡一下）
         if (this.onGhostLap) this.onGhostLap(lap, st.lastLap);
       }
       if (st.car === this.player && this.onLap) this.onLap(st);
