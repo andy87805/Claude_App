@@ -41,7 +41,7 @@ test('精細模型檔：部位、表情變形齊全，骨架與一般模型一�
   const joints = (g) => g.skins[0].joints.map((j) => g.nodes[j].name);
   assert.deepEqual(joints(hero), joints(base));
   const names = hero.meshes.map((m) => m.name);
-  for (const n of ['Head', 'Bits', 'Eyes', 'Jersey', 'Shorts', 'Gear', 'Hair', 'Shell']) assert.ok(names.includes(n), n);
+  for (const n of ['Head', 'Bits', 'Eyes', 'Jersey', 'Shorts', 'Gear', 'Hair']) assert.ok(names.includes(n), n);
   for (const n of ['Head', 'Bits']) assert.deepEqual(hero.meshes.find((m) => m.name === n).extras.targetNames, MORPHS);
   const tris = (m) => m.primitives.reduce((s, p) => s + hero.accessors[p.indices].count / 3, 0);
   assert.ok(hero.meshes.reduce((s, m) => s + tris(m), 0) < 125000); // 面數上限，超過就會拖慢比賽畫面

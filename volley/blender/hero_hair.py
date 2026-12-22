@@ -20,7 +20,7 @@ class Fine(Hair):
         tail = w[:, J["Head"]] < 0.5
         base = np.where(tail[:, None], v - self.axis(v), (v - HC) / HR ** 2 * 70)
         base /= np.maximum(np.linalg.norm(base, axis=1, keepdims=True), 1e-6)
-        n = n * 0.55 + base * 0.8
+        n = n * 0.34 + base * 0.9
         n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-6)
         super().add(v, f, uv, n, w)
 
@@ -41,6 +41,42 @@ class Fine(Hair):
             m[a:b] = t
         return m
 
+    def sheet(self, paths, bundles, depth=0.06, v1=0.4, seg=24):
+        """一整片往後梳的頭髮。paths：(nt, k, 3)，每一列是一根髮絲的路徑；細溝沿著髮流方向"""
+        P = np.asarray(paths, float)
+        nt, k = P.shape[:2]
+        E = np.concatenate([2 * P[:, :1] - P[:, 1:2], P, 2 * P[:, -1:] - P[:, -2:-1]], 1)
+        c = []
+        for u in np.linspace(0, k - 1, seg + 1):
+            a = min(int(u), k - 2)
+            x = u - a
+            p0, p1, p2, p3 = E[:, a], E[:, a + 1], E[:, a + 2], E[:, a + 3]
+            c.append(0.5 * (2 * p1 + (p2 - p0) * x + (2 * p0 - 5 * p1 + 4 * p2 - p3) * x ** 2 + (3 * p1 - p0 - 3 * p2 + p3) * x ** 3))
+        c = np.stack(c, 1)
+        t, s = np.linspace(0, 1, nt)[:, None], np.linspace(0, 1, seg + 1)[None]
+        f = lambda n, a: np.sin(2 * np.pi * (n * t + a + 0.05 * np.sin(5 * s + 9 * t)))
+        a = self.r.uniform(0, 1, 4)
+        g = 0.5 * f(bundles * 0.29, a[0]) + 0.8 * np.abs(f(bundles * 0.5, a[1])) + 0.35 * f(bundles * 1.7, a[2])
+        o = c - HC
+        o /= np.linalg.norm(o, axis=2, keepdims=True)
+        c = c + o * (depth * g * np.interp(s, [0, 0.12, 0.85, 1], [0.3, 1, 1, 0.6]))[..., None]
+        c[0] -= o[0] * 0.75  # 最前緣往頭皮收，看起來有厚度
+        f = np.array([[[i * (seg + 1) + j, i * (seg + 1) + j + 1, (i + 1) * (seg + 1) + j], [(i + 1) * (seg + 1) + j, i * (seg + 1) + j + 1, (i + 1) * (seg + 1) + j + 1]] for i in range(nt - 1) for j in range(seg)]).reshape(-1, 3)
+        v, o = c.reshape(-1, 3), o.reshape(-1, 3)
+        fn = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
+        flip = np.sum(fn * o[f[:, 0]], 1) < 0
+        f[flip] = f[flip][:, ::-1]
+        fn[flip] *= -1
+        n = np.zeros_like(v)
+        for m in range(3):
+            np.add.at(n, f[:, m], fn)
+        n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
+        n = n * 0.38 + o * 0.70  # 細溝只留一點點，遠看才不會變成雜紋
+        n /= np.linalg.norm(n, axis=1, keepdims=True)
+        uv = np.stack([self.id + (t * bundles * 0.999 + 0 * s).ravel(), (0 * t + s * v1).ravel()], 1)
+        self.id += bundles
+        Hair.add(self, v, f, uv, n, self.head_w(len(v)))
+
     def j(self, s=1.0):
         return self.r.uniform(-s, s)
 
@@ -49,57 +85,53 @@ def side_tail():
     """葵衣：側分斜瀏海、單邊側馬尾"""
     h = Fine(11)
     r = h.r
-    h.cap(0.5, lambda az: np.interp(abs(az), [0, 50, 66, 80, 98, 112, 126, 145, 180], [24, 18, 8, 0, -1, -10, -26, -33, -34]), 64)
+    h.cap(0.5, lambda az: np.interp(abs(az), [0, 45, 66, 80, 98, 112, 126, 145, 180], [32, 25, 14, 8, 1, -10, -26, -33, -34]), 64)
     knot = np.array(TAILS["Side"][0], float)
     # 所有頭髮沿頭皮弧線收向髮圈：髮根 → 後腦的轉折點 → 髮圈
     unit = lambda p: p / np.linalg.norm(p)
     direc = lambda az, el: unit((scalp(az, el, 0) - HC) / HR)
     goal = unit((knot - HC) / HR)
 
-    def sweep(az, el, off, wd, th, ring):
-        a = direc(az, el)
-        far = np.arccos(np.clip(a @ goal, -1, 1)) / np.pi
-        w = unit(a + goal + direc(182, 6 + 0.62 * el) * 2.6 * far ** 1.5)
+    ring = lambda a: knot + 1.15 * np.array([0.35 * np.cos(a), np.sin(a), np.cos(a)])  # 髮絲收進髮圈的位置
+
+    def nape(az, el, a):
+        """從髮際線沿著頭皮弧線收向髮圈"""
+        d0 = direc(az, el)
+        far = np.arccos(np.clip(d0 @ goal, -1, 1)) / np.pi
+        w = unit(d0 + goal + direc(182, 6 + 0.62 * el) * 2.6 * far ** 1.5)
         path = []
         for t in np.linspace(0, 1, 8):
-            d = unit(a * (1 - t) ** 2 + w * 2 * t * (1 - t) + goal * t * t)
-            path.append(HC + d * (HR + off + 0.55 * np.sin(np.pi * t) * min(1, far * 2)))
-        path[-1] = knot + r.normal(0, 0.18, 3)
-        h.clump(path, wd, th, taper=0.38, seg=9, ring=ring, root=0.08)
+            d = unit(d0 * (1 - t) ** 2 + w * 2 * t * (1 - t) + goal * t * t)
+            path.append(HC + d * (HR + 0.55 + 0.35 * min(1, 5 * t) + 0.4 * np.sin(np.pi * t) * min(1, far * 2)))
+        path[-1] = ring(a)
+        return path
 
-    # 髮際線：太陽穴 → 耳朵上緣 → 頸後
+    # 後腦與兩側：髮際線 → 髮圈
     line_az = np.array([-70, -84, -100, -114, -128, -150, -180, -205, -222, -236, -250, -262, -276, -290.0])
-    line_el = np.array([12, 3, 0, -9, -25, -32, -33, -32, -26, -12, -1, 2, 8, 16.0])
-    for n, wd, th, off, lift, ring in ((22, 1.55, 0.30, 0.75, 0, 6), (17, 1.6, 0.26, 1.0, 26, 6), (26, 0.8, 0.18, 1.2, 9, 6), (14, 0.16, 0.10, 1.38, 4, 3)):
-        for k in range(n):
-            u = (k + 0.5 + h.j(0.25)) / n * (len(line_az) - 1)
-            az = np.interp(u, np.arange(len(line_az)), line_az)
-            sweep(az, np.interp(u, np.arange(len(line_az)), line_el) + lift + h.j(1.5), off, wd, th, ring)
-    # 頭頂：分線往後
-    for n, wd, th, off, el, ring in ((11, 1.8, 0.30, 1.0, 60, 6), (13, 1.5, 0.26, 1.2, 76, 6), (18, 0.8, 0.18, 1.4, 68, 6), (10, 0.16, 0.10, 1.55, 66, 3)):
-        for k in range(n):
-            sweep(-85 + 170 * (k + 0.5) / n + h.j(3), el + h.j(4), off, wd, th, ring)
-    # 瀏海三層：底層寬、中層細、表層是零星的髮絲
-    az0 = np.array([-52, -40, -27, -14, 0, 15, 32, 50.0])
-    ln0 = np.array([7.2, 5.4, 3.7, 2.6, 2.0, 2.0, 2.9, 4.8])
-    length = lambda a: np.interp(a, az0, ln0)
-    clumps = np.array([-47, -33, -20, -6, 9, 25, 43.0])
-    for n, wd, th, off, ex in ((9, 1.70, 0.30, 1.15, 0.0), (18, 0.95, 0.20, 1.5, 0.25), (9, 0.16, 0.10, 1.72, 0.5)):
-        for k in range(n):
-            az = -55 + 108 * (k + 0.5) / n + h.j(2.2)
-            ln = length(az) + ex * h.j() + 0.15
-            p = [scalp(az - 26 * (1 - t) ** 1.5, 80 + (24 + h.j(2) - 80) * t, off + 0.45 * np.sin(t * np.pi)) for t in np.linspace(0, 1, 5)]
-            a = np.radians(az)
-            d, s = np.array([np.sin(a), 0, np.cos(a)]), np.array([np.cos(a), 0, -np.sin(a)])
-            # 往最近的一撮收攏，瀏海才會一撮一撮而不是一排梳子
-            near = clumps[np.argmin(np.abs(clumps - az))]
-            sw = 0.70 + h.j(0.2) + (near - az) * 0.105
-            ln = ln * (1.12 - 0.055 * abs(near - az))
-            p += [p[-1] + d * 0.42 - UP * ln * 0.5 + s * sw * 0.35, p[-1] + d * (0.35 + h.j(0.25)) - UP * ln + s * sw]
-            h.clump(p, wd * r.uniform(0.85, 1.12), th, seg=12, ring=8 if wd > 1 else 6 if wd > 0.5 else 4, taper=0.55)
+    line_el = np.array([10, 3, 0, -9, -25, -32, -33, -32, -26, -12, -1, 2, 6, 12.0])
+    u = np.linspace(0, len(line_az) - 1, 120)
+    k = np.arange(len(line_az))
+    h.sheet([nape(np.interp(x, k, line_az), np.interp(x, k, line_el), 1.2 + x * 0.36) for x in u], 44, seg=16)
+    # 旁分的前髮：從分線往兩側梳，繞過耳上收到髮圈；t＝0 是最靠近額頭的一根
+    part = 20
+    lift = [0.85, 1.15, 1.35, 1.35, 1.35, 1.3]
+    big = [([part, -22, -66, -110, -155, -200], [27, 21, 7, 4, 1, 0], [86, 82, 72, 63, 52, 38]), ([part, 42, 66, 86], [27, 20, 9, 6], [86, 78, 64, 46])]
+    for (azs, lo, hi), nt, b, sg in ((big[0], 130, 46, 30), (big[1], 80, 28, 18)):
+        rows = []
+        for t in np.linspace(0, 1, nt):
+            rows.append([scalp(a, l + (m - l) * t, o) for a, l, m, o in zip(azs, lo, hi, lift)] + [ring((3.6 if azs[1] < 0 else 0.4) + 1.8 * t * (1 if azs[1] < 0 else -1))])
+        h.sheet(rows, b, seg=sg)
+    # 額前自然垂落的幾縷
+    for az1, e, drop, wd, out in ((-50, 24, 6.4, 1.15, 1.75), (-46, 27, 4.6, 0.7, 1.95), (-55, 22, 7.8, 0.55, 1.6), (-38, 25, 3.2, 0.32, 2.05), (53, 24, 5.2, 0.9, 1.7), (49, 26, 3.6, 0.45, 1.9)):
+        sd = np.sign(az1)
+        a = np.radians(az1)
+        d, s = np.array([np.sin(a), 0, np.cos(a)]), np.array([np.cos(a), 0, -np.sin(a)])
+        q = scalp(az1, 5, out)
+        p = [scalp(part + sd * 2, e + 6, 0.8), scalp(part + (az1 - part) * 0.3, e + 3, out - 0.1), scalp(part + (az1 - part) * 0.7, 16, out + 0.15), q, q - UP * drop * 0.5 + s * sd * 0.75, q - UP * drop - s * sd * 0.1 - d * 0.5]
+        h.clump(p, wd, 0.26 if wd > 0.6 else 0.14, seg=18, ring=6, taper=0.55, root=0.15)
     # 兩側鬢髮
-    for az, ln, wd in ((-66, 13.8, 1.05), (-71, 12.2, 0.8), (-62, 11.0, 0.55), (-68, 15.0, 0.22), (64, 8.5, 0.8), (69, 10.0, 0.6), (60, 7.2, 0.35), (66, 11.0, 0.2)):
-        p = [scalp(az, e, 1.35) for e in (64, 40, 14)]
+    for az, ln, wd in ((-66, 12.4, 0.72), (-71, 10.8, 0.6), (-62, 10.0, 0.42), (-68, 15.0, 0.22), (64, 8.5, 0.8), (69, 10.0, 0.6), (60, 7.2, 0.35), (66, 11.0, 0.2)):
+        p = [scalp(az, e, o) for e, o in ((34, 0.2), (18, 1.25), (6, 1.75))]
         a = np.radians(az)
         d, s = np.array([np.sin(a), 0, np.cos(a)]), np.array([np.cos(a), 0, -np.sin(a)])
         q = p[-1]

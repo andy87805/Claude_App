@@ -22,9 +22,6 @@ from skeleton import J, NAMES, PARENT, POS, ROT, quat, world_rest
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "..", "assets", "models", "hero_aoi.glb")
 
-# 描邊外殼：部位 → 顏色群組，以及各群組的面數
-OUTLINED = {"Arms": "Skin", "Legs": "Skin", "Jersey": "Jersey", "Shorts": "Shorts", "Kneepad": "Kneepad", "Socks": "Socks", "Shoe": "Socks", "Sole": "Socks", "Collar": "Socks"}
-SHELL = {"Skin": 6500, "Jersey": 2600, "Shorts": 1300, "Kneepad": 700, "Socks": 2400}
 NECK = 3.4  # 頭往下移幾公分
 
 # 部位：(函式, 取樣框（只做左半）, 間距, 單邊面數, 法線柔化)
@@ -94,7 +91,7 @@ def relax(v, f, x, times):
 
 
 def make_face(_):
-    return "Face", F.build(0.15, 9600)
+    return "Face", F.build(0.13, 17000)
 
 
 def job(a):
@@ -190,11 +187,6 @@ def main():
         return g.primitive(g.material(mat), v / 100, n, f, uv=np.zeros((len(v), 2)) if uv is None else uv, joints=j, weights=q, color=c,
                            morph=[morph[m] / 100 for m in F.MOODS] if morph else None)
 
-    shells = {}
-
-    def shell(key, v, n, f, w):
-        shells.setdefault(key, []).append((v, n, f, w))
-
     def head_w(n):
         w = np.zeros((n, len(NAMES)))
         w[:, J["Head"]] = 1
@@ -213,11 +205,10 @@ def main():
     # 臉與五官（會變形）
     v, n, f = head["v"], head["n"], head["f"]
     ao = occlusion(v, n, k=0.85) * under_hair(v, n)
-    # 臉的正面不要髒髒的遮蔽，只留瀏海淡淡的影子
+    # 臉的正面遮蔽放輕，才不會髒
     k = F.on_face(v)
-    ao = ao * (1 - k) + (1 - 0.35 * (1 - under_hair(v, n))) * k
+    ao = ao * (1 - k) + ((1 - 0.45 * (1 - under_hair(v, n))) * (1 - 0.75 * (1 - occlusion(v, n, k=0.85)))) * k
     ao = np.where(head["inner"], 0.55, np.where(head["socket"], 0.96, ao))
-    shell("Skin", v, n, f, B.weights(v))
     skinned("Head", [prim("Head", v, n, f, B.weights(v), head["uv"], ao, head["inner"] * 1.0 + head["socket"] * 0.5, head["morph"])])
     prims = []
     for k, p in bits.items():
@@ -234,8 +225,6 @@ def main():
             w = head_w(len(v))
         else:
             w = B.weights(v, loose, k in ("Jersey", "Collar"))
-        if k in OUTLINED:
-            shell(OUTLINED[k], v, n, f, w)
         cloth_like = k in ("Jersey", "Shorts")
         ao = occlusion(v, n, k=0.8 if cloth_like else 0.95)
         if cloth_like:
@@ -263,22 +252,6 @@ def main():
     depth = np.linalg.norm((hv - B.HC) / (B.HR + 1.2), axis=1)
     ao = np.clip(0.55 + (depth - 0.93) * 2.6, 0.5, 1)
     skinned("Hair", [prim("Hair", hv, hn, hf, hw, huv, ao, thin=thin)])
-    wide = thin[hf[:, 0]] < 0.5
-    shell("Hair", hv, hn, hf[wide], hw)
-    # 描邊外殼：減面後的替身，權重與法線取最近的原始頂點
-    prims = []
-    for k, parts in shells.items():
-        off = np.cumsum([0] + [len(p[0]) for p in parts[:-1]])
-        v, n, w = (np.concatenate([p[i] for p in parts]) for i in (0, 1, 3))
-        f = np.concatenate([p[2] + o for p, o in zip(parts, off)])
-        if k in SHELL:
-            lv, lf = decimate(v, f, SHELL[k])
-        else:  # 頭髮不減面：外殼一歪就會從髮絲間冒出黑斑
-            used, inv = np.unique(f, return_inverse=True)
-            lv, lf = v[used], inv.reshape(-1, 3)
-        i = cKDTree(v).query(lv)[1]
-        prims.append(prim("Shell" + k, lv, n[i], lf, w[i]))
-    skinned("Shell", prims)
     g.save(OUT)
     print(f"輸出 {os.path.normpath(OUT)} {os.path.getsize(OUT) / 1e6:.2f} MB，{total} 三角形，頭髮 {len(hf)}，{time.time() - t0:.0f} 秒")
 

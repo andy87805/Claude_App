@@ -4,7 +4,6 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { heroSkin, heroPalette, heroCloth, heroHair, heroEye } from './hero-toon.js';
 import { heroFaceTexture, irisTexture, jerseyTexture, shortsTexture } from './outfit.js';
-import { outlineMaterial } from './toon.js';
 import { uniform } from 'three/tsl';
 import { DETAIL_LAYER } from './layers.js';
 import { blendMood, gazeOffset, mergeMorphing, MORPHS } from './hero-logic.js';
@@ -55,14 +54,11 @@ function paint(src, hex, name) {
 export function createHeroBody(hero, { style, info, bones, skeleton, add, own }) {
   const P = hero.parts;
   const colors = {
-    Lid: info.skin, Lash: `#${new THREE.Color(info.hairColor).multiplyScalar(0.18).getHexString()}`, Brow: `#${new THREE.Color(info.hairColor).multiplyScalar(0.62).getHexString()}`,
+    Lid: `#${new THREE.Color(info.skin).lerp(new THREE.Color('#c9826c'), 0.28).getHexString()}`, Lash: `#${new THREE.Color(info.hairColor).multiplyScalar(0.18).getHexString()}`, Brow: `#${new THREE.Color(info.hairColor).multiplyScalar(0.62).getHexString()}`,
     Teeth: '#fffaf5', Tongue: '#e2706c', Arms: info.skin, Legs: info.skin, Nails: '#f6b9a8', Collar: style.trim, Kneepad: style.pad, Socks: style.socks, SockBand: style.jersey,
     Shoe: style.shoe, ToeGuard: style.jersey, HeelGuard: style.jersey, Wave: style.accent, Eyestay: style.jersey, ShoeTongue: style.shoe, Sole: '#f7f7f4', Outsole: style.sole, Laces: '#fbfbf6', Tie: style.accent,
-    // 描邊外殼（減面替身）：貼圖部位用代表色
-    ShellSkin: info.skin, ShellJersey: style.jersey, ShellShorts: style.shorts, ShellKneepad: style.pad, ShellSocks: style.socks, ShellHair: info.hairColor,
   };
-  const shells = Object.keys(P).filter((k) => k.startsWith('Shell'));
-  const gear = Object.keys(P).filter((k) => !k.startsWith('Shell') && !['Head', 'Eyes', 'Jersey', 'Shorts', 'Hair', ...FACE_BITS].includes(k));
+  const gear = Object.keys(P).filter((k) => !['Head', 'Eyes', 'Jersey', 'Shorts', 'Hair', ...FACE_BITS].includes(k));
   const g = {};
   for (const k of Object.keys(P)) g[k] = own(paint(P[k], colors[k] ?? '#ffffff', k));
   const map = {
@@ -81,7 +77,6 @@ export function createHeroBody(hero, { style, info, bones, skeleton, add, own })
     add(g.Shorts, own(heroCloth(map.shorts, [80, 39]))),
     add(g.Hair, own(heroHair(info.hairColor, info.hairTip))),
   ];
-  meshes.push(add(own(mergeGeometries(shells.map((k) => g[k]))), outlineMaterial(0.0021, true)));
   for (const m of meshes) { m.layers.set(DETAIL_LAYER); m.visible = false; }
 
   const headIndex = skeleton.bones.indexOf(bones.Head);

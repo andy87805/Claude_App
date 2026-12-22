@@ -28,5 +28,5 @@ const clamp = (v, m) => Math.max(-m, Math.min(m, v));
 export function gazeOffset(p) {
   const z = p.z - EYES.z;
   if (z <= 0) return { x: 0, y: 0 };
-  return { x: clamp(Math.atan2(p.x, z) * 0.95, 0.55), y: clamp(Math.atan2(p.y - EYES.y, Math.hypot(p.x, z)) * 0.8, 0.32) };
+  return { x: clamp(Math.atan2(p.x, z) * 0.85, 0.42), y: clamp(Math.atan2(p.y - EYES.y, Math.hypot(p.x, z)) * 0.6, 0.2) };
 }

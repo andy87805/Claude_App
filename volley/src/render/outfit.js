@@ -156,32 +156,43 @@ export function heroFaceTexture(info) {
     g.fillStyle = r; g.fillRect(-S, -S, 2 * S, 2 * S);
     g.restore();
   };
+  const EX = 3.06, EY = 148.65, EW = 1.90; // 與 hero_face.py 相同
+  const lid = (u) => { const a = Math.min(1, Math.abs(u)); return 1.20 * (1 - a ** (u < 0 ? 2.0 : 2.3)) ** (u < 0 ? 0.95 : 0.85) + 0.20 * u; };
+  const low = (u) => -0.80 * (1 - Math.min(1, Math.abs(u)) ** 2.2) ** 0.90 * (1 + 0.10 * u) + 0.20 * u;
+  const soft = (blur, draw) => { g.save(); g.filter = `blur(${cm(blur)}px)`; g.lineCap = 'round'; g.beginPath(); draw(); g.restore(); };
+  const us = Array.from({ length: 41 }, (_, i) => -1 + i / 20);
   for (const s of [-1, 1]) {
-    glow(s * 4.15, 146.4, 1.9, 1.15, '255,120,112', 0.26); // 腮紅
-    glow(s * 3.4, 150.0, 2.4, 0.7, '230,130,116', 0.12); // 眼影
+    const X = (u) => fx(s * (EX + u * EW));
+    glow(s * 4.6, 146.2, 2.3, 1.3, '236,104,92', 0.20); // 血色
+    glow(s * 5.7, 145.2, 1.5, 2.6, '196,112,92', 0.14); // 顴骨下方的修容
+    glow(s * 4.3, 147.2, 1.3, 0.6, '255,244,232', 0.28); // 顴骨亮面
     glow(s * 7.6, 149, 1.4, 2.4, '240,120,104', 0.3); // 耳朵透紅
+    glow(s * 1.45, 150.0, 0.8, 1.1, '176,96,80', 0.30); // 眼窩內側
+    glow(s * 0.74, 148.1, 0.38, 1.8, '196,112,92', 0.26); // 鼻樑側面
+    glow(s * 0.80, 146.75, 0.42, 0.42, '206,104,88', 0.28); // 鼻翼
+    glow(s * 0.34, 146.42, 0.22, 0.12, '120,48,42', 0.65); // 鼻孔
+    soft(0.16, () => { us.forEach((u, i) => g[i ? 'lineTo' : 'moveTo'](X(u), fy(EY + lid(u)))); for (const u of [...us].reverse()) g.lineTo(X(u), fy(EY + lid(u) + 0.42 * (1 - u * u) + 0.08)); g.fillStyle = 'rgba(186,104,86,0.34)'; g.fill(); }); // 眼皮
+    soft(0.05, () => { us.slice(5, 39).forEach((u, i) => g[i ? 'lineTo' : 'moveTo'](X(u), fy(EY + lid(u) + 0.36 - 0.10 * u * u))); g.strokeStyle = 'rgba(128,62,52,0.62)'; g.lineWidth = cm(0.07); g.stroke(); }); // 雙眼皮
+    soft(0.07, () => { us.forEach((u, i) => g[i ? 'lineTo' : 'moveTo'](X(u), fy(EY + low(u) - 0.04))); g.strokeStyle = 'rgba(150,76,66,0.45)'; g.lineWidth = cm(0.10); g.stroke(); }); // 下眼瞼
+    glow(s * 3.2, 147.3, 1.4, 0.35, '190,108,92', 0.12); // 臥蠶下緣
   }
-  glow(0, 146.7, 0.55, 0.34, '236,120,104', 0.34); // 鼻頭
-  glow(0.05, 147.35, 0.17, 0.22, '255,255,255', 0.7); // 鼻尖高光
-  // 嘴唇
-  const MW = 1.18, lip = (x) => 144.25 - 0.09 * Math.exp(-((x / MW / 0.22) ** 2)) + 0.10 * (x / MW) ** 2;
-  const xs = Array.from({ length: 41 }, (_, i) => (-1 + i / 20) * MW * 0.98);
-  const arch = (x) => Math.max(0, 1 - (x / MW) ** 2) ** 0.6;
-  g.save();
-  g.filter = `blur(${cm(0.07)}px)`;
-  g.beginPath();
-  xs.forEach((x, i) => g[i ? 'lineTo' : 'moveTo'](fx(x), fy(lip(x) + 0.26 * arch(x) * (1 - 0.35 * Math.exp(-((x / 0.18) ** 2))))));
-  for (const x of [...xs].reverse()) g.lineTo(fx(x), fy(lip(x) - 0.42 * arch(x)));
-  g.closePath();
-  g.fillStyle = 'rgba(228,112,106,0.30)'; g.fill();
-  g.restore();
-  // 唇縫：中間細、兩端稍重的一筆
-  const gap = (x) => 0.17 * Math.sqrt(Math.max(0, 1 - (x / MW) ** 2)) + 0.05; // 貼圖對應的是微張的嘴，要塗到開口外緣才看得到
-  g.beginPath();
-  xs.forEach((x, i) => g[i ? 'lineTo' : 'moveTo'](fx(x), fy(lip(x) + gap(x))));
-  for (const x of [...xs].reverse()) g.lineTo(fx(x), fy(lip(x) - gap(x)));
-  g.closePath(); g.fillStyle = 'rgba(150,54,54,0.9)'; g.fill();
-  glow(0, 143.93, 0.42, 0.09, '255,244,240', 0.55); // 下唇的光
+  glow(0, 147.2, 0.7, 0.55, '236,116,98', 0.20); // 鼻頭血色
+  glow(0, 146.12, 0.8, 0.28, '156,76,64', 0.34); // 鼻底的影子
+  glow(0, 148.6, 0.22, 1.7, '255,246,236', 0.34); // 鼻樑亮面
+  glow(0.03, 147.2, 0.22, 0.20, '255,252,246', 0.62); // 鼻尖高光
+  glow(0, 142.75, 1.0, 0.30, '176,92,76', 0.34); // 下唇的影子
+  glow(0, 141.7, 0.9, 0.6, '255,240,228', 0.22); // 下巴亮面
+  // 嘴唇：自然的玫瑰色，上唇較深、下唇較亮
+  const MW = 1.62, lip = (x) => 143.95 - 0.09 * Math.exp(-((x / MW / 0.22) ** 2)) + 0.10 * (x / MW) ** 2;
+  const xs = Array.from({ length: 61 }, (_, i) => (-1 + i / 30) * MW * 0.99);
+  const arch = (x) => Math.max(0, 1 - (x / MW) ** 2) ** 0.58;
+  const band = (hi, lo) => { xs.forEach((x, i) => g[i ? 'lineTo' : 'moveTo'](fx(x), fy(lip(x) + hi(x)))); for (const x of [...xs].reverse()) g.lineTo(fx(x), fy(lip(x) + lo(x))); g.closePath(); };
+  const bow = (x) => 0.60 * arch(x) * (1 - 0.20 * Math.exp(-((x / 0.22) ** 2)));
+  soft(0.05, () => { band(bow, () => 0); g.fillStyle = 'rgba(190,88,82,0.66)'; g.fill(); });
+  soft(0.05, () => { band(() => 0, (x) => -0.76 * arch(x)); g.fillStyle = 'rgba(208,104,96,0.60)'; g.fill(); });
+  const gap = (x) => 0.17 * Math.sqrt(Math.max(0, 1 - (x / MW) ** 2)) + 0.03; // 貼圖對應的是微張的嘴，要塗到開口外緣才看得到
+  soft(0.02, () => { band(gap, (x) => -gap(x)); g.fillStyle = 'rgba(112,38,40,0.9)'; g.fill(); });
+  glow(0, 143.42, 0.75, 0.14, '255,232,224', 0.50); // 下唇的光
   return toTexture(c);
 }
 
