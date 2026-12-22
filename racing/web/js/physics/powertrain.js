@@ -59,8 +59,10 @@ export class Powertrain {
     if (this.gear > 0) {
       if (this.rpm > s.autoUpshiftRpm && this.gear < this.gearCount) this.shiftUp(time);
       else if (this.gear > 1) {
-        const lower = Math.abs(axleOmega) * RAD_TO_RPM * this.totalRatio(this.gear - 1);
-        if (this.rpm < s.autoDownshiftRpm && lower < s.maxRpm - 600) this.shiftDown(time);
+        // 看「車速」對應的轉速，不看輪速：煞車時後輪一打滑輪速就掉，會一路誤降到 1 檔，引擎煞車再把後輪拖到鎖死
+        const roadOmega = Math.max(Math.abs(axleOmega), Math.abs(forwardSpeed) / s.wheelRadius);
+        const road = roadOmega * RAD_TO_RPM;
+        if (road * this.totalRatio(this.gear) < s.autoDownshiftRpm && road * this.totalRatio(this.gear - 1) < s.maxRpm - 600) this.shiftDown(time);
       }
       if (wantReverse) { this.gear = -1; this.beginShift(-1, time); }
     } else {

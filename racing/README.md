@@ -64,7 +64,8 @@ cd racing/web && python3 -m http.server 8000
 - 支援鍵盤、手把（標準配置）與觸控（手機會出現虛擬按鍵，自動用低畫質）。手把的轉向靈敏度（50%–200%）與搖桿死區（0–20%）可在選單調整。
 
 離線測試（不需要瀏覽器）：`node racing/web/test/physics-test.mjs 6`（物理數據、AI 跑圈）、
-`node racing/web/test/handling-test.mjs 2`（模擬鍵盤玩家全力跑兩圈，有失控或需要重置就算失敗；加 `--legacy` 看沒有輔助時的結果）、
+`node racing/web/test/handling-test.mjs 2`（模擬鍵盤玩家，每種強度用 8 組亂數各跑兩圈，有打滑失控或需要重置就算失敗；加 `--legacy` 看舊鍵盤平滑的結果）、
+`node racing/web/test/stability-test.mjs`（360 種車速 × 路面 × 按鍵的情境，開著輔助不可以打轉）、
 `node racing/web/test/assets-test.mjs`（車輛面數、LOD、物件命名、下載量上限）、
 `node racing/web/test/livery-test.mjs`（隊色、投影權重、貼花圖集）、
 `node racing/web/test/trackside-test.mjs`（看板只在直線、距離牌順序、崗亭間距、攝影機塔在彎外、低畫質數量）、
@@ -111,7 +112,7 @@ racing/
 │   ├── js/                  比賽流程、AI、賽道、場景、攝影機、聲音、特效、輸入、介面
 │   ├── js/livery.js trackplan.js trackside.js wheelscreen.js   塗裝、設施擺放計算、設施繪製、方向盤螢幕
 │   ├── js/real/             寫實畫面：天空、地面、植物、人物、車漆細節、座艙手臂與後照鏡、底片後製
-│   └── test/                physics、handling、assets、livery、trackside 測試；screenshots、drawcalls（瀏覽器）
+│   └── test/                physics、handling、stability、assets、livery、trackside 測試；screenshots、drawcalls（瀏覽器）
 └── unity/                   Unity 6.3 LTS 專案（URP、WebGL2）
     └── Assets/
         ├── Editor/ApexSceneBuilder.cs   選單 Apex ▸ Build Everything／Build WebGL

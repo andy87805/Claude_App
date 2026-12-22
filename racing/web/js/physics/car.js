@@ -53,6 +53,8 @@ export class Car {
     const zf = hubs[0].z, zr = hubs[2].z;
     this.com = new V3(0, s.centerOfMassHeight, lerp(zr, zf, s.weightFront));
     this.frontAxle = new V3(0, hubs[0].y, zf);
+    this.rearAxle = new V3(0, hubs[2].y, zr);
+    this.lastRearSlip = 0;
     this.body = new RigidBody(s.mass, { x: s.inertia.pitch, y: s.inertia.yaw, z: s.inertia.roll });
     this.powertrain = new Powertrain(s);
     this.lastInput = emptyInput();
@@ -62,6 +64,7 @@ export class Car {
     this.downforce = 0;
     this.slipstream = 0;
     this.tcCut = 0;
+    this.dragCut = 0;
     this.tcActivity = 0;
     this.absActivity = 0;
     this.lateralG = 0;
@@ -106,6 +109,7 @@ export class Car {
     this.updateBasis();
     this.lastVelocity.set(0, 0, 0);
     for (const w of this.wheels) { w.omega = 0; w.tire.slipAngleLag = 0; }
+    this.lastRearSlip = 0;
     this.powertrain.gear = 1;
     this.drsOpen = false;
     this.prevPos.copy(this.body.pos);
@@ -144,6 +148,10 @@ export class Car {
     // ---- 轉向
     let steer = input.steer;
     let steerAngle;
+    const vr = this.body.pointVelocity(this.toWorld(this.rearAxle));
+    const rear = Math.atan2(vr.dot(this.right), Math.max(vr.dot(this.fwd), 1)) * 180 / Math.PI;
+    const rate = clamp((rear - this.lastRearSlip) / dt, -120, 120);
+    this.lastRearSlip = rear;
     if (this.steeringAssist) {
       // 轉向輔助：前輪的滑移角不超過抓地力峰值，按到底就是「最大抓地力」的轉向量；
       // 車尾滑出時，可用範圍會跟著速度方向移動，放開方向鍵就等於自動反打。
@@ -153,7 +161,11 @@ export class Car {
         const vf = this.body.pointVelocity(this.toWorld(this.frontAxle));
         const travel = Math.atan2(vf.dot(this.right), Math.max(vf.dot(this.fwd), 1)) * 180 / Math.PI;
         const win = s.tire.peakSlipAngle * 180 / Math.PI * 1.15 * lerp(1.6, 1, invLerp(5, 20, this.forwardSpeed));
-        steerAngle = clamp(steerAngle, travel - win, travel + win);
+        // 後輪滑移角（下一瞬間的）接近峰值時，前輪往「加劇甩尾」那一側的可用範圍跟著縮小，再滑就變成反打。
+        // 不這樣做的話，按住方向鍵等於一直用前輪的最大抓地力把車推進打轉。
+        const peak = s.tire.peakSlipAngle * 180 / Math.PI, soon = rear + rate * 0.08;
+        const keep = (r) => lerp(1, -0.6, invLerp(peak * 0.9, peak * 2.1, r));
+        steerAngle = clamp(steerAngle, travel - win * keep(soon), travel + win * keep(-soon));
       }
       steerAngle = clamp(steerAngle, -s.maxSteerAngle, s.maxSteerAngle);
       steer = steerAngle / s.maxSteerAngle;
@@ -181,7 +193,8 @@ export class Car {
 
     // ---- 驅動與煞車
     const tcThrottle = throttle * (1 - this.tcCut);
-    const axleTorque = pt.step(tcThrottle, brake, rearOmega, !this.inputLocked, dt);
+    let axleTorque = pt.step(tcThrottle, brake, rearOmega, !this.inputLocked, dt);
+    if (axleTorque < 0) axleTorque *= 1 - this.dragCut; // 引擎煞車與回充也會讓後輪鎖死，跟著 ABS 一起放鬆
     const brakeTotal = s.maxBrakeTorque * brake;
     const reflected = pt.reflectedInertiaPerWheel();
     const sub = dt / this.substeps;
@@ -330,6 +343,8 @@ export class Car {
       absAct = Math.max(absAct, 1 - w.absFactor);
     }
     this.absActivity = absAct;
+    const lock = this.abs ? invLerp(peak * 0.9, peak * 2, -Math.min(this.wheels[2].tire.slipRatio, this.wheels[3].tire.slipRatio)) : 0;
+    this.dragCut = moveTowards(this.dragCut, lock, dt * (lock > this.dragCut ? 40 : 6));
     this.stability(dt);
   }
 
