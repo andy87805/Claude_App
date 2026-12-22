@@ -8,6 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,500;0,600;0,700;1,700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="preload" href="assets/fonts/anybody-italic.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/style.css">
 <script type="importmap">
 { "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/addons/" } }
@@ -17,51 +18,71 @@
 <canvas id="game"></canvas>
 
 <div id="loading">
-  <h1>APEX <em>FORMULA</em></h1>
-  <p>Apex Valley Circuit · 4.16 km</p>
+  <h1 class="wordmark">Apex Formula</h1>
   <div class="bar"><div id="load-bar"></div></div>
   <div id="load-label">準備中…</div>
 </div>
 
-<section id="menu">
-  <div class="panel">
-    <h1>APEX <em>FORMULA</em></h1>
-    <p class="sub">Apex Valley Circuit　4.16 km · 13 個彎 · 高低差 17 m</p>
-    <p class="credit">天空、植物與地面素材：Poly Haven、ambientCG（CC0）</p>
-    <div class="opts">
-      <label>模式</label><div class="seg" id="opt-mode"></div>
-      <label class="race-only">圈數</label><div class="seg race-only" id="opt-laps"></div>
-      <label class="race-only">對手</label><div class="seg race-only" id="opt-ai"></div>
-      <label class="race-only">AI 強度</label><div class="seg race-only" id="opt-skill"></div>
-      <label>車隊</label><div><div class="teams" id="opt-team"></div><div class="team-name" id="team-name"></div></div>
-      <label>循跡控制</label><div class="seg" id="opt-tc"></div>
-      <label>ABS</label><div class="seg" id="opt-abs"></div>
-      <label>自動換檔</label><div class="seg" id="opt-autoGears"></div>
-      <label>轉向／穩定輔助</label><div class="seg" id="opt-steerAssist"></div>
-      <label>畫質</label><div class="seg" id="opt-quality"></div>
-      <label>音量</label><input type="range" id="opt-volume" min="0" max="1" step="0.05">
-      <label>手把靈敏度</label><div class="slider"><input type="range" id="opt-padsens" min="0.5" max="2" step="0.05"><output id="opt-padsens-v"></output></div>
-      <label>手把死區</label><div class="slider"><input type="range" id="opt-paddz" min="0" max="0.2" step="0.01"><output id="opt-paddz-v"></output></div>
+<section id="menu" data-view="home">
+  <div class="slab">
+    <div class="view" id="view-home">
+      <h1 class="wordmark">Apex Formula</h1>
+      <div class="entry"><b id="team-number"></b><span id="team-name"></span></div>
+      <nav>
+        <button id="btn-start" class="cta" type="button"><strong>正式比賽</strong><span id="race-summary"></span></button>
+        <button id="btn-trial" type="button"><strong>計時賽</strong><span id="trial-summary"></span></button>
+        <button data-open="settings" type="button"><strong>設定</strong></button>
+        <button data-open="controls" type="button"><strong>操作方式</strong></button>
+      </nav>
+      <div class="circuit"><svg id="circuit" aria-hidden="true"></svg><p>Apex Valley Circuit<span>4.16 公里，13 個彎，高低差 17 公尺</span></p></div>
     </div>
-    <button id="btn-start" class="go" type="button">開始比賽</button>
-    <div id="best-record"></div>
+
+    <div class="view" id="view-settings" hidden>
+      <header><button data-back type="button">返回</button><h2>設定</h2></header>
+      <div class="groups">
+        <section class="group"><h3>比賽</h3>
+          <div class="row"><div><b id="l-laps">圈數</b><span>跑一圈大約 75 秒</span></div><div class="seg" id="opt-laps" role="group" aria-labelledby="l-laps"></div></div>
+          <div class="row"><div><b id="l-ai">對手</b><span>同場的電腦車手</span></div><div class="seg" id="opt-ai" role="group" aria-labelledby="l-ai"></div></div>
+          <div class="row"><div><b id="l-skill">對手實力</b><span>傳奇幾乎不會失誤</span></div><div class="seg" id="opt-skill" role="group" aria-labelledby="l-skill"></div></div>
+        </section>
+        <section class="group"><h3>駕駛輔助</h3>
+          <div class="row"><div><b id="l-tc">循跡控制</b><span>避免後輪空轉</span></div><div class="seg" id="opt-tc" role="group" aria-labelledby="l-tc"></div></div>
+          <div class="row"><div><b id="l-abs">ABS</b><span>重踩煞車時輪子不鎖死</span></div><div class="seg" id="opt-abs" role="group" aria-labelledby="l-abs"></div></div>
+          <div class="row"><div><b id="l-autoGears">自動換檔</b><span>關掉後用 E、Q 換檔</span></div><div class="seg" id="opt-autoGears" role="group" aria-labelledby="l-autoGears"></div></div>
+          <div class="row"><div><b id="l-steerAssist">轉向與穩定輔助</b><span>車尾滑動時幫你修正</span></div><div class="seg" id="opt-steerAssist" role="group" aria-labelledby="l-steerAssist"></div></div>
+        </section>
+        <section class="group"><h3>畫面與聲音</h3>
+          <div class="row"><div><b id="l-quality">畫質</b><span>畫面不順就調低一級</span></div><div class="seg" id="opt-quality" role="group" aria-labelledby="l-quality"></div></div>
+          <div class="row"><div><b id="l-volume">音量</b><span>引擎、輪胎和風聲</span></div><div class="slider"><input type="range" id="opt-volume" aria-labelledby="l-volume" min="0" max="1" step="0.05"><output id="opt-volume-v"></output></div></div>
+        </section>
+        <section class="group"><h3>手把</h3>
+          <div class="row"><div><b id="l-padsens">轉向靈敏度</b><span>越高，輕推就轉越多</span></div><div class="slider"><input type="range" id="opt-padsens" aria-labelledby="l-padsens" min="0.5" max="2" step="0.05"><output id="opt-padsens-v"></output></div></div>
+          <div class="row"><div><b id="l-paddz">搖桿死區</b><span>放開搖桿車會偏就調高</span></div><div class="slider"><input type="range" id="opt-paddz" aria-labelledby="l-paddz" min="0" max="0.2" step="0.01"><output id="opt-paddz-v"></output></div></div>
+        </section>
+      </div>
+    </div>
+
+    <div class="view" id="view-controls" hidden>
+      <header><button data-back type="button">返回</button><h2>操作方式</h2></header>
+      <table class="keys">
+        <thead><tr><th></th><th>鍵盤</th><th>手把</th></tr></thead>
+        <tbody>
+          <tr><th>油門</th><td><kbd>W</kbd> <kbd>↑</kbd></td><td>RT</td></tr>
+          <tr><th>煞車，停住後按住會倒車</th><td><kbd>S</kbd> <kbd>↓</kbd></td><td>LT</td></tr>
+          <tr><th>轉向</th><td><kbd>A</kbd> <kbd>D</kbd> <kbd>←</kbd> <kbd>→</kbd></td><td>左搖桿</td></tr>
+          <tr><th>升檔、降檔</th><td><kbd>E</kbd> <kbd>Q</kbd></td><td>RB、LB</td></tr>
+          <tr><th>DRS，亮綠燈時按</th><td><kbd>空白鍵</kbd></td><td>X</td></tr>
+          <tr><th>切換視角</th><td><kbd>C</kbd></td><td>Y</td></tr>
+          <tr><th>回頭看</th><td><kbd>B</kbd></td><td>按下右搖桿</td></tr>
+          <tr><th>把車放回賽道</th><td><kbd>R</kbd></td><td>View</td></tr>
+          <tr><th>暫停</th><td><kbd>Esc</kbd> <kbd>P</kbd></td><td>Menu</td></tr>
+          <tr><th>顯示 fps</th><td><kbd>F</kbd></td><td></td></tr>
+        </tbody>
+      </table>
+      <p class="credit">天空、植物與地面素材來自 Poly Haven 和 ambientCG（CC0）。</p>
+    </div>
   </div>
-  <div class="help">
-    <h2>操作</h2>
-    <dl>
-      <dt>W / ↑</dt><dd>油門</dd>
-      <dt>S / ↓</dt><dd>煞車（停住後按住＝倒車）</dd>
-      <dt>A D / ← →</dt><dd>轉向</dd>
-      <dt>E / Q</dt><dd>升檔 / 降檔（手排）</dd>
-      <dt>空白鍵</dt><dd>DRS（綠色區域、亮綠燈時）</dd>
-      <dt>C</dt><dd>切換視角</dd>
-      <dt>B</dt><dd>回頭看</dd>
-      <dt>R</dt><dd>把車放回賽道</dd>
-      <dt>Esc / P</dt><dd>暫停</dd>
-      <dt>F</dt><dd>顯示幀率（效能計）</dd>
-    </dl>
-    <p>支援手把：RT 油門、LT 煞車、左搖桿轉向；轉向靈敏度與搖桿死區可在左側設定調整。</p>
-  </div>
+  <div class="numbers" id="opt-team" role="group" aria-label="選擇車隊"></div>
 </section>
 
 <section id="hud">
@@ -96,9 +117,9 @@
 </section>
 
 <section id="pause">
-  <div class="panel small">
+  <div class="panel">
     <h2>暫停</h2>
-    <button id="btn-resume" class="go" type="button">繼續</button>
+    <button id="btn-resume" class="cta" type="button">繼續</button>
     <button id="btn-restart" type="button">重新開始</button>
     <button id="btn-menu" type="button">回主選單</button>
   </div>
@@ -111,7 +132,7 @@
       <thead><tr><th>名次</th><th>車手</th><th>車隊</th><th>時間</th><th>最快圈</th></tr></thead>
       <tbody id="results-body"></tbody>
     </table></div>
-    <div class="btns"><button id="btn-again" class="go" type="button">再比一場</button><button id="btn-results-menu" type="button">回主選單</button></div>
+    <div class="btns"><button id="btn-again" class="cta" type="button">再比一場</button><button id="btn-results-menu" type="button">回主選單</button></div>
   </div>
 </section>
 

@@ -10,7 +10,8 @@ addEventListener('keydown', (e) => {
   if (e.target && /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
   if (!keys.has(e.code)) pressed.add(e.code);
   keys.add(e.code);
-  if (/^(Arrow|Space)/.test(e.code)) e.preventDefault();
+  // 選單按鈕要能用空白鍵按下去
+  if (/^Arrow/.test(e.code) || (e.code === 'Space' && !(e.target && e.target.tagName === 'BUTTON'))) e.preventDefault();
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());

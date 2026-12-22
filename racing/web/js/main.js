@@ -17,6 +17,8 @@ import { AIDriver } from './ai.js';
 import { WheelScreen } from './wheelscreen.js';
 import { REAL_TEX, photorealMaterials, weatherBuildings, photorealSky, placePeople, buildBanks, plantVegetation, FilmComposer, DriverRig, HANDS } from './real/index.js';
 import { AdaptiveScale } from './adaptive.js';
+import { Menu } from './menu.js';
+import { applyTheme } from './menutheme.js';
 import { planBankCrowd } from './trackplan.js';
 import { buildTrackside, buildSurfaceDetail } from './trackside.js';
 
@@ -35,6 +37,7 @@ function loadSettings() {
 }
 function saveSettings() { try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch { /* 無痕模式 */ } }
 const settings = loadSettings();
+applyTheme(TEAMS[settings.playerTeam] || TEAMS[0]); // 載入畫面就先漆成車隊顏色
 let bestLapRecord = 0;
 try { bestLapRecord = +localStorage.getItem('apex-formula-best') || 0; } catch { /* 無 */ }
 
@@ -138,6 +141,7 @@ function parseGLB(loader, buf) {
 // ------------------------------------------------------------ 啟動
 const canvas = $('#game');
 let renderer, scene, camera, composer, rig, sky, mats, carTemplate, layout, track, ground, audioCtx, gameAudio;
+let menu = null;
 let race = null, views = [], skid, smoke, player = new PlayerDriver();
 let wheelScreen = null; // 玩家方向盤上的螢幕（載入時建一次）
 let trackside = null, towerClock = 0; // 賽道設施（計時塔螢幕每秒更新一次）
@@ -258,10 +262,11 @@ async function boot() {
   await prewarm(textures);
   drawMinimapBase();
   setupUI();
-  $('#loading').hidden = true;
   // 除錯與自動測試用
   window.__apex = { THREE, AIDriver, get scene() { return scene; }, get renderer() { return renderer; }, get camera() { return camera; }, get race() { return race; }, get track() { return track; }, get rig() { return rig; }, get audio() { return gameAudio; }, mats };
   showScreen('menu');
+  $('#loading').classList.add('done');
+  setTimeout(() => { $('#loading').hidden = true; }, 800);
   requestAnimationFrame(loop);
 }
 
@@ -446,6 +451,7 @@ function loop(now) {
     trackside.userData.tower.draw(race.states.map((s) => ({ code: TEAMS[s.car.team].code, color: TEAMS[s.car.team].primary })));
   }
   const pv = views.find((v) => v.car === race.player);
+  if (race.phase === 'menu') rig.free = menu.free;
   if (!window.__camOverride) rig.update(dt, pv, race.player, race.phase, track, ground);
   veg.userData.update(camera.position);
   const t1 = performance.now();
@@ -492,7 +498,7 @@ let resultsShown = false;
 function showScreen(name) {
   for (const id of ['menu', 'hud', 'pause', 'results']) $('#' + id).classList.toggle('show', id === name || (name === 'pause' && id === 'hud'));
   $('#touch').classList.toggle('show', isTouch && (name === 'hud'));
-  if (name === 'menu') resultsShown = false;
+  if (name === 'menu') { resultsShown = false; menu.show(); }
 }
 
 function togglePause() {
@@ -509,59 +515,17 @@ function flash(text, cls = '') {
 }
 
 function setupUI() {
-  // 選單選項
-  const seg = (id, key, values, fmt) => {
-    const el = $('#' + id);
-    el.innerHTML = values.map((v) => `<button type="button" data-v="${v}">${esc(fmt(v))}</button>`).join('');
-    const sync = () => el.querySelectorAll('button').forEach((b) => b.classList.toggle('on', String(settings[key]) === b.dataset.v));
-    el.addEventListener('click', (e) => {
-      const b = e.target.closest('button');
-      if (!b) return;
-      const raw = b.dataset.v;
-      settings[key] = raw === 'true' ? true : raw === 'false' ? false : isNaN(+raw) ? raw : +raw;
-      saveSettings();
-      sync();
-      onSettingChanged(key);
-    });
-    sync();
-  };
-  seg('opt-mode', 'timeTrial', [false, true], (v) => (v ? '計時賽' : '正式比賽'));
-  seg('opt-laps', 'laps', [3, 5, 10, 20], (v) => `${v} 圈`);
-  seg('opt-ai', 'aiCount', [3, 5, 9], (v) => `${v} 台`);
-  seg('opt-skill', 'aiSkill', [0.88, 0.92, 0.95, 0.99], (v) => ({ 0.88: '新手', 0.92: '業餘', 0.95: '職業', 0.99: '傳奇' })[v]);
-  seg('opt-quality', 'quality', [0, 1, 2], (v) => ['低', '中', '高'][v]);
-  for (const k of ['tc', 'abs', 'autoGears', 'steerAssist']) seg('opt-' + k, k, [true, false], (v) => (v ? '開' : '關'));
-  const teams = $('#opt-team');
-  teams.innerHTML = TEAMS.map((t, i) => {
-    const c = (a) => `rgb(${a.map((x) => Math.round(Math.pow(x, 1 / 2.2) * 255)).join(',')})`;
-    return `<button type="button" data-i="${i}" title="${esc(t.name)}" style="--p:${c(t.primary)};--a:${c(t.accent)}"></button>`;
-  }).join('');
-  const syncTeam = () => { teams.querySelectorAll('button').forEach((b) => b.classList.toggle('on', +b.dataset.i === settings.playerTeam)); $('#team-name').textContent = TEAMS[settings.playerTeam].name; };
-  teams.addEventListener('click', (e) => {
-    const b = e.target.closest('button');
-    if (!b) return;
-    settings.playerTeam = +b.dataset.i;
-    saveSettings();
-    syncTeam();
-    onSettingChanged('playerTeam');
+  menu = new Menu({
+    settings, track, save: saveSettings, changed: onSettingChanged,
+    start: (timeTrial) => {
+      if (settings.timeTrial !== timeTrial) { settings.timeTrial = timeTrial; saveSettings(); buildRace(); }
+      startRace();
+    },
+    volume: (v) => gameAudio.setVolume(v),
+    pad: (key, v) => { Input.pad[key] = v; },
+    best: () => (bestLapRecord ? formatTime(bestLapRecord) : ''),
   });
-  syncTeam();
-  const vol = $('#opt-volume');
-  vol.value = settings.volume;
-  vol.addEventListener('input', () => { settings.volume = +vol.value; gameAudio.setVolume(settings.volume); saveSettings(); });
-  // 手把：轉向靈敏度與搖桿死區（滑桿旁顯示百分比）
-  const padSlider = (id, key, apply) => {
-    const el = $('#' + id), out = $('#' + id + '-v');
-    const show = () => { out.textContent = Math.round(settings[key] * 100) + '%'; apply(settings[key]); };
-    el.value = settings[key];
-    show();
-    el.addEventListener('input', () => { settings[key] = +el.value; show(); saveSettings(); });
-  };
-  padSlider('opt-padsens', 'padSteerSens', (v) => { Input.pad.steerSens = v; });
-  padSlider('opt-paddz', 'padDeadzone', (v) => { Input.pad.deadzone = v; });
-  $('#best-record').textContent = bestLapRecord ? `個人最快圈 ${formatTime(bestLapRecord)}` : '';
 
-  $('#btn-start').addEventListener('click', startRace);
   $('#btn-resume').addEventListener('click', togglePause);
   $('#btn-restart').addEventListener('click', () => { paused = false; audioCtx.resume(); buildRace(); startRace(); });
   $('#btn-menu').addEventListener('click', () => { paused = false; audioCtx.resume(); buildRace(); showScreen('menu'); });
@@ -581,13 +545,11 @@ function setupUI() {
   $('#touch-pause').addEventListener('click', () => togglePause());
   $('#touch-cam').addEventListener('click', () => { rig.next(); settings.cameraMode = rig.mode; saveSettings(); flash(CAMERA_MODES[rig.mode]); });
   $('#hud-cam').textContent = CAMERA_MODES[rig.mode];
-  document.body.classList.toggle('tt', settings.timeTrial);
 }
 
 function onSettingChanged(key) {
   if (key === 'quality') { applyQuality(); renderer.compileAsync(scene, camera).catch(() => {}); return; }
-  if (['timeTrial', 'aiCount', 'playerTeam', 'laps', 'aiSkill', 'tc', 'abs', 'autoGears', 'steerAssist'].includes(key)) buildRace();
-  document.body.classList.toggle('tt', settings.timeTrial);
+  buildRace();
 }
 
 // ---- HUD

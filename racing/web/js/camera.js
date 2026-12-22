@@ -18,6 +18,9 @@ export class CameraRig {
     this.shakeT = 0;
     this.lookBack = false;
     this.initialized = false;
+    this.free = { x: 0, y: 0, w: 1, h: 1 }; // 主選單沒蓋住的畫面範圍
+    this.held = { ...this.free };
+    this.still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   }
 
   next() { this.mode = (this.mode + 1) % CAMERA_MODES.length; }
@@ -36,16 +39,7 @@ export class CameraRig {
       this.initialized = true;
     }
 
-    if (phase === 'menu') {
-      this.orbit += dt * 0.2;
-      const dir = fwd.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), this.orbit);
-      const p = pos.clone().addScaledVector(dir, -7.5).add(new THREE.Vector3(0, 1.6, 0));
-      cam.position.copy(p);
-      cam.lookAt(pos.x, pos.y + 0.5, pos.z);
-      this.setFov(45);
-      this.smoothPos.copy(p);
-      return;
-    }
+    if (phase === 'menu') { this.menuShot(dt, pos, fwd); return; }
 
     const fovKick = invLerp(30, 95, speed);
     const shake = this.shake(speed, dt, car);
@@ -103,6 +97,30 @@ export class CameraRig {
       this.setFov(clamp(2 * Math.atan(7 / dist) * THREE.MathUtils.RAD2DEG, 4, 60));
       this.smoothPos.copy(cam.position);
     }
+  }
+
+  /** 主選單：在車的右前方低角度慢慢左右移動，背景是看台；車放在沒被選單蓋住的範圍（free）中間 */
+  menuShot(dt, pos, fwd) {
+    const cam = this.cam, f = this.free, h = this.held;
+    const k = this.initializedMenu ? 1 - Math.exp(-dt / 0.18) : 1; // 面板展開時鏡頭跟著平移
+    this.initializedMenu = true;
+    for (const n of ['x', 'y', 'w', 'h']) h[n] += (f[n] - h[n]) * k;
+    if (!this.still) this.orbit += dt;
+    // 需要多遠才裝得下整台車；太遠會被前面發車格的車擋住，所以超過 8 公尺就改成加大視角
+    let tv = Math.tan(17 * THREE.MathUtils.DEG2RAD);
+    const want = 3.3 / Math.min(h.w * tv * cam.aspect, h.h * tv * 1.7), dist = clamp(want, 6, 8);
+    tv *= clamp(want / dist, 1, 1.9);
+    this.setFov(2 * Math.atan(tv) * THREE.MathUtils.RAD2DEG);
+    const th = tv * cam.aspect;
+    const a = 0.42 + Math.sin(this.orbit * 0.16) * 0.2; // 與車頭方向的夾角
+    const dir = fwd.clone().setY(0).normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), -a);
+    cam.position.copy(pos).addScaledVector(dir, dist);
+    cam.position.y += 0.35 + dist * 0.06;
+    cam.lookAt(pos.x + fwd.x * 0.7, pos.y + 0.45, pos.z + fwd.z * 0.7);
+    // 可用範圍的中心相對於畫面中心的位移（−1..1）→ 轉動鏡頭
+    cam.rotateY(Math.atan((2 * h.x + h.w - 1) * th));
+    cam.rotateX(-Math.atan((1 - 2 * h.y - h.h) * tv));
+    this.smoothPos.copy(cam.position);
   }
 
   setFov(f) {

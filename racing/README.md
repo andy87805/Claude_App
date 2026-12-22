@@ -61,7 +61,8 @@ cd racing/web && python3 -m http.server 8000
 - **操控**：預設開「轉向／穩定輔助」：依前軸實際行進方向限制轉向角（不讓前輪超過抓地極限）、後輪側滑過大時對單一前輪點煞（ESC）、
   鍵盤輸入依車速平滑；TC 也看合成滑移、ABS 改成連續調節。要原汁原味可以在選單關掉。
 - **聲音**：Web Audio，引擎聲依轉速在三組錄音間交叉淡入淡出，AI 車有 3D 定位與都卜勒效應。
-- 支援鍵盤、手把（標準配置）與觸控（手機會出現虛擬按鍵，自動用低畫質）。手把的轉向靈敏度（50%–200%）與搖桿死區（0–20%）可在選單調整。
+- 主選單漆成所選車隊的顏色（`js/menu.js`、`js/menutheme.js`）；首頁只有正式比賽、計時賽、設定、操作方式和一排車隊號碼牌，圈數、對手、輔助、畫質、音量、手把都在「設定」裡。鍵盤方向鍵可以操作。車號字體 Anybody（SIL OFL，`assets/fonts`）。
+- 支援鍵盤、手把（標準配置）與觸控（手機會出現虛擬按鍵，自動用低畫質）。手把的轉向靈敏度（50%–200%）與搖桿死區（0–20%）可在「設定」調整。
 
 離線測試（不需要瀏覽器）：`node racing/web/test/physics-test.mjs 6`（物理數據、AI 跑圈）、
 `node racing/web/test/handling-test.mjs 2`（模擬鍵盤玩家，每種強度用 8 組亂數各跑兩圈，有打滑失控或需要重置就算失敗；加 `--legacy` 看舊鍵盤平滑的結果）、
@@ -112,7 +113,7 @@ racing/
 │   ├── js/                  比賽流程、AI、賽道、場景、攝影機、聲音、特效、輸入、介面
 │   ├── js/livery.js trackplan.js trackside.js wheelscreen.js   塗裝、設施擺放計算、設施繪製、方向盤螢幕
 │   ├── js/real/             寫實畫面：天空、地面、植物、人物、車漆細節、座艙手臂與後照鏡、底片後製
-│   └── test/                physics、handling、stability、assets、livery、trackside 測試；screenshots、drawcalls（瀏覽器）
+│   └── test/                physics、handling、stability、menu、assets、livery、trackside 測試；menu-ui、screenshots、drawcalls（瀏覽器）
 └── unity/                   Unity 6.3 LTS 專案（URP、WebGL2）
     └── Assets/
         ├── Editor/ApexSceneBuilder.cs   選單 Apex ▸ Build Everything／Build WebGL

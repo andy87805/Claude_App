@@ -29,6 +29,8 @@ jobs:
         run: node racing/web/test/handling-test.mjs 2
       - name: 防失控情境測試（車速 × 路面 × 按鍵）
         run: node racing/web/test/stability-test.mjs
+      - name: 主選單配色與結構測試
+        run: node racing/web/test/menu-test.mjs
       - name: 資源檢查（面數、LOD、命名、下載量）
         run: node racing/web/test/assets-test.mjs
       - name: 塗裝測試
