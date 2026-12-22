@@ -29,6 +29,10 @@ check(60 < np.ptp(z) < 72, f"高低差 {np.ptp(z):.1f} 公尺")
 grade = np.abs(np.roll(z, -1) - np.roll(z, 1)) / 4.0
 check(grade.max() <= 0.125, f"最大坡度 {grade.max() * 100:.1f}%")
 check(1 / np.abs(k).max() >= 15, f"最急的彎半徑 {1 / np.abs(k).max():.1f} 公尺")
+warp = np.abs((np.roll(z, -1) - np.roll(z, 1)) / 4.0 * k).max()
+check(warp < 0.0023, f"急彎的坡度放緩（坡度 × 曲率最大 {warp:.4f}）")
+crest = np.abs(np.roll(z, -3) + np.roll(z, 3) - 2 * z).max() / 36
+check(crest < 1 / 450, f"坡頂與谷底夠平順（最小半徑 {1 / crest:.0f} 公尺）")
 turn = np.degrees(k.sum() * 2.0)
 check(abs(turn + 360) < 3, f"順時針一圈（轉了 {turn:.1f} 度）")
 names = c["names"]

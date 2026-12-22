@@ -1,13 +1,12 @@
-// 賽道設施擺放規則測試。執行：node racing/web/test/trackside-test.mjs
-import { readFileSync } from 'node:fs';
-import { Track } from '../js/track.js';
+// 賽道設施擺放規則測試。執行：node racing/web/test/trackside-test.mjs [--track=spielberg]
+import { loadTrack, trackArg } from './util.mjs';
 import { vehicleSpec } from '../js/physics/spec.js';
 import { planProps } from '../js/trackplan.js';
 
 let fails = 0;
 const check = (ok, msg) => { console.log((ok ? '  ok   ' : '  FAIL ') + msg); if (!ok) fails++; };
 
-const track = new Track(JSON.parse(readFileSync(new URL('../assets/track.json', import.meta.url))));
+const track = loadTrack(trackArg().id);
 track.computeRacingLine(vehicleSpec());
 const n = track.count, step = track.step, v = track.lineSpeed;
 const wrap = (i) => track.wrap(Math.round(i));

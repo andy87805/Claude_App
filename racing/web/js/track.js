@@ -7,6 +7,7 @@ const toWorld = (x, y, z) => new V3(x, z, -y);
 export class Track {
   constructor(j) {
     this.name = j.name;
+    this.lineMode = j.line || 'legacy'; // 賽車線的算法，見 computeRacingLine
     this.count = j.points.length / 3;
     this.length = j.length;
     this.step = this.length / this.count;
@@ -99,8 +100,34 @@ export class Track {
   }
 
   // ------------------------------------------------------------ 賽車線
-  /** 以「彈性帶」迭代近似最小曲率賽車線，再算出目標速度 */
+  /**
+   * 迭代算出賽車線，再算出目標速度。
+   * legacy：「彈性帶」（最短路徑），第一條賽道用；全程貼著彎內側，遇到髮夾彎會太慢。
+   * mincurv：最小彎度（外進、內切、外出），每一點取「讓前後 k 點的彎曲最小」的位置。
+   */
   computeRacingLine(spec, margin = 1.7) {
+    if (this.lineMode === 'mincurv') this.lineOffset = this.minCurvatureLine(margin);
+    else this.lineOffset = this.elasticLine(margin);
+    this.line = this.center.map((c, i) => c.addS(this.left[i], this.lineOffset[i]));
+    this.lineSpeed = this.computeSpeedProfile(spec, 1);
+  }
+
+  minCurvatureLine(margin) {
+    const n = this.count, C = this.center, Lf = this.left;
+    const off = new Float32Array(n), max = this.halfWidth - margin;
+    const X = Float64Array.from(C, (c) => c.x), Z = Float64Array.from(C, (c) => c.z);
+    for (const [k, iters] of [[24, 400], [16, 300], [10, 300], [6, 300], [3, 200]]) {
+      for (let it = 0; it < iters; it++) for (let i = 0; i < n; i++) {
+        const a = this.wrap(i - k), b = this.wrap(i + k), aa = this.wrap(i - 2 * k), bb = this.wrap(i + 2 * k);
+        const tx = (4 * (X[a] + X[b]) - X[aa] - X[bb]) / 6 - C[i].x, tz = (4 * (Z[a] + Z[b]) - Z[aa] - Z[bb]) / 6 - C[i].z;
+        off[i] = clamp(tx * Lf[i].x + tz * Lf[i].z, -max, max);
+        X[i] = C[i].x + Lf[i].x * off[i]; Z[i] = C[i].z + Lf[i].z * off[i];
+      }
+    }
+    return off;
+  }
+
+  elasticLine(margin) {
     const n = this.count, C = this.center, Lf = this.left;
     const off = new Float32Array(n);
     const max = this.halfWidth - margin;
@@ -116,9 +143,7 @@ export class Track {
         }
       }
     }
-    this.lineOffset = off;
-    this.line = C.map((c, i) => c.addS(Lf[i], off[i]));
-    this.lineSpeed = this.computeSpeedProfile(spec, 1);
+    return off;
   }
 
   computeSpeedProfile(spec, gripScale) {

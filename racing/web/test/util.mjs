@@ -1,9 +1,23 @@
 // 測試共用：用 track.json 產生近似的賽道路面、車輪位置
+import { readFileSync } from 'node:fs';
 import { V3 } from '../js/math.js';
+import { Track } from '../js/track.js';
 import { Ground } from '../js/physics/ground.js';
 import { SURFACES } from '../js/physics/spec.js';
 
 export const HUBS = [new V3(-0.8, 0.36, 1.8), new V3(0.8, 0.36, 1.8), new V3(-0.78, 0.36, -1.8), new V3(0.78, 0.36, -1.8)];
+
+/** 載入賽道資料：apex（第一條）或 spielberg */
+export function loadTrack(id = 'apex') {
+  const f = id === 'apex' ? 'track.json' : `track_${id}.json`;
+  return new Track(JSON.parse(readFileSync(new URL('../assets/' + f, import.meta.url))));
+}
+
+/** 從命令列取出 --track=<id>（預設 apex），其餘參數原樣回傳 */
+export function trackArg(argv = process.argv.slice(2)) {
+  const a = argv.find((x) => x.startsWith('--track='));
+  return { id: a ? a.slice(8) : 'apex', rest: argv.filter((x) => x !== a) };
+}
 
 /** 用中心線、護牆距離、傾斜度產生路面（近似 Blender 的路面網格）；路寬外是草地 */
 export function trackGround(track) {

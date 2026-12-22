@@ -22,8 +22,9 @@ TREE_MIN_DIST = 110.0
 RACING_LINE = "mincurv"
 
 START_S = 250.0      # 起終點線在第 250 公尺（build_track 的約定）
-MIN_RADIUS = 15.3    # 髮夾彎的中心線半徑；再小的話內側路緣石與緩衝帶會擠在一起
-MAX_GRADE = 0.118
+MIN_RADIUS = 18.0    # 髮夾彎的中心線半徑；再小的話內側路緣石與緩衝帶會擠在一起，車速也會低得不像賽車
+MAX_GRADE = 0.116
+MAX_WARP = 0.0021    # 坡度 × 曲率的上限（1/公尺）：急彎又陡的路面是扭曲的，懸吊很硬的賽車會有輪子懸空
 # 彎心離起終點線的距離（公尺）與方向（-1 右、1 左），用來在曲率裡找出每個彎的範圍
 CORNERS = [(450, -1), (1060, 1), (1398, -1), (2200, -1), (2468, -1), (2715, 1), (3070, 1), (3165, -1),
            (3775, -1), (3975, -1)]
@@ -79,6 +80,24 @@ def _relax(values, excess, window=6, spread=8):
     return values + (smooth_closed(values, window) - values) * w
 
 
+def _limit_grade(z0, limit, iters=1500):
+    """在相鄰兩點高度差不超過 limit 的條件下，找最接近 z0 又平順的高度（ADMM；環形所以用 FFT 解）。"""
+    n = len(z0)
+    w = 2 * np.pi * np.fft.fftfreq(n)
+    D = np.exp(1j * w) - 1
+    d2 = np.abs(D) ** 2
+    lam, smoothness, rho = 1e-3, 40.0, 1.0
+    den = lam + smoothness * d2 ** 2 + rho * d2
+    v = np.zeros(n)
+    u = np.zeros(n)
+    for _ in range(iters):
+        z = np.fft.ifft((lam * np.fft.fft(z0) + rho * np.conj(D) * np.fft.fft(v - u)) / den).real
+        g = np.roll(z, -1) - z
+        v = np.clip(g + u, -limit, limit)
+        u += g - v
+    return z
+
+
 def _along(s, at, L):
     """沿賽道到某個位置的有向距離（−L/2～L/2）"""
     return (s - at + L / 2) % L - L / 2
@@ -109,17 +128,16 @@ def build_centerline():
     flat = (flat * flat * (3 - 2 * flat))[:, None]
     level = z[np.abs(at) < 100].mean()
     z = z + (level + (z - level) * 0.35 - z) * flat
-    for _ in range(3000):
-        g = np.abs(np.roll(z, -1, 0) - np.roll(z, 1, 0))[:, 0] / (2 * STEP)
-        if g.max() <= MAX_GRADE:
-            break
-        z = _relax(z, g / MAX_GRADE - 1 + 0.01, 8, 12)
+    tan, k = _heading(pts)
+    tight = np.maximum.reduce([np.roll(np.abs(k), d) for d in range(-6, 7)])
+    limit = np.minimum(MAX_GRADE, MAX_WARP / np.maximum(tight, 1e-6))
+    limit = smooth_closed(np.minimum.reduce([np.roll(limit, d) for d in range(-14, 15)])[:, None], 8)[:, 0]
+    z = smooth_closed(_limit_grade(z[:, 0], limit * STEP * 0.97)[:, None], 16)
     z -= z.min()
 
-    tan, k = _heading(pts)
     left = np.column_stack([-tan[:, 1], tan[:, 0]])
     bank = np.clip(k * 120, -1, 1) * math.radians(3)
-    bank = smooth_closed(bank[:, None], 10)[:, 0]
+    bank = smooth_closed(bank[:, None], 18)[:, 0]
     return dict(points=np.column_stack([pts, z]), left=left, curvature=k, bank=bank, s=s, length=L, names=_corners(k, L))
 
 

@@ -4,6 +4,8 @@ import { readFileSync, statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { gltfInfo } from './gltf-info.mjs';
+import { loadTrack } from './util.mjs';
+import { vehicleSpec } from '../js/physics/spec.js';
 
 let fails = 0;
 const check = (ok, msg) => { console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${msg}`); if (!ok) fails++; };
@@ -84,6 +86,26 @@ for (const [id, [data, model]] of Object.entries(FILES)) {
     check([0, 1, 2, 3, 4, 5].every((k) => names.some((x) => x.startsWith(`Grandstand_${k}`))), '六座看台');
     const mb = (statSync(file(data)).size + statSync(file(model)).size) / 1e6;
     check(mb <= 4, `兩個檔案合計 ${mb.toFixed(2)} MB ≤ 4 MB`);
+  }
+}
+// ---- 賽車線
+console.log('賽車線');
+{
+  const a = loadTrack('apex');
+  a.computeRacingLine(vehicleSpec());
+  check(sha(Array.from(a.lineOffset, (x) => x.toFixed(3)).join()) === 'a941b69a24510c2d', '第一條賽道的賽車線沒有變');
+  const t = loadTrack('spielberg');
+  t.computeRacingLine(vehicleSpec());
+  check(t.lineOffset.every((o) => Math.abs(o) <= 5.3 + 1e-3), '賽車線不會壓到路緣石外');
+  const min = (name, r = 25) => { const c = t.cornerIndices[t.cornerNames.indexOf(name)]; let m = c; for (let i = c - r; i <= c + r; i++) if (t.lineSpeed[t.wrap(i)] < t.lineSpeed[t.wrap(m)]) m = i; return t.wrap(m); };
+  const slow = t.lineSpeed[min('T3')] * 3.6;
+  check(slow >= 55, `T3 髮夾彎最低 ${slow.toFixed(0)} km/h ≥ 55`);
+  for (const c of ['T1', 'T3', 'T4', 'T9', 'T10']) {
+    const i = min(c), first = t.cornerIndices[t.cornerNames.indexOf(c)];
+    // 右彎：彎心在右（負），入彎前 60 公尺附近要在左（正）
+    const apex = Math.min(...Array.from({ length: 31 }, (_, k) => t.lineOffset[t.wrap(first - 15 + k)]));
+    const entry = Math.max(...Array.from({ length: 31 }, (_, k) => t.lineOffset[t.wrap(first - 45 + k)]));
+    check(apex < -1.5 && entry > 1.5, `${c} 外進內切（入彎 ${entry.toFixed(1)}、彎心 ${apex.toFixed(1)}、最低 ${(t.lineSpeed[i] * 3.6).toFixed(0)} km/h）`);
   }
 }
 console.log(fails ? `\n${fails} 項失敗` : '\n全部通過');

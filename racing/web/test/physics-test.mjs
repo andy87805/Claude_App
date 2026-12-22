@@ -1,15 +1,15 @@
 // 用 Node 跑網頁版物理的離線測試（不需要瀏覽器）：
-//   node racing/web/test/physics-test.mjs
+//   node racing/web/test/physics-test.mjs [對手數] [--track=spielberg]
 // 1) 直線加速、極速、煞車、穩態過彎 G 值（和 Unity 版的模擬結果比較）
 // 2) 用 track.json 產生賽道路面，讓 AI 跑一圈，檢查圈速與是否撞牆
-import { readFileSync } from 'node:fs';
 import { V3 } from '../js/math.js';
 import { Car } from '../js/physics/car.js';
 import { Ground } from '../js/physics/ground.js';
 import { SURFACES, surfaceForMesh } from '../js/physics/spec.js';
-import { Track } from '../js/track.js';
+import { loadTrack, trackArg } from './util.mjs';
 import { Race, DT, formatTime } from '../js/race.js';
 
+const { id: TRACK, rest } = trackArg();
 const failures = [];
 const check = (ok, msg) => { if (!ok) failures.push(msg); };
 
@@ -107,7 +107,7 @@ function trackGround(track) {
 }
 
 function aiLap(aiCount) {
-  const track = new Track(JSON.parse(readFileSync(new URL('../assets/track.json', import.meta.url))));
+  const track = loadTrack(TRACK);
   const ground = trackGround(track);
   const settings = { timeTrial: false, laps: 3, aiCount, aiSkill: 0.95, tc: true, abs: true, autoGears: true, steerAssist: true, playerTeam: 0 };
   // 玩家也交給 AI 開，方便測試
@@ -136,10 +136,42 @@ function aiLap(aiCount) {
   }
 }
 
+/** 單獨一台 AI 用不同實力跑：不翻車、不卡住、不用重置，而且實力越高越快 */
+function aiSkills(skills, laps) {
+  const { AIDriver } = awaitAI;
+  const track = loadTrack(TRACK), ground = trackGround(track), avg = [];
+  for (const skill of skills) {
+    const race = new Race(track, ground, { timeTrial: true, laps, aiCount: 0, tc: true, abs: true, autoGears: true, steerAssist: true, playerTeam: 0 }, HUBS, { length: 5.5, width: 2.0 }, null);
+    const car = race.player, st = race.states[0];
+    car.driver = new AIDriver(race, car, skill, 0.5);
+    race.beginCountdown();
+    let resets = 0, minUp = 1, off = 0;
+    const orig = race.resetCarToTrack.bind(race);
+    race.resetCarToTrack = (c) => { resets++; orig(c); };
+    while (race.time < 120 * laps && st.lapsDone.length < laps) {
+      race.fixedStep();
+      minUp = Math.min(minUp, car.body.q.rotate(new V3(0, 1, 0)).y);
+      if (race.phase === 'racing' && Math.abs(st.lateral) > track.halfWidth + 1) off++;
+    }
+    const flying = st.lapsDone.slice(1);
+    avg.push(flying.reduce((a, b) => a + b, 0) / flying.length);
+    check(st.lapsDone.length === laps, `實力 ${skill}：只跑完 ${st.lapsDone.length}／${laps} 圈`);
+    check(resets === 0, `實力 ${skill}：重置了 ${resets} 次`);
+    check(minUp > 0.8, `實力 ${skill}：車身最多傾到 ${(Math.acos(minUp) * 180 / Math.PI).toFixed(0)} 度`);
+    console.log(`實力 ${skill}：${st.lapsDone.map(formatTime).join(' ')}，出界 ${(off / 240).toFixed(1)} 秒，重置 ${resets}`);
+  }
+  check(avg.every((t, i) => !i || t < avg[i - 1]), `實力越高應該越快：${avg.map(formatTime).join(' ')}`);
+  return avg;
+}
+
 const awaitAI = await import('../js/ai.js');
 straightLine();
 for (const k of [80, 150, 250]) skidpad(k);
-aiLap(+(process.argv[2] ?? 3));
+aiLap(+(rest[0] ?? 3));
+if (TRACK === 'spielberg') {
+  const avg = aiSkills([0.88, 0.92, 0.95, 0.99], 3);
+  check(avg[2] > 70 && avg[2] < 85, `職業級飛行圈 ${formatTime(avg[2])} 不在 70～85 秒`);
+}
 
 if (failures.length) {
   console.error('\n測試失敗：\n- ' + failures.join('\n- '));
