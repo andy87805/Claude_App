@@ -31,6 +31,13 @@ def _tyre_profile(hw, r, rr):
     return pts
 
 
+def _inward(part, sx):
+    """端面（最外側的面）是否朝車內：是的話要反轉。"""
+    v, f = part
+    a, b, c = (np.array(v[i]) for i in f[-1][:3])
+    return np.cross(b - a, c - a)[0] * sx < 0
+
+
 def wheel(m, name, x, y, width):
     sx = 1 if x > 0 else -1  # 外側方向
     hw = width / 2
@@ -45,10 +52,20 @@ def wheel(m, name, x, y, width):
     tyre = geom.revolve_x(oriented(_tyre_profile(hw, r, rr)), SEG)
     rim = geom.revolve_x(oriented([(-hw, rr + 0.003), (-hw * 0.9, rr - 0.012), (hw * 0.55, rr - 0.022),
                                    (hw * 0.86, rr - 0.006), (hw * 0.97, rr + 0.004)]), SEG)
-    # 外側輪蓋：略為內凹的碟、中央輪轂
-    cover = geom.revolve_x(oriented([(hw * 0.90, rr - 0.012), (hw * 0.82, rr - 0.05), (hw * 0.78, 0.12),
-                                     (hw * 0.80, 0.06), (hw * 0.86, 0.045)]), SEG)
-    nut = geom.revolve_x(oriented([(hw * 0.86, 0.045), (hw * 1.0, 0.04), (hw * 1.02, 0.02), (hw * 1.02, 0.0)]), 24)
+    # 外側輪圈唇邊（接住胎唇，看不到車內側）、碳纖維輪蓋（兩道階差＋中央凹槽）
+    lip = geom.revolve_x(oriented([(hw * 0.90, rr + 0.012), (hw * 0.985, rr + 0.004), (hw * 1.0, rr - 0.004), (hw * 0.985, rr - 0.012),
+                                   (hw * 0.90, rr - 0.016), (hw * 0.885, rr - 0.024)]), SEG)
+    cover = geom.revolve_x(oriented([(hw * 0.885, rr - 0.024), (hw * 0.90, rr - 0.030), (hw * 0.865, rr - 0.055), (hw * 0.80, 0.135),
+                                     (hw * 0.785, 0.128), (hw * 0.77, 0.082), (hw * 0.72, 0.074), (hw * 0.70, 0.045)]), SEG)
+    # 輪圈螺帽：六角座＋錐形中央孔
+    hexr = lambda k: 0.034 + 0.0045 * math.cos(6 * k)  # noqa: E731
+    rings = []
+    for px, scale in ((0.70, 1.0), (0.93, 1.0), (0.965, 0.90), (0.965, 0.62), (0.86, 0.50), (0.86, 0.02)):
+        rings.append([(hw * px * sx, hexr(a) * scale * math.cos(a), hexr(a) * scale * math.sin(a))
+                      for a in np.linspace(0, 2 * math.pi, 48, endpoint=False)])
+    nut = geom.loft(rings, cap_start=False)
+    if _inward(nut, sx):
+        nut = (nut[0], [tuple(reversed(fc)) for fc in nut[1]])
     disc = geom.revolve_x(oriented([(-hw * 0.40, 0.09), (-hw * 0.40, 0.17), (-hw * 0.25, 0.17), (-hw * 0.25, 0.09)]),
                           96)
     # 輪蓋上的 10 條放射狀細肋
@@ -56,19 +73,19 @@ def wheel(m, name, x, y, width):
     for k in range(10):
         a = 2 * math.pi * k / 10
         ca, sa = math.cos(a), math.sin(a)
-        for rad0, rad1 in ((0.07, 0.20),):
-            p0 = (hw * 0.81 * sx, rad0 * ca, rad0 * sa)
-            p1 = (hw * 0.80 * sx, rad1 * ca, rad1 * sa)
-            ribs.append(geom.tube([p0, p1], 0.006, 10, cap=True))
+        for rad0, rad1 in ((0.090, 0.172),):
+            p0 = (hw * 0.775 * sx, rad0 * ca, rad0 * sa)
+            p1 = (hw * 0.865 * sx, rad1 * ca, rad1 * sa)
+            ribs.append(geom.tube([p0, p1], [0.0035, 0.0055], 10, flatten=0.6))
     ribs = geom.merge(*ribs)
 
-    pieces = [tyre, rim, cover, nut, disc, ribs]
-    mats_idx = [0, 1, 2, 3, 4, 2]
+    pieces = [tyre, rim, lip, cover, nut, disc, ribs]
+    mats_idx = [0, 1, 1, 2, 3, 4, 2]
     v, f = geom.merge(*pieces)
     face_mats = []
     for piece, mi in zip(pieces, mats_idx):
         face_mats += [mi] * len(piece[1])
-    obj = mesh_object(name, v, f, mats=[m["tyre"], m["rim"], m["rim"], m["metal"], m["disc"]], face_mats=face_mats)
+    obj = mesh_object(name, v, f, mats=[m["tyre"], m["rim"], m["carbon"], m["metal"], m["disc"]], face_mats=face_mats)
     bm = bmesh.new()
     bm.from_mesh(obj.data)
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-6)

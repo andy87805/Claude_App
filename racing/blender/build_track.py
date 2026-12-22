@@ -19,6 +19,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import geom  # noqa: E402
+import buildings  # noqa: E402
 import props  # noqa: E402
 import track_layout as TL  # noqa: E402
 from common import OUT_DATA, OUT_MODELS, export_fbx, material, mesh_object, reset_scene  # noqa: E402
@@ -344,18 +345,18 @@ def build_buildings(t):
     m = props.mats()
     prng = np.random.default_rng(7)  # 設施用自己的亂數，不影響樹木位置
     # 主看台（賽道外側 = 左側），三座：前緣在護牆外 6 m，面向賽道
-    crowd = []
+    people = []
     for k, offset in enumerate((-110, -30, 50)):
         idx = (i0 + int(offset / TL.STEP)) % n
         fk = t.P[(idx + 1) % n] - t.P[idx - 1]
         fk /= np.linalg.norm(fk)
         base = t.pos(idx, t.wall[1][idx] + 6.0, 0.0)[()]
-        crowd += props.grandstand(m, f"Grandstand_{k}", base, -fk, -t.left[idx], prng, m["seat"])
+        people += buildings.grandstand(m, f"Grandstand_{k}", base, -fk, -t.left[idx], prng)
 
     # 維修區（賽道內側 = 右側）：12 間車庫，門口朝賽道
     idx = (i0 + int(-20 / TL.STEP)) % n
     base = t.pos(idx, -(t.wall[-1][idx] + 5.0), 0.0)[()]
-    props.pit_complex(m, base, f, l)
+    people += buildings.pit_complex(m, base, f, l, prng)
 
     # 計時塔：起跑線後方 10 m、兩座看台之間
     idx = (i0 + int(10 / TL.STEP)) % n
@@ -375,7 +376,7 @@ def build_buildings(t):
     parts.append(oriented_box(gpos + up * 6.4, 0.6, TL.ROAD_WIDTH + 3.8, 1.2))
     v, fc = geom.merge(*parts)
     mesh_object("Gantry", v, fc, mats=[M["gantry"]], smooth=False)
-    return list(map(float, gpos + up * 6.4 - f * 0.35)), list(map(float, -f)), crowd
+    return list(map(float, gpos + up * 6.4 - f * 0.35)), list(map(float, -f)), people
 
 
 def build_tree_template():
@@ -428,7 +429,7 @@ def markers():
         bpy.context.scene.collection.objects.link(e)
 
 
-def track_data(t, grid, lights, lights_fwd, trees, crowd):
+def track_data(t, grid, lights, lights_fwd, trees, people):
     n = t.n
     names = t.c["names"]
 
@@ -473,8 +474,8 @@ def track_data(t, grid, lights, lights_fwd, trees, crowd):
         "startLightsForward": lights_fwd,
         "tvCameras": flat(tv),
         "trees": flat(trees),
-        # 看台觀眾：每 5 個數字一人（x, y, z, 面向角度（弧度，Blender XY 平面）, 衣服顏色編號 0–7）
-        "crowd": flat(crowd),
+        # 觀眾與工作人員：每 6 個數字一人（見 buildings.py），取到公釐就夠
+        "people": [round(v, 3) for v in flat(people)],
         "cornerNames": corner_names,
         "cornerIndices": [idx_of(sum(names[k]) / 2) for k in corner_names],
     }
@@ -486,20 +487,35 @@ def build():
     grid = build_surfaces(t)
     build_walls(t)
     dist, H, xs, ys = build_terrain(t)
-    lights, lights_fwd, crowd = build_buildings(t)
+    lights, lights_fwd, people = build_buildings(t)
     props.build_templates()
     tree = build_tree_template()
     tree.location = (0, 0, -50)
     trees = scatter_trees(t, dist, H, xs, ys)
     markers()
-    data = track_data(t, grid, lights, lights_fwd, trees, crowd)
-    print(f"[track] length={t.L:.0f} m, objects={len(bpy.context.scene.objects)}, trees={len(trees)}, crowd={len(crowd)}")
+    data = track_data(t, grid, lights, lights_fwd, trees, people)
+    print(f"[track] length={t.L:.0f} m, objects={len(bpy.context.scene.objects)}, trees={len(trees)}, people={len(people)}")
     return data
+
+
+def keep_numbers(data, path):
+    """不同版本的 numpy 會差在 1e-11 公尺；賽道沒變就沿用舊數值，物理測試的結果才能逐位元重現。"""
+    if not os.path.exists(path):
+        return
+    with open(path) as fp:
+        old = json.load(fp)
+    for k, v in data.items():
+        o = old.get(k)
+        if k == "people" or np.shape(o) != np.shape(v) or np.asarray(v).dtype.kind not in "fi":
+            continue
+        if np.abs(np.asarray(o, float) - np.asarray(v, float)).max(initial=0) < 1e-6:
+            data[k] = o
 
 
 if __name__ == "__main__":
     data = build()
     os.makedirs(OUT_DATA, exist_ok=True)
+    keep_numbers(data, os.path.join(OUT_DATA, "track.json"))
     with open(os.path.join(OUT_DATA, "track.json"), "w") as fp:
         json.dump(data, fp, separators=(",", ":"))
     export_fbx(os.path.join(OUT_MODELS, "Track.fbx"))

@@ -45,7 +45,7 @@ export class Track {
     for (let i = 0; i < j.trees.length; i += 5) {
       this.trees.push({ pos: toWorld(j.trees[i], j.trees[i + 1], j.trees[i + 2]), scale: j.trees[i + 3], yaw: j.trees[i + 4] });
     }
-    this.crowd = j.crowd || []; // 看台觀眾（Blender 座標，每 5 個數字一人），trackside.js 使用
+    this.people = j.people || []; // 觀眾與工作人員（Blender 座標，每 6 個數字一人，見 blender/buildings.py）；real/people.js 使用
     this.cornerNames = j.cornerNames || [];
     this.cornerIndices = j.cornerIndices || [];
   }

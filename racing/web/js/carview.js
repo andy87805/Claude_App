@@ -2,8 +2,11 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { V3 } from './math.js';
+import { SHADOW_ONLY_LAYER } from './scene.js';
 import { TEAMS } from './race.js';
 import { buildDecalAtlas, applyLivery, applySidewall } from './livery.js';
+import { detailPaint, detailCarbon, detailTyre, prepareAo } from './real/carpaint.js';
+import { drawWheelFace } from './wheelface.js';
 
 const WHEELS = ['FL', 'FR', 'RL', 'RR'];
 
@@ -12,11 +15,11 @@ const WHEELS = ['FL', 'FR', 'RL', 'RR'];
 // 作法：沒有貼圖的純色零件，全部合併成一個網格，顏色與粗糙度/金屬度改從一張很小的「調色盤貼圖」讀（UV 指到調色盤的格子）。
 // 遠處的車再換成整台只有一次 draw call 的簡化版（LOD）。
 const PALETTE = ['Paint_Primary', 'Paint_Accent', 'Paint_White', 'Helmet', 'Black_Matte', 'Inlet_Dark', 'TCam', 'Metal', 'Visor',
-  'Rim', 'BrakeDisc', 'TyreBand', 'Caliper', 'Carbon', 'Tyre', 'RainLight', 'Screen'];
+  'Rim', 'BrakeDisc', 'TyreBand', 'Caliper', 'Carbon', 'Tyre', 'RainLight', 'Screen', 'Suit', 'Belt', 'Foam', 'Glove'];
 const PAINT = new Set(['Paint_Primary', 'Paint_Accent', 'Paint_White', 'Helmet']); // 有透明漆層（clearcoat）
-const FLAT = new Set(['Black_Matte', 'Inlet_Dark', 'TCam', 'Metal', 'Visor', 'Rim', 'BrakeDisc', 'TyreBand']);
-// 三層 LOD（公尺）：完整 → 中距離在 25 m（回到 21 m 內換回）；中距離 → 遠距離在 60 m（回到 52 m 內換回）
-const LOD_UP = [25, 60], LOD_DOWN = [21, 52];
+const FLAT = new Set(['Black_Matte', 'Inlet_Dark', 'TCam', 'Metal', 'Visor', 'Rim', 'BrakeDisc', 'TyreBand', 'Suit', 'Belt', 'Foam', 'Glove']);
+// 三層 LOD（公尺）：完整 → 中距離在 18 m（回到 15 m 內換回）；中距離 → 遠距離在 60 m（回到 52 m 內換回）
+const LOD_UP = [18, 60], LOD_DOWN = [15, 52];
 
 // 車底接觸陰影：陰影貼圖解析度不夠，車底與地面之間會「浮起來」；加一片柔和的暗影貼在地上（所有車共用）
 let blobAssets = null;
@@ -52,7 +55,7 @@ function mergeToPalette(parts, toSpace) {
     const idx = PALETTE.indexOf(matName(mesh.material));
     const keepUv = !!mesh.userData.palette; // 已經是調色盤網格：UV 本來就指到正確的格子
     let g = mesh.geometry.clone();
-    for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal' && !(keepUv && k === 'uv')) g.deleteAttribute(k);
+    for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'ao' && !(keepUv && k === 'uv')) g.deleteAttribute(k);
     g.applyMatrix4(m4.multiplyMatrices(toSpace, mesh.matrixWorld));
     if (!keepUv) {
       const n = g.attributes.position.count;
@@ -118,8 +121,24 @@ export function optimizeCarTemplate(template, mats) {
   const carTyre = applySidewall(mats.Tyre.clone(), atlas, rects.tyre);
   carTyre.name = 'Tyre';
   // 第二組 UV 在車輪上是胎壁字樣用的，遮蔽貼圖改回第一組 UV
-  if (carTyre.aoMap) { carTyre.aoMap = carTyre.aoMap.clone(); carTyre.aoMap.channel = 0; }
-  template.traverse((o) => { if (o.isMesh && o.material === mats.Tyre) o.material = carTyre; });
+  for (const k of ['aoMap', 'normalMap', 'roughnessMap', 'metalnessMap']) carTyre[k] = null; // 磨耗與胎壁細紋改由著色器計算
+  carTyre.metalness = 0; carTyre.color.setRGB(1, 1, 1);
+  detailTyre(carTyre);
+  const carbon = new THREE.MeshPhysicalMaterial({ name: 'Carbon', roughness: 0.42, clearcoat: 0.65, clearcoatRoughness: 0.16 });
+  carbon.envMap = mats.Carbon.envMap;
+  detailCarbon(carbon);
+  const drsCarbon = carbon.clone(); drsCarbon.envMap = mats.Carbon.envMap; drsCarbon.onBeforeCompile = () => {}; delete drsCarbon.customProgramCacheKey; drsCarbon.userData = {};
+  detailCarbon(drsCarbon, [0, -2.30, 0.92]);
+  const face = new THREE.CanvasTexture(drawWheelFace((w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h })));
+  face.flipY = false; face.colorSpace = THREE.SRGBColorSpace; face.anisotropy = 8;
+  const wheelFace = new THREE.MeshStandardMaterial({ name: 'WheelFace', map: face, roughness: 0.48 });
+  prepareAo(template, THREE);
+  template.traverse((o) => {
+    if (!o.isMesh) return;
+    if (o.material === mats.Tyre) o.material = carTyre;
+    else if (o.material === mats.Carbon) { let p = o; while (p && p.name !== 'DRS_Flap') p = p.parent; o.material = p ? drsCarbon : carbon; }
+    else if (matName(o.material) === 'WheelFace') { o.material = wheelFace; }
+  });
   template.updateMatrixWorld(true);
   const inv = new THREE.Matrix4();
   const replace = (node) => {
@@ -139,7 +158,7 @@ export function optimizeCarTemplate(template, mats) {
       node.add(merged);
     }
   };
-  for (const name of ['Body', 'CarMid', 'DRS_Flap', ...WHEELS.map((w) => 'Wheel_' + w)]) {
+  for (const name of ['Body', 'CarMid', 'DRS_Flap', 'DriverArms', ...WHEELS.map((w) => 'Wheel_' + w)]) {
     const n = template.getObjectByName(name);
     if (n) replace(n);
   }
@@ -189,7 +208,7 @@ export class CarView {
     // 調色盤材質：每台車一張顏色調色盤，粗糙度/金屬度共用
     const pal = colorPalette(mats, team), orm = template.ormPalette;
     const palMats = {
-      paint: new THREE.MeshPhysicalMaterial({ name: 'CarPaint', map: pal, roughnessMap: orm, metalnessMap: orm, roughness: 1, metalness: 1, clearcoat: 0.3, clearcoatRoughness: 0.2, envMapIntensity: 0.8 }),
+      paint: new THREE.MeshPhysicalMaterial({ name: 'CarPaint', map: pal, roughnessMap: orm, metalnessMap: orm, roughness: 1, metalness: 1, clearcoat: 1, clearcoatRoughness: 0.05 }),
       flat: new THREE.MeshStandardMaterial({ name: 'CarFlat', map: pal, roughnessMap: orm, metalnessMap: orm, roughness: 1, metalness: 1 }),
       lod: new THREE.MeshStandardMaterial({ name: 'CarLOD', map: pal, roughnessMap: orm, metalnessMap: orm, roughness: 1, metalness: 1 }),
     };
@@ -198,6 +217,9 @@ export class CarView {
     palMats.paintDrs = palMats.paint.clone();
     applyLivery(palMats.paint, team, liveryAssets.atlas, liveryAssets.rects);
     applyLivery(palMats.paintDrs, team, liveryAssets.atlas, liveryAssets.rects, { offset: [0, -2.30, 0.92], decals: false });
+    detailPaint(palMats.paint, [0, 0, 0], true);
+    detailPaint(palMats.paintDrs, [0, -2.30, 0.92], true);
+    detailPaint(palMats.flat, [0, 0, 0], false);
     for (const k of ['paint', 'paintDrs', 'flat', 'lod']) if (mats.Paint_Primary.envMap) palMats[k].envMap = mats.Paint_Primary.envMap;
     this.palMats = palMats;
     root.traverse((o) => {
@@ -214,9 +236,23 @@ export class CarView {
     });
     this.lod = root.getObjectByName('CarLOD');
     this.mid = root.getObjectByName('CarMid');
+    // 18 m 外的對手車，影子改用簡化版畫（看不出差別），陰影那一輪每台從十幾萬面降到一萬面
+    if (!car.isPlayer && this.lod && quality > 0) {
+      this.casters = [];
+      root.traverse((o) => { if (o.castShadow) this.casters.push(o); });
+      const src = this.lod.isMesh ? this.lod : this.lod.getObjectByProperty('isMesh', true);
+      const sh = new THREE.Mesh(src.geometry, src.material);
+      sh.position.copy(this.lod.position); sh.quaternion.copy(this.lod.quaternion); sh.scale.copy(this.lod.scale);
+      sh.castShadow = true;
+      sh.visible = false;
+      sh.layers.set(SHADOW_ONLY_LAYER);
+      root.add(sh);
+      this.shadow = sh;
+    }
     this.body = root.getObjectByName('Body');
     // 只有玩家看得到方向盤（座艙視角）
     if (!car.isPlayer) { const sw = root.getObjectByName('SteeringWheel'); if (sw) sw.visible = false; }
+    else { const a = root.getObjectByName('DriverArms'); if (a) a.visible = false; } // 玩家的手臂會動（real/driver.js）
     this.level = 0;
     // 車輪：轉向樞軸（在輪轂）→ 轉動的車輪
     this.calipers = [];
@@ -271,12 +307,13 @@ export class CarView {
   /** 0 = 完整版、1 = 中距離版（減面車身＋完整車輪）、2 = 遠距離版（整台一個網格） */
   setLevel(level) {
     if (level === this.level) return;
-    if (!this.full) this.full = this.root.children.filter((o) => o !== this.lod && o !== this.mid && o !== this.blob && o.visible); // 完整版的各個節點（不含隱藏的方向盤）
+    if (!this.full) this.full = this.root.children.filter((o) => o !== this.lod && o !== this.mid && o !== this.blob && o !== this.shadow && o.visible); // 完整版的各個節點（不含隱藏的方向盤）
     this.level = level;
     for (const o of this.full) o.visible = level === 0 || (level === 1 && o !== this.body && o !== this.steering);
     if (this.mid) this.mid.visible = level === 1;
     for (const c of this.calipers) c.visible = level === 0; // 卡鉗在輪框裡面，25 m 外看不到
     if (this.lod) this.lod.visible = level === 2;
+    if (this.shadow) { this.shadow.visible = level > 0; for (const o of this.casters) o.castShadow = level === 0; }
   }
 
   /** alpha：物理步之間的內插比例；cam：攝影機位置（決定用不用簡化版） */

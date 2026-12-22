@@ -25,6 +25,7 @@ from common import OUT_MODELS, export_fbx, material, mesh_object, reset_scene  #
 from car_common import assign_by, bake, join, make  # noqa: E402
 import car_aero  # noqa: E402
 import car_body  # noqa: E402
+import car_cockpit  # noqa: E402
 import car_detail  # noqa: E402
 import car_wheels  # noqa: E402
 
@@ -53,6 +54,10 @@ def mats():
         "helmet": material("Helmet", (0.95, 0.85, 0.05), 0.1, 0.2, clearcoat=1.0),
         "visor": material("Visor", (0.01, 0.01, 0.015), 0.8, 0.05),
         "light": material("RainLight", (0.3, 0.0, 0.0), 0.0, 0.3, emission=(1.0, 0.02, 0.02)),
+        "suit": material("Suit", (0.02, 0.03, 0.07), 0.0, 0.9),
+        "belt": material("Belt", (0.75, 0.20, 0.02), 0.0, 0.8),
+        "foam": material("Foam", (0.03, 0.03, 0.032), 0.0, 0.95),
+        "glove": material("Glove", (0.02, 0.022, 0.028), 0.0, 0.85),
         "tcam": material("TCam", (1.0, 0.85, 0.0), 0.0, 0.4),
     }
 
@@ -60,7 +65,8 @@ def mats():
 # ---------------------------------------------------------------- LOD
 # 網頁端的調色盤順序（carview.js 的 PALETTE）：簡化版只用一個材質，每個面的 UV 指到調色盤的格子
 PALETTE = ["Paint_Primary", "Paint_Accent", "Paint_White", "Helmet", "Black_Matte", "Inlet_Dark", "TCam", "Metal", "Visor",
-           "Rim", "BrakeDisc", "TyreBand", "Caliper", "Carbon", "Tyre", "RainLight", "Screen"]
+           "Rim", "BrakeDisc", "TyreBand", "Caliper", "Carbon", "Tyre", "RainLight", "Screen",
+           "Suit", "Belt", "Foam", "Glove"]
 MID_MAX, LOD_MAX = 45000, 12000
 
 
@@ -91,6 +97,24 @@ def duplicate(objs):
     return out
 
 
+def bake_ao(objs, samples=96, distance=0.55):
+    """用 Cycles 把環境遮蔽算進頂點顏色 AO（凹處、零件交界與車底會自然變暗）；網頁端 carview.js 讀取。"""
+    scene = bpy.context.scene
+    scene.render.engine = "CYCLES"
+    scene.cycles.samples = samples
+    scene.world = scene.world or bpy.data.worlds.new("AO")
+    scene.world.light_settings.distance = distance
+    ground = make("AOGround", geom.box(0, 0, -0.01, 12, 12, 0.02), [material("AOGround")], smooth=False)
+    for o in objs:
+        attr = o.data.color_attributes.new("AO", "BYTE_COLOR", "POINT")
+        o.data.color_attributes.active_color = attr
+        bpy.ops.object.select_all(action="DESELECT")
+        o.select_set(True)
+        bpy.context.view_layer.objects.active = o
+        bpy.ops.object.bake(type="AO", target="VERTEX_COLORS")
+    bpy.data.objects.remove(ground)
+
+
 def make_mid(body):
     """CarMid：靜態車身的減面版（保留材質）。"""
     mid = duplicate([body])[0]
@@ -109,6 +133,9 @@ def make_lod(objs):
     uv = me.uv_layers.new(name="UVMap")
     for poly in me.polygons:
         name = names[poly.material_index] if poly.material_index < len(names) else ""
+        c = poly.center
+        if name == "Helmet" and c.y > 0.53 and abs(c.z - 0.775) < 0.034:
+            name = "Visor"  # 完整版的鏡片由著色器畫，遠景版直接上色
         idx = PALETTE.index(name) if name in PALETTE else PALETTE.index("Black_Matte")
         for li in poly.loop_indices:
             uv.data[li].uv = ((idx + 0.5) / len(PALETTE), 0.5)
@@ -127,11 +154,12 @@ def build(reset=True):
     car_body.build(m)
     car_aero.build(m)
     car_detail.build(m)
+    car_cockpit.build(m)
     for name, x, y, w in (("Wheel_FL", -FRONT_TRACK, FRONT_Y, FRONT_W), ("Wheel_FR", FRONT_TRACK, FRONT_Y, FRONT_W),
                           ("Wheel_RL", -REAR_TRACK, REAR_Y, REAR_W), ("Wheel_RR", REAR_TRACK, REAR_Y, REAR_W)):
         car_wheels.wheel(m, name, x, y, w)
 
-    keep = {"DRS_Flap", "SteeringWheel", "SteeringScreen", "SteeringButtons"}
+    keep = {"DRS_Flap", "SteeringWheel", "SteeringScreen", "SteeringButtons", "DriverArms"}
     static = [o for o in bpy.context.scene.objects
               if o.type == "MESH" and o not in existing and o.name not in keep
               and not o.name.startswith(("Wheel_", "Caliper_"))]
@@ -148,6 +176,7 @@ def build(reset=True):
         bpy.ops.uv.cube_project(cube_size=1.0, scale_to_bounds=False)
         bpy.ops.object.mode_set(mode="OBJECT")
     parts = [o for o in bpy.context.scene.objects if o.type == "MESH" and o not in existing]
+    bake_ao([o for o in parts if o.name in ("Body", "DRS_Flap", "SteeringWheel", "DriverArms") or o.name.startswith("Caliper_")])
     make_mid(body)
     make_lod(parts)
     tris = sum(len(p.vertices) - 2 for o in bpy.context.scene.objects

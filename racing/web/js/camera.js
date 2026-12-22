@@ -70,7 +70,7 @@ export class CameraRig {
       cam.lookAt(look);
       this.setFov(this.baseFov + fovKick * 10);
     } else if (this.mode === 2 || this.mode === 3) {
-      const off = this.mode === 2 ? new THREE.Vector3(0, 1.13, 0.05) : new THREE.Vector3(0, 0.86, -0.42);
+      const off = this.mode === 2 ? new THREE.Vector3(0, 1.13, 0.05) : new THREE.Vector3(0, 0.79, -0.44);
       const p = off.applyQuaternion(q).add(pos);
       let r = q.clone();
       if (this.lookBack) r.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI));
@@ -83,7 +83,7 @@ export class CameraRig {
       this.smoothQ.slerp(r, 1 - Math.exp(-dt * 25));
       cam.position.copy(p).add(shake);
       cam.quaternion.copy(this.smoothQ);
-      this.setFov((this.mode === 3 ? 70 : 62) + fovKick * 6);
+      this.setFov((this.mode === 3 ? 64 : 62) + fovKick * 6);
       this.smoothPos.copy(cam.position);
     } else {
       // 轉播：選最近的攝影機

@@ -142,10 +142,10 @@ const PATTERNS = [
    col = mix(col, uLivB, g);`,
   // 4 中線箭頭：車頂一串往前的 V 形
   `float v = P.y + 1.6 * abs(P.x);
-   float s = fract(v / 0.85);
+   float s = fract(v / 0.85), sw = max(fwidth(v / 0.85), 1e-4); // 用連續的 v 算抗鋸齒寬度，接縫才不會出現虛線
    float on = edge(P.z - 0.33) * edge(P.y + 1.3) * edge(2.7 - P.y) * edge(0.42 - abs(P.x));
-   col = mix(col, uLivB, on * edge(s - 0.05) * edge(0.24 - s));
-   col = mix(col, uLivC, on * edge(s - 0.24) * edge(0.29 - s));`,
+   col = mix(col, uLivB, on * smoothstep(0.05 - sw, 0.05 + sw, s) * smoothstep(0.24 + sw, 0.24 - sw, s));
+   col = mix(col, uLivC, on * smoothstep(0.24 - sw, 0.24 + sw, s) * smoothstep(0.29 + sw, 0.29 - sw, s));`,
 ];
 
 function decalGLSL(d, i) {
@@ -171,7 +171,7 @@ function decalGLSL(d, i) {
  * opts.offset：網格原點在車身座標的位置（DRS 翼片是另一個節點）；opts.decals = false 時只畫色塊。
  */
 export function applyLivery(material, team, atlasTexture, rects, opts = {}) {
-  const { offset = [0, 0, 0], decals = true, paletteSize = 17 } = opts;
+  const { offset = [0, 0, 0], decals = true, paletteSize = 21 } = opts;
   const liv = liveryFor(team);
   const ti = opts.teamIndex ?? team.index ?? 0;
   const [a, b, c] = liv.colors.map(toLinear);
@@ -200,6 +200,7 @@ uniform sampler2D uLivAtlas;
 ${DECALS.map((_, i) => `uniform vec4 uDec${i};`).join('\n')}
 varying vec3 vLivPos;
 varying vec3 vLivNrm;
+float livVisor = 0.0;
 float edge(float d) { float w = max(fwidth(d), 1e-4); return smoothstep(-w, w, d); }
 vec3 livDecal(vec3 col, vec2 uv, vec4 r, float k) {
   if (k <= 0.0 || uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return col;
@@ -209,12 +210,33 @@ vec3 livDecal(vec3 col, vec2 uv, vec4 r, float k) {
     const body = `
 {
   float cell = floor(vMapUv.x * ${paletteSize.toFixed(1)});
-  if (cell < 2.5) {
+  if (cell < 3.5) {
     vec3 P = vec3(vLivPos.x, -vLivPos.z, vLivPos.y) + ${vec3(offset)};
     vec3 N = normalize(vec3(vLivNrm.x, -vLivNrm.z, vLivNrm.y));
     vec3 W = pow(abs(N), vec3(4.0));
     W /= (W.x + W.y + W.z);
     vec3 col = diffuseColor.rgb;
+    if (cell > 2.5 && cell < 3.5) {
+      // 安全帽：白底、頂部寬條、側面往後拉高的雙色飛翼
+      vec3 H = P - vec3(0.0, 0.475, 0.762);
+      col = vec3(0.72, 0.72, 0.70);
+      float sweep = H.z + 0.62 * H.y;
+      col = mix(col, uLivB, edge(-0.012 - sweep));
+      col = mix(col, uLivC * 0.9, edge(-0.012 - sweep) * edge(sweep + 0.026));
+      col = mix(col, uLivA, edge(-0.052 - sweep));
+      col = mix(col, uLivA, edge(0.026 - abs(H.x)) * edge(H.z - 0.030));
+      col = mix(col, uLivB, edge(0.012 - abs(H.x)) * edge(H.z - 0.030));
+      // 鏡片：和 car_cockpit.py 的開口同一條曲線，外圈是黑色膠條，上緣是遮陽貼
+      float th = atan(pow(abs(H.x) / 0.121, 1.087), sign(H.y) * pow(abs(H.y) / 0.146, 1.087)), ph = asin(clamp(H.z / 0.132, -1.0, 1.0));
+      float vd = pow(pow(th / 1.36, 5.0) + pow(abs(ph - 0.10) / 0.25, 5.0), 0.2) - 1.0;
+      livVisor = edge(-0.02 - vd);
+      col = mix(col, vec3(0.012), edge(0.05 - vd));
+      col = mix(col, vec3(0.03, 0.026, 0.022), livVisor);
+      col = mix(col, uLivB, livVisor * edge(ph - 0.225));
+      // 下巴與額頭的通風口
+      vec2 v1 = (vec2(abs(H.x), H.z) - vec2(0.030, -0.066)) / vec2(0.015, 0.005), v2 = (vec2(abs(H.x), H.y) - vec2(0.040, 0.058)) / vec2(0.010, 0.014);
+      col = mix(col, vec3(0.008), max(edge(1.0 - length(v1)) * step(0.1, H.y), edge(1.0 - length(v2)) * step(0.09, H.z)));
+    }
     // halo 不畫色塊與貼花（座艙視角就在眼前）
     bool halo = P.z > 0.80 && P.y > 0.20 && P.y < 1.50;
     if (cell < 0.5) {
@@ -223,7 +245,7 @@ vec3 livDecal(vec3 col, vec2 uv, vec4 r, float k) {
         ${PATTERNS[pattern] || ''}
       }
     }
-    if (!halo) {
+    if (!halo && cell < 2.5) {
       ${decals ? DECALS.map(decalGLSL).join('\n') : ''}
     }
     diffuseColor.rgb = col;

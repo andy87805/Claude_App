@@ -45,6 +45,19 @@ def loft(sections, cap_start=True, cap_end=True, closed=True):
     return verts, faces
 
 
+def catmull(points, n):
+    """通過所有控制點的平滑曲線（Catmull-Rom），每段 n 個點。"""
+    p = np.asarray(points, float)
+    q = np.vstack([2 * p[0] - p[1], p, 2 * p[-1] - p[-2]])
+    out = []
+    for i in range(1, len(q) - 2):
+        a, b, c, d = q[i - 1:i + 3]
+        for t in np.linspace(0, 1, n, endpoint=False):
+            out.append(0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3))
+    out.append(p[-1])
+    return [tuple(x) for x in out]
+
+
 def interp_profile(keys, y):
     """keys：[(y, dict)] 依 y 排序（遞減或遞增皆可）；對 dict 的每個值做平滑內插。"""
     ys = [k[0] for k in keys]

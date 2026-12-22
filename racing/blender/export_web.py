@@ -29,6 +29,8 @@ def export(blend, glb):
         export_normals=True,
         export_tangents=False,
         export_extras=False,
+        export_vertex_color="ACTIVE",
+        export_all_vertex_colors=False,
         export_cameras=False,
         export_lights=False,
         export_animations=False,

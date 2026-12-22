@@ -147,7 +147,44 @@ export function planProps(track, quality) {
       if (!zone) { s += 2; continue; }
       const tec = cornerOf(Math.round(i)) % 2 === 0;
       add(tec ? 'Prop_TecPro' : 'Prop_TyreStack', i, side, wall(i, side) - 0.5);
-      s += tec ? 1.5 : 2.0;
+      s += (tec ? 1.5 : 2.0) / Math.max(0.5, 1 - side * (wall(i, side) - 0.5) * k[w(Math.round(i))]); // 彎道外側的弧長比中心線長，補足數量才不會有空隙
+    }
+  }
+  return out;
+}
+
+export const BANK_DEPTH = 15; // 土坡從護牆往外的深度（公尺）
+/** 彎道外側護牆後面的觀眾土坡：{ mid 索引, half 半長（索引）, side }；純資料，可以在 Node 測試 */
+export function planBanks(track) {
+  const k = curvature(track);
+  const banks = track.cornerIndices.map((c, n) => ({ mid: track.wrap(c + ((n * 7) % 13) - 3), half: 16 + ((n * 5) % 11), side: k[track.wrap(c)] > 0 ? -1 : 1 }));
+  // 後面緊鄰另一段賽道的地方放不下，整座不蓋
+  return banks.filter(({ mid, half, side }) => {
+    for (let i = -half; i <= half; i++) for (const d of [3, 9, BANK_DEPTH]) {
+      const w = track.wrap(mid + i), c = track.center[w], L = track.left[w], o = ((side > 0 ? track.wallLeft : track.wallRight)[w] + d) * side;
+      const x = c.x + L.x * o, z = c.z + L.z * o;
+      for (let q = 0; q < track.count; q++) if (Math.hypot(track.center[q].x - x, track.center[q].z - z) < Math.min(track.wallLeft[q], track.wallRight[q])) return false;
+    }
+    return true;
+  });
+}
+
+/** 土坡高度（公尺，相對原本的地形）：u 沿賽道 −1..1，d 離護牆的距離 */
+export function bankHeight(u, d) {
+  const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  return 3.9 * ss(1.2, 8.5, d) * (1 - ss(9.5, BANK_DEPTH - 0.5, d)) * (1 - ss(0.72, 1, Math.abs(u)));
+}
+
+/** 土坡上的站票觀眾：[索引, 側邊, 離牆距離, 沿賽道位移, 腳下的土坡高度] */
+export function planBankCrowd(track, density = 1) {
+  let s = 977;
+  const rand = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+  const out = [];
+  for (const { mid, half, side } of planBanks(track)) {
+    for (let q = 0, m = Math.round(half * 20 * density); q < m; q++) {
+      const u = (rand() + rand() + rand()) / 1.5 - 1; // 中間密、兩端疏
+      const d = 3 + rand() * 6.5, i = Math.round(u * half * 0.95), j = (rand() - 0.5) * 2;
+      out.push([track.wrap(mid + i), side, d, j, bankHeight(i / half, d)]);
     }
   }
   return out;

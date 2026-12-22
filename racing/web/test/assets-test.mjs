@@ -7,8 +7,7 @@ import { gltfInfo, nodeTris } from './gltf-info.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const MODELS = join(ROOT, 'assets', 'models');
-const BASE_BYTES = 6010225; // 改版前 racing/web/assets 的大小
-const BUDGET_BYTES = 8e6;
+const BUDGET_BYTES = 26e6; // 寫實改版的下載量上限（連同程式整包 ≤ 30 MB，見 docs/superpowers/specs/2026-12-22-photoreal-design.md）
 
 let fails = 0;
 const check = (ok, msg) => { console.log((ok ? '  ok   ' : '  FAIL ') + msg); if (!ok) fails++; };
@@ -27,7 +26,7 @@ for (const [name, [x, y, z]] of Object.entries(HUBS)) {
 }
 let full = 0;
 for (const name of car.nodes.keys()) if (name !== 'CarMid' && name !== 'CarLOD') full += nodeTris(car, name);
-check(full >= 150000 && full <= 200000, `完整版三角形數 ${full} 在 150,000–200,000`);
+check(full >= 150000 && full <= 215000, `完整版三角形數 ${full} 在 150,000–215,000（座艙細節加多，完整版只在 18 m 內使用）`);
 const mid = nodeTris(car, 'CarMid'), lod = nodeTris(car, 'CarLOD');
 check(mid > 0 && mid <= 45000, `CarMid 三角形數 ${mid} ≤ 45,000`);
 check(lod > 0 && lod <= 12000, `CarLOD 三角形數 ${lod} ≤ 12,000`);
@@ -45,7 +44,7 @@ check(names.some((n) => /^Grandstand_\d/.test(n)), '賽道模型有 Grandstand_*
 
 // ---- 下載量
 const bytes = +execSync(`du -sb "${join(ROOT, 'assets')}"`).toString().split(/\s/)[0];
-check(bytes <= BASE_BYTES + BUDGET_BYTES, `assets 大小 ${(bytes / 1e6).toFixed(2)} MB ≤ 改版前 +8 MB（${((BASE_BYTES + BUDGET_BYTES) / 1e6).toFixed(2)} MB）`);
+check(bytes <= BUDGET_BYTES, `assets 大小 ${(bytes / 1e6).toFixed(2)} MB ≤ ${BUDGET_BYTES / 1e6} MB`);
 
 console.log(fails ? `\n${fails} 項失敗` : '\n全部通過');
 process.exit(fails ? 1 : 0);

@@ -33,6 +33,8 @@ jobs:
         run: node racing/web/test/livery-test.mjs
       - name: 賽道設施擺放測試
         run: node racing/web/test/trackside-test.mjs
+      - name: 寫實畫面模組測試（太陽一致、觀眾、自動解析度）
+        run: node racing/web/test/real-test.mjs
       - name: 手把靈敏度曲線測試
         run: node racing/web/test/input-test.mjs
 

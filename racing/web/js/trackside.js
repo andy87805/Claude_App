@@ -1,8 +1,9 @@
 // 賽道周邊：把 Blender 做的設施模板（Prop_*）依 trackplan.js 的規則用 InstancedMesh 擺上去，
-// 並畫出廣告看板、距離牌、拱門橫幅、計時塔螢幕（canvas，載入時畫好）、看台觀眾與路面細節（膠痕、胎痕、補丁、緩衝區條紋）。
+// 並畫出廣告看板、距離牌、拱門橫幅、計時塔螢幕（canvas，載入時畫好）與路面細節（膠痕、胎痕、路邊白線、緩衝區條紋）。
 // 全部在載入時建好，比賽中不再配置新物件。
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { noise } from './real/noise.js';
 import { planProps, brakingZones, curvature } from './trackplan.js';
 import { TEAMS } from './race.js';
 
@@ -286,42 +287,8 @@ export function buildTrackside(track, props, quality, makeCanvas, mats = {}) {
     mats.TowerScreen.needsUpdate = true;
   }
   group.userData.tower = tower;
-  if (quality > 0 && track.crowd && track.crowd.length) group.add(buildCrowd(track.crowd));
+  group.userData.posts = plan.Prop_MarshalPost;
   return group;
-}
-
-// ---------------------------------------------------------------- 觀眾
-const SHIRTS = [[0.85, 0.1, 0.1], [0.1, 0.3, 0.8], [0.95, 0.75, 0.1], [0.95, 0.95, 0.95], [0.1, 0.5, 0.2], [0.95, 0.4, 0.05], [0.15, 0.15, 0.17], [0.4, 0.2, 0.6]];
-const SKIN = [[0.87, 0.68, 0.55], [0.62, 0.44, 0.32], [0.42, 0.29, 0.2], [0.95, 0.8, 0.68]];
-
-/** 坐著的觀眾：身體（隨衣服顏色）＋頭（膚色），各一個 InstancedMesh */
-function buildCrowd(flat) {
-  const count = flat.length / 5;
-  const body = new THREE.BoxGeometry(0.26, 0.56, 0.42).translate(0, 0.28, 0);
-  const head = new THREE.SphereGeometry(0.11, 6, 4).translate(0.02, 0.7, 0);
-  const g = new THREE.Group();
-  g.name = 'Crowd';
-  const meshes = [[body, SHIRTS], [head, SKIN]].map(([geo, colors]) => {
-    const inst = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ roughness: 0.9 }), count);
-    inst.receiveShadow = true;
-    return { inst, colors };
-  });
-  const c = new THREE.Color();
-  for (let k = 0; k < count; k++) {
-    const x = flat[k * 5], y = flat[k * 5 + 1], z = flat[k * 5 + 2], yaw = flat[k * 5 + 3], col = flat[k * 5 + 4];
-    _p.set(x, z, -y);
-    _q.setFromAxisAngle(_up, yaw);
-    _s.setScalar(0.92 + ((k * 7919) % 17) / 100);
-    _m.compose(_p, _q, _s);
-    for (const [j, { inst, colors }] of meshes.entries()) {
-      inst.setMatrixAt(k, _m);
-      const rgb = colors[j === 0 ? col % colors.length : (k * 31) % colors.length];
-      inst.setColorAt(k, c.setRGB(rgb[0], rgb[1], rgb[2], THREE.SRGBColorSpace));
-    }
-  }
-  _s.set(1, 1, 1);
-  for (const { inst } of meshes) { inst.computeBoundingSphere(); g.add(inst); }
-  return g;
 }
 
 // ---------------------------------------------------------------- 路面細節
@@ -371,7 +338,7 @@ class Strips {
 }
 
 /**
- * 路面細節（≤ 4 個網格）：賽車線膠痕、煞車區胎痕、補丁柏油（半透明壓暗），以及彎道外側緩衝區的紅白條紋（不透明）。
+ * 路面細節（≤ 4 個網格）：賽車線膠痕、煞車區胎痕（半透明壓暗）、路邊白線，以及彎道外側緩衝區的紅白條紋（不透明）。
  */
 export function buildSurfaceDetail(track) {
   if (!track.lineSpeed) planProps(track, 1); // 會順便算出賽車線
@@ -409,13 +376,6 @@ export function buildSurfaceDetail(track) {
       }
     }
   }
-  // 補丁柏油：每 400–700 m 一塊
-  for (let s = 200 + rand() * 300; s < track.length - 50; s += 400 + rand() * 300) {
-    const i = s / step, len = 3 + rand() * 5, w = 3 + rand() * 3;
-    const c = (rand() * 2 - 1) * (track.halfWidth - w / 2 - 0.5);
-    const tone = rand() < 0.5 ? [0.03, 0.03, 0.035, 0.4] : [0.05, 0.05, 0.055, 0.25]; // 新鋪的柏油比周圍深（亮色補丁在陽光下太搶眼）
-    dark.add(track, [{ i, d: [c - w / 2, c + w / 2], c: [tone, tone] }, { i: i + len / step, d: [c - w / 2, c + w / 2], c: [tone, tone] }], 0.011);
-  }
   const darkMat = new THREE.MeshStandardMaterial({
     vertexColors: true, transparent: true, depthWrite: false, roughness: 0.9, metalness: 0,
     polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
@@ -437,8 +397,23 @@ export function buildSurfaceDetail(track) {
   const stripeMat = new THREE.MeshStandardMaterial({
     vertexColors: true, roughness: 0.55, metalness: 0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
   });
+  // 路邊白線：寬 15 公分，磨損與胎痕由雜訊決定
+  const lines = new Strips();
+  for (const side of [1, -1]) {
+    const r = [];
+    for (let i = 0; i <= n; i++) { const e = side * (track.halfWidth - 0.12), f = side * (track.halfWidth - 0.27); r.push({ i, d: side > 0 ? [f, e] : [e, f], c: [[1, 1, 1, 1], [1, 1, 1, 1]] }); }
+    lines.add(track, r, 0.008);
+  }
+  const lineMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(0.5, 0.5, 0.47), roughness: 0.7, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+  lineMat.onBeforeCompile = (sh) => {
+    sh.uniforms.tNoise = { value: noise() };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vLP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLP = position.xz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vLP; uniform sampler2D tNoise;')
+      .replace('#include <map_fragment>', 'float lw = texture2D( tNoise, vLP * 0.9 ).r * 0.5 + texture2D( tNoise, vLP * 0.06 ).g * 0.5; diffuseColor.a *= mix( 0.92, 0.25, smoothstep( 0.45, 0.72, lw ) ); diffuseColor.rgb *= mix( 0.75, 1.1, texture2D( tNoise, vLP * 0.23 ).b );');
+  };
   const group = new THREE.Group();
   group.name = 'SurfaceDetail';
+  group.add(lines.mesh(lineMat));
   group.add(dark.mesh(darkMat));
   if (stripes.idx.length) group.add(stripes.mesh(stripeMat));
   return group;

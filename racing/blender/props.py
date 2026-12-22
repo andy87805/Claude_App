@@ -1,8 +1,7 @@
 """賽道周邊設施：可重複擺放的模板（Prop_*，網頁端用 InstancedMesh 沿賽道擺放）與大型建築。
 
 模板：原點在地面中心，+Y 朝向賽道，+Z 向上（Blender 座標）。尺寸寫在 SIZES，網頁端用來算間距。
-大型建築：Grandstand_0..2（鋼構、屋頂、8 排座位；觀眾位置另外輸出給網頁端畫立體觀眾）、
-PitComplex（12 間車庫）、TimingTower（10 格名次螢幕）、Arch（跨越賽道的拱門）。
+大型建築：TimingTower（10 格名次螢幕）、Arch（跨越賽道的拱門）；看台與維修大樓在 buildings.py。
 需要由網頁端貼上即時內容的面，UV 鋪滿 0–1：AdBoard、DistanceBoard、LightPanel、TowerScreen、ArchBanner。
 """
 import math
@@ -25,7 +24,6 @@ SIZES = {
     "Prop_SausageKerb": (3.0, 0.5, 0.15),
 }
 
-GS_ROWS, GS_DEPTH, GS_RISE, GS_BASE, GS_LEN = 8, 0.85, 0.42, 1.6, 70.0
 QUAD_UV = ((0, 0), (1, 0), (1, 1), (0, 1))
 
 
@@ -49,6 +47,7 @@ def mats():
         "kerb_y": material("KerbYellow", (0.95, 0.78, 0.05), 0, 0.55),
         "seat": material("Seat", (0.1, 0.25, 0.6), 0, 0.6),
         "garage": material("GarageLight", (0.85, 0.87, 0.9), 0, 0.5, emission=(0.9, 0.92, 1.0)),
+        "gwall": material("GarageWall", (0.62, 0.63, 0.64), 0, 0.5, emission=(0.3, 0.3, 0.32)),
         "floor": material("GarageFloor", (0.35, 0.36, 0.38), 0, 0.4),
         "screen": material("TowerScreen", (0.02, 0.02, 0.03), 0, 0.3, emission=(0.2, 0.2, 0.25)),
         "banner": material("ArchBanner", (0.9, 0.9, 0.9), 0, 0.6),
@@ -232,72 +231,6 @@ def _placer(origin, along, toward):
     up = np.array([0.0, 0.0, 1.0])
     o, a, t = (np.asarray(v, float) for v in (origin, along, toward))
     return lambda p: o + a * p[0] + t * p[1] + up * p[2]
-
-
-def grandstand(m, name, origin, along, toward, rng, seat_mat):
-    """8 排看台：前緣在 y = 0，往後（y 負）逐排升高。回傳觀眾位置（世界座標 + 面向角度）。"""
-    b = Builder([m["concrete"], seat_mat, m["gantry"], m["roof"], m["white"], m["ad"]])
-    L = GS_LEN
-    back = -GS_ROWS * GS_DEPTH
-    top = GS_BASE + GS_ROWS * GS_RISE
-    for k in range(GS_ROWS):
-        y0 = -k * GS_DEPTH
-        z = GS_BASE + k * GS_RISE
-        b.box(0, y0 - GS_DEPTH / 2, z / 2, L, GS_DEPTH, z, 0)                         # 階梯
-        b.box(0, y0 - GS_DEPTH + 0.18, z + 0.22, L - 0.4, 0.12, 0.44, 1)              # 椅背
-        b.box(0, y0 - GS_DEPTH + 0.45, z + 0.2, L - 0.4, 0.4, 0.06, 1)                # 椅面
-    for ax in (-L / 4, 0, L / 4):                                                      # 走道（白色）
-        for k in range(GS_ROWS):
-            b.box(ax, -k * GS_DEPTH - GS_DEPTH / 2, GS_BASE + k * GS_RISE + 0.01, 1.2, GS_DEPTH, 0.03, 4)
-    b.box(0, 0.1, (GS_BASE + 1.0) / 2, L, 0.2, GS_BASE + 1.0, 0)                       # 前方矮牆
-    b.face_y(-L / 2, L / 2, 0.201, GS_BASE - 0.55, GS_BASE + 0.35, 5, u_max=L / 6)  # 廣告橫幅（每 6 m 一則）
-    roof_z = top + 3.6
-    b.box(0, back - 0.15, roof_z / 2, L + 0.4, 0.3, roof_z, 0)                         # 後牆
-    for sx in (-1, 1):                                                                 # 兩側牆
-        b.box(sx * (L / 2 + 0.1), back / 2, top / 2, 0.2, -back, top, 0)
-    # 懸臂屋頂：往前微微上揚，下方桁架
-    b.add(geom.loft([[(x, back - 0.4, roof_z), (x, 2.0, roof_z + 0.8), (x, 2.0, roof_z + 1.05),
-                      (x, back - 0.4, roof_z + 0.25)] for x in (-L / 2 - 1, L / 2 + 1)]), 3)
-    for x in np.linspace(-L / 2, L / 2, 8):
-        b.add(geom.tube([(x, back - 0.1, 0.0), (x, back - 0.1, roof_z)], 0.18, 8, cap=False), 2)
-        b.add(geom.tube([(x, back - 0.1, roof_z - 2.2), (x, 1.8, roof_z + 0.75)], 0.09, 6), 2)
-        b.add(geom.tube([(x, back - 0.1, roof_z), (x, 1.8, roof_z + 0.78)], 0.07, 6), 2)
-    place = _placer(origin, along, toward)
-    b.transform(place)
-    b.build(name)
-    # 觀眾：每排每 0.6 m 一個位置，避開走道，約八成有人
-    yaw = math.atan2(toward[1], toward[0])
-    crowd = []
-    for k in range(GS_ROWS):
-        for x in np.arange(-L / 2 + 0.6, L / 2 - 0.5, 0.6):
-            if min(abs(x - a) for a in (-L / 4, 0, L / 4)) < 0.8 or rng.random() > 0.8:
-                continue
-            p = place((x + rng.uniform(-0.08, 0.08), -k * GS_DEPTH - GS_DEPTH + 0.45, GS_BASE + k * GS_RISE + 0.23))
-            crowd.append([float(p[0]), float(p[1]), float(p[2]), float(yaw + rng.uniform(-0.25, 0.25)),
-                          float(rng.integers(0, 8))])
-    return crowd
-
-
-def pit_complex(m, origin, along, toward):
-    """12 間車庫：門口朝賽道（y 正），車庫內有燈光材質，二樓玻璃帷幕，屋頂外伸。"""
-    b = Builder([m["white"], m["garage"], m["floor"], m["glass"], m["roof"], m["concrete"]])
-    L, n_gar, depth, door_h = 220.0, 12, 6.0, 4.2
-    pitch = L / n_gar
-    for g in range(n_gar + 1):                                                         # 車庫之間的柱子
-        b.box(-L / 2 + g * pitch, -depth / 2, 2.5, 1.4, depth, 5.0, 0)
-    for g in range(n_gar):
-        x0, x1 = -L / 2 + g * pitch + 0.7, -L / 2 + (g + 1) * pitch - 0.7
-        b.face_y(x0, x1, -depth, 0.02, door_h, 1)                                                            # 後牆燈箱
-        b.quad((x0, -depth, 0.02), (x1, -depth, 0.02), (x1, 0, 0.02), (x0, 0, 0.02), 2,
-               uv=((0, 0), (x1 - x0, 0), (x1 - x0, depth), (0, depth)))                                     # 地板（朝上）
-        b.quad((x0, 0, door_h), (x1, 0, door_h), (x1, -depth, door_h), (x0, -depth, door_h), 1)             # 天花板燈（朝下）
-        b.box((x0 + x1) / 2, -0.25, (door_h + 5.0) / 2, x1 - x0, 0.5, 5.0 - door_h, 0)                     # 門楣
-    b.box(0, -depth - 6.0, 2.5, L, 12.0, 5.0, 5)                                        # 後棟
-    b.box(0, -10.0, 7.0, L, 16.0, 4.0, 3)                                               # 二樓玻璃
-    b.box(0, -10.0, 5.1, L + 1, 17.0, 0.2, 0)                                           # 樓板
-    b.box(0, -8.5, 9.3, L + 4, 21.0, 0.6, 4)                                            # 屋頂外伸
-    b.transform(_placer(origin, along, toward))
-    return b.build("PitComplex")
 
 
 def timing_tower(m, origin, along, toward):

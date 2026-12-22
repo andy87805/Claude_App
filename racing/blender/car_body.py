@@ -65,7 +65,7 @@ def chassis(m):
 
     def livery(c, n):
         x, y, z = c
-        if abs(x) < 0.24 and 0.04 < y < 1.16 and z < 0.64:
+        if 0.03 < y < 1.17 and abs(x) < 0.25 and (z < 0.62 or x * n.x < -0.02 or abs(n.y) > 0.8):
             return 1  # 駕駛艙內部霧黑
         if z < 0.14 or n.z < -0.6:
             return 2  # 底部碳纖維
@@ -84,13 +84,19 @@ def chassis(m):
 
 def sidepods(m):
     secs = _profile_loft(SIDEPOD, np.linspace(1.04, -1.40, 34), 40, 4.0, exp_bot_key="eb")
-    right = geom.loft(secs)
+    # 進氣口：前緣往內凹成風道，底部是散熱器
+    front = np.asarray(secs[0])
+    mid = front.mean(axis=0)
+    duct = [[tuple(mid + (p - mid) * k + np.array([0, dy, 0])) for p in front]
+            for dy, k in ((-0.26, 0.74), (-0.10, 0.86), (0.012, 0.93), (0.022, 0.965))]
+    right = geom.loft(duct + secs)
     obj = make("Sidepods", geom.merge(right, geom.mirror_x(right)), [m["primary"], m["inlet"], m["carbon"]], subsurf=1)
     bake(obj)
 
     def livery(c, n):
         x, y, z = c
-        if n.y > 0.7 and y > 0.98:
+        px = geom.spline_profile(SIDEPOD, min(y, 1.04))
+        if y > 0.74 and (abs(x) - px["cx"]) * math.copysign(1, x) * n.x + (z - (px["zb"] + px["zt"]) / 2) * n.z < 0 and y < 1.055:
             return 1  # 進氣口內部
         if z < 0.13:
             return 2
@@ -142,11 +148,15 @@ def engine_cover(m):
         (-1.10, dict(hw=0.060, zb=0.62, zt=0.700)),
     ]
     secs = _profile_loft(keys, np.linspace(0.06, -1.10, 18), 32, 1.7, exp_bot=3.0)
-    airbox = make("Airbox", geom.loft(secs), [m["primary"], m["inlet"]], subsurf=1)
+    front = np.asarray(secs[0])
+    mid = front.mean(axis=0) + np.array([0, 0, 0.02])
+    duct = [[tuple(mid + (p - mid) * k + np.array([0, dy, 0])) for p in front]
+            for dy, k in ((-0.20, 0.55), (-0.08, 0.74), (0.008, 0.86), (0.020, 0.92), (0.014, 0.97))]
+    airbox = make("Airbox", geom.loft(duct + secs), [m["primary"], m["inlet"]], subsurf=1)
     bake(airbox)
-    assign_by(airbox, lambda c, n: 1 if n.y > 0.8 and c[2] > 0.70 and c[1] > 0.0 else None)
+    assign_by(airbox, lambda c, n: 1 if c[1] > -0.21 and c[1] < 0.066 and (c[0] * n.x + (c[2] - 0.83) * n.z < 0) else None)
     # 上下開口之間的分隔條（主進氣口分成兩格）
-    make("AirboxSplitter", geom.box(0, 0.065, 0.83, 0.22, 0.03, 0.018), [m["primary"]], smooth=False)
+    make("AirboxSplitter", geom.tube([(-0.112, 0.045, 0.80), (0, 0.055, 0.80), (0.112, 0.045, 0.80)], 0.013, 14, flatten=0.6), [m["primary"]])
     # 鯊魚鰭（矮）
     fin = geom.loft([
         [(-0.005, -0.70, 0.84), (0.005, -0.70, 0.84), (0.005, -0.70, 0.88), (-0.005, -0.70, 0.88)],
@@ -154,8 +164,10 @@ def engine_cover(m):
     ])
     make("Fin", fin, [m["primary"]], smooth=False)
     # T 型攝影機
-    make("TCam", geom.merge(geom.box(0, 0.10, 1.005, 0.26, 0.05, 0.03), geom.box(0, 0.10, 0.99, 0.03, 0.04, 0.03)),
-         [m["tcam"]], smooth=False)
+    make("TCam", geom.merge(
+        geom.tube([(-0.105, 0.02, 1.012), (-0.098, 0.02, 1.012), (0.098, 0.02, 1.012), (0.105, 0.02, 1.012)],
+                  [0.010, 0.024, 0.024, 0.010], 16, flatten=0.62),
+        geom.tube([(0, 0.015, 0.965), (0, 0.02, 1.01)], 0.018, 12, flatten=0.5)), [m["tcam"]])
     # 引擎蓋尾端的散熱出口（砲管）
     ring = [(0.0, -2.05, 0.43), (0.0, -2.20, 0.42), (0.0, -2.26, 0.418)]
     make("CoolingExit", geom.tube(ring, [0.07, 0.062, 0.058], 20, cap=False), [m["primary"]])

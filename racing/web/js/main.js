@@ -8,13 +8,16 @@ import { Ground } from './physics/ground.js';
 import { surfaceForMesh } from './physics/spec.js';
 import { Race, TEAMS, formatTime } from './race.js';
 import { CarView, readCarLayout, optimizeCarTemplate } from './carview.js';
-import { createMaterials, assignMaterials, setupTrack, setupSky, updateSunShadow, createComposer, buildShadowProxy, SHADOW_ONLY_LAYER } from './scene.js';
+import { createMaterials, assignMaterials, setupTrack, buildShadowProxy, SHADOW_ONLY_LAYER } from './scene.js';
 import { CameraRig, CAMERA_MODES } from './camera.js';
 import { GameAudio } from './audio.js';
 import { Skidmarks, Smoke, emitTireEffects } from './effects.js';
 import { Input, PlayerDriver } from './input.js';
 import { AIDriver } from './ai.js';
 import { WheelScreen } from './wheelscreen.js';
+import { REAL_TEX, photorealMaterials, weatherBuildings, photorealSky, placePeople, buildBanks, plantVegetation, FilmComposer, DriverRig, HANDS } from './real/index.js';
+import { AdaptiveScale } from './adaptive.js';
+import { planBankCrowd } from './trackplan.js';
 import { buildTrackside, buildSurfaceDetail } from './trackside.js';
 
 const $ = (s) => document.querySelector(s);
@@ -24,7 +27,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 const isTouch = matchMedia('(pointer: coarse)').matches;
 const DEFAULTS = {
   timeTrial: false, laps: 5, aiCount: 9, aiSkill: 0.95, tc: true, abs: true, autoGears: true, steerAssist: true,
-  quality: isTouch ? 0 : 1, volume: 0.8, playerTeam: 0, cameraMode: 0, padSteerSens: 1, padDeadzone: 0.06,
+  quality: isTouch ? 0 : 1, volume: 0.8, playerTeam: 0, cameraMode: 3, padSteerSens: 1, padDeadzone: 0.06,
 };
 const KEY = 'apex-formula-settings';
 function loadSettings() {
@@ -40,10 +43,9 @@ const FILES = {
   track: 'assets/track.json',
   car: 'assets/models/car.gltf.json',
   trackModel: 'assets/models/track.gltf.json',
+  hands: HANDS,
 };
-const TEX = ['road_albedo', 'road_normal', 'road_orm', 'asphalt_detail_albedo', 'asphalt_detail_normal', 'kerb_albedo', 'kerb_normal',
-  'kerb_orm', 'grass_albedo', 'grass_normal', 'grass_orm', 'gravel_albedo', 'gravel_normal', 'gravel_orm', 'concrete_albedo',
-  'concrete_normal', 'concrete_orm', 'tyrewall_albedo', 'tyrewall_normal', 'fence_albedo', 'crowd_albedo', 'carbon_albedo',
+const TEX = ['kerb_albedo', 'kerb_normal', 'kerb_orm', 'tyrewall_albedo', 'tyrewall_normal', 'fence_albedo', 'carbon_albedo',
   'carbon_normal', 'carbon_orm', 'rubber_albedo', 'rubber_normal', 'rubber_orm', 'smoke_albedo'];
 const AUDIO = ['engine_on_low', 'engine_on_mid', 'engine_on_high', 'engine_off_low', 'engine_off_mid', 'engine_off_high', 'tyre_squeal', 'wind', 'shift'];
 const texPath = (n) => `assets/textures/${n}.${n === 'fence_albedo' || n === 'smoke_albedo' ? 'png' : 'jpg'}`;
@@ -53,6 +55,7 @@ async function loadAll(onProgress) {
     ...Object.entries(FILES).map(([k, url]) => ({ k, url })),
     ...TEX.map((n) => ({ k: 'tex:' + n, url: texPath(n) })),
     ...AUDIO.map((n) => ({ k: 'audio:' + n, url: `assets/audio/${n}.wav` })),
+    ...REAL_TEX.map((n) => ({ k: 'real:' + n, url: `assets/real/${n}` })),
   ];
   const sizes = new Map(), got = new Map();
   const report = () => {
@@ -94,7 +97,7 @@ async function loadAll(onProgress) {
 
 let maxAniso = 8;
 async function decodeTexture(buf, name) {
-  const blob = new Blob([buf], { type: name.endsWith('png') ? 'image/png' : 'image/jpeg' });
+  const blob = new Blob([buf], { type: name.endsWith('png') ? 'image/png' : name.endsWith('webp') ? 'image/webp' : 'image/jpeg' });
   const bmp = await createImageBitmap(blob, { imageOrientation: 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
   const t = new THREE.Texture(bmp);
   t.flipY = false; // 跟 glTF 的 UV 慣例一致
@@ -174,13 +177,24 @@ async function boot() {
   const textures = {};
   await Promise.all(TEX.map(async (n) => { textures[n] = await decodeTexture(data['tex:' + n], texPath(n)); }));
   mats = createMaterials(textures, 1);
+  const real = {};
+  await Promise.all(REAL_TEX.map(async (n) => {
+    const t = await decodeTexture(data['real:' + n], n), k = n.replace(/\.\w+$/, '');
+    if (/_d$|^trees/.test(k)) t.colorSpace = THREE.SRGBColorSpace;
+    if (/^people/.test(k)) t.flipY = false;
+    if (/^(sky|trees|people)/.test(k)) { t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = 2; }
+    if (k === 'sky') { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; }
+    real[k] = textures['real_' + k] = t;
+  }));
+  photorealMaterials(mats, real);
 
   track = new Track(JSON.parse(new TextDecoder().decode(data.track)));
   const draco = new DRACOLoader().setDecoderPath('vendor/addons/libs/draco/gltf/');
   // 有些網站的安全政策不准編譯 WebAssembly：先試一下，不行就改用純 JavaScript 的 Draco 解碼器（較慢但一樣能用）
   try { await WebAssembly.compile(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0])); } catch { draco.decoderConfig.type = 'js'; }
   const loader = new GLTFLoader().setDRACOLoader(draco);
-  const [carGltf, trackGltf] = await Promise.all([parseGLB(loader, data.car), parseGLB(loader, data.trackModel)]);
+  const [carGltf, trackGltf, handsGltf] = await Promise.all([parseGLB(loader, data.car), parseGLB(loader, data.trackModel), parseGLB(loader, data.hands)]);
+  handsScene = handsGltf.scene;
   draco.dispose();
 
   carTemplate = carGltf.scene;
@@ -191,10 +205,14 @@ async function boot() {
 
   const t = setupTrack(trackGltf, mats, track, settings.quality);
   scene.add(t.root);
+  const bankCrowd = planBankCrowd(track, [0.4, 0.8, 1][settings.quality]);
+  veg = plantVegetation(track, t.root, real, settings.quality, bankCrowd);
+  scene.add(veg);
   // 賽道周邊設施（InstancedMesh）與路面細節；中高畫質時用圍網、防撞塊模型取代模型裡的簡單帶狀網格
   const makeCanvas = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h });
   trackside = buildTrackside(track, t.props, settings.quality, makeCanvas, mats);
-  scene.add(trackside, buildSurfaceDetail(track));
+  weatherBuildings(mats);
+  scene.add(trackside, buildSurfaceDetail(track), buildBanks(track, veg.userData.height, mats.Terrain), placePeople(track, real, settings.quality, veg.userData.height, bankCrowd, trackside.userData.posts));
   if (settings.quality > 0) for (const n of ['Fence_L', 'Fence_R', 'FencePosts', 'TyreWall_L', 'TyreWall_R']) { const o = t.root.getObjectByName(n); if (o) o.visible = false; }
   // 靜態建築的影子合成一個網格（只在陰影圖層），省下陰影那一輪約 30 個 draw call
   const shadowProxy = buildShadowProxy(t.root);
@@ -217,8 +235,8 @@ async function boot() {
   }
   ground = new Ground(gm);
 
-  sky = setupSky(renderer, scene, settings.quality);
-  sky.sun.shadow.camera.layers.enable(SHADOW_ONLY_LAYER); // 陰影攝影機也畫 ShadowProxy
+  sky = photorealSky(renderer, scene, settings.quality, real);
+  for (let i = 0; i < 2; i++) sky.sun.shadow.getCamera(i).layers.enable(SHADOW_ONLY_LAYER); // 陰影攝影機也畫 ShadowProxy
   // 材質各自的 envMapIntensity（柏油、車漆的反光強度）只有在明確指定 envMap 時才會生效
   for (const m of Object.values(mats)) if (m.isMeshStandardMaterial) m.envMap = scene.environment;
   buildStartLights();
@@ -248,7 +266,7 @@ async function boot() {
 }
 
 // ------------------------------------------------------------ 起跑燈
-let lightMeshes = [];
+let veg = null, lightMeshes = [], handsScene = null, driver = null;
 function buildStartLights() {
   const f = new THREE.Vector3(track.startLightsForward.x, 0, track.startLightsForward.z).normalize();
   const right = new THREE.Vector3().crossVectors(f, new THREE.Vector3(0, 1, 0)).normalize();
@@ -324,8 +342,7 @@ async function prewarm(textures) {
     camera.position.set(a.x, a.y + 4, a.z);
     camera.lookAt(b.x, b.y + 1, b.z);
     camera.updateMatrixWorld();
-    camera.getWorldDirection(tmpDir);
-    updateSunShadow(sky.sun, sky.sunDir, tmpFocus.copy(camera.position).addScaledVector(tmpDir, 30));
+    veg.userData.update(camera.position);
     if (composer) composer.render(); else renderer.render(scene, camera);
     await new Promise((r) => setTimeout(r, 0));
   }
@@ -333,18 +350,32 @@ async function prewarm(textures) {
 }
 
 // ------------------------------------------------------------ 畫質
+let adaptive = new AdaptiveScale(), hinted = false, mirrorSkip = 0;
+function pixelRatio() {
+  const q = settings.quality, dpr = Math.min(devicePixelRatio || 1, 2);
+  return (q === 0 ? Math.min(dpr, 1) * 0.85 : q === 1 ? Math.min(dpr, 1.5) : dpr) * adaptive.scale;
+}
+/** 比賽中跑不到 60 fps 就自動降解析度；降到底還是慢，提示玩家改低一級畫質（只提示一次） */
+function adapt(ms) {
+  if (paused || document.hidden || race.phase !== 'racing') { adaptive.reset(); return; }
+  if (adaptive.frame(ms)) { renderer.setPixelRatio(pixelRatio()); resize(); }
+  if (adaptive.floor && !hinted && settings.quality > 0) { hinted = true; flash('畫面偏慢，可以在設定把畫質調低一級'); }
+}
+
 function applyQuality() {
   const q = settings.quality;
-  const dpr = Math.min(devicePixelRatio || 1, 2);
-  renderer.setPixelRatio(q === 0 ? Math.min(dpr, 1) * 0.85 : q === 1 ? Math.min(dpr, 1.5) : dpr);
+  adaptive = new AdaptiveScale(); hinted = false;
+  renderer.setPixelRatio(pixelRatio());
   sky.sun.castShadow = q > 0;
-  const size = q > 1 ? 4096 : 2048;
+  const size = q > 1 ? 3072 : 2048; // 每層
   if (sky.sun.shadow.mapSize.x !== size) {
     sky.sun.shadow.mapSize.set(size, size);
     if (sky.sun.shadow.map) { sky.sun.shadow.map.dispose(); sky.sun.shadow.map = null; }
   }
   if (composer) composer.dispose();
-  composer = createComposer(renderer, scene, camera, q);
+  composer = q === 0 ? null : new FilmComposer(renderer, scene, camera, q);
+  renderer.toneMapping = q === 0 ? THREE.AgXToneMapping : THREE.NoToneMapping;
+  renderer.toneMappingExposure = 1.05;
   resize();
 }
 
@@ -358,7 +389,7 @@ function resize() {
 }
 
 // ------------------------------------------------------------ 主迴圈
-const tmpDir = new THREE.Vector3(), tmpFocus = new THREE.Vector3(), impacts = [];
+const impacts = [];
 
 // 效能計（按 F 開關）：幀率、最慢的一格，以及各部分花的時間，方便找出卡頓
 const perf = {
@@ -390,6 +421,7 @@ function loop(now) {
   const t0 = performance.now();
   renderer.info.reset();
   const dt = Math.min(0.1, (now - lastTime) / 1000);
+  adapt(now - lastTime);
   lastTime = now;
   Input.poll();
   const inRace = race.phase === 'countdown' || race.phase === 'racing';
@@ -415,8 +447,7 @@ function loop(now) {
   }
   const pv = views.find((v) => v.car === race.player);
   if (!window.__camOverride) rig.update(dt, pv, race.player, race.phase, track, ground);
-  camera.getWorldDirection(tmpDir);
-  updateSunShadow(sky.sun, sky.sunDir, tmpFocus.copy(camera.position).addScaledVector(tmpDir, 30));
+  veg.userData.update(camera.position);
   const t1 = performance.now();
 
   if (!paused) {
@@ -435,6 +466,18 @@ function loop(now) {
   smoke.setViewportHeight(innerHeight * renderer.getPixelRatio(), camera.fov);
   const t2 = performance.now();
 
+  const cockpit = rig.mode === 3 && race.phase !== 'menu';
+  if (!driver || driver.view !== pv) { if (driver) driver.dispose(); driver = new DriverRig(handsScene, pv, renderer); }
+  driver.update();
+  // 後照鏡：每格更新一面；電腦吃力時三格才更新一次
+  if (cockpit && settings.quality > 0 && (adaptive.level < 2 || ++mirrorSkip % 3 === 0)) {
+    // 鏡子裡的車很小，用簡化版畫就夠
+    const near = views.filter((v) => v !== pv && v.level < 2), levels = near.map((v) => v.level);
+    near.forEach((v) => v.setLevel(2));
+    driver.mirrors(scene);
+    near.forEach((v, i) => v.setLevel(levels[i]));
+  }
+  if (composer && composer.frame) { composer.frame(dt, pv.root, cockpit && !window.__camOverride, window.__camCut); }
   if (composer) composer.render(); else renderer.render(scene, camera);
   const t3 = performance.now();
 

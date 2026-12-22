@@ -13,8 +13,13 @@ SRC = os.path.join(HERE, "..", "unity", "Assets", "Art", "Textures")
 DST = os.path.join(HERE, "..", "web", "assets", "textures")
 os.makedirs(DST, exist_ok=True)
 
+# 這些在網頁版改用實拍素材（assets/real），不用輸出
+SKIP = ("road", "asphalt", "grass", "gravel", "concrete", "crowd")
+
 for f in sorted(os.listdir(SRC)):
     name, ext = os.path.splitext(f)
+    if name.startswith(SKIP):
+        continue
     im = Image.open(os.path.join(SRC, f))
     if name.endswith("_mask"):
         r, g, b, a = im.convert("RGBA").split()
