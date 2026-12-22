@@ -101,9 +101,22 @@ export class GraphError extends Error {
     public status: number,
     public code: string,
     message: string,
+    /** 伺服器要求等待的秒數（429／503）。 */
+    public retryAfter?: number,
   ) {
     super(message);
   }
+}
+
+const MAX_RETRIES = 2;
+const MAX_WAIT_SECONDS = 10;
+
+/** Retry-After 標頭的秒數（也可能是日期格式）；沒有或看不懂時回傳 undefined。 */
+function retryAfterSeconds(res: Response): number | undefined {
+  const value = res.headers.get("Retry-After");
+  if (!value) return undefined;
+  const seconds = /^\d+$/.test(value) ? Number(value) : (Date.parse(value) - Date.now()) / 1000;
+  return Number.isFinite(seconds) ? Math.max(0, Math.ceil(seconds)) : undefined;
 }
 
 /**
@@ -134,9 +147,24 @@ export class Graph {
       this.props.msRefreshToken = fresh.refreshToken;
       res = await send();
     }
+    // 429 是還沒處理就被擋下，都能重送；5xx 的結果不明，只有讀取才重送。
+    const isRead = (init.method ?? "GET") === "GET";
+    for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
+      if (res.status !== 429 && !(isRead && [502, 503, 504].includes(res.status))) break;
+      const seconds = retryAfterSeconds(res) ?? 0.5 * 2 ** attempt;
+      if (seconds > MAX_WAIT_SECONDS) break;
+      await res.body?.cancel();
+      await new Promise((resolve) => setTimeout(resolve, seconds * 1000));
+      res = await send();
+    }
     if (!res.ok) {
       const body = (await res.json().catch(() => ({}))) as { error?: { code?: string; message?: string } };
-      throw new GraphError(res.status, body.error?.code ?? "error", body.error?.message ?? `Graph 回傳 ${res.status}`);
+      throw new GraphError(
+        res.status,
+        body.error?.code ?? "error",
+        body.error?.message ?? `Graph 回傳 ${res.status}`,
+        retryAfterSeconds(res),
+      );
     }
     return res;
   }

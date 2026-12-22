@@ -18,6 +18,24 @@ const xlsx = zipSync({
     `<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row><row r="2"><c r="A2" t="inlineStr"><is><t>房租</t></is></c><c r="C2"><v>12000</v></c></row></sheetData></worksheet>`,
   ),
 });
+// 工作表順序與檔名編號不同、含日期與工時格式的活頁簿。
+const xlsx2 = zipSync({
+  "xl/workbook.xml": strToU8(
+    `<workbook><sheets><sheet name="先" sheetId="2" r:id="rId2"/><sheet name="後" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+  ),
+  "xl/_rels/workbook.xml.rels": strToU8(
+    `<Relationships><Relationship Id="rId1" Type="t" Target="worksheets/sheet1.xml"/><Relationship Target="/xl/worksheets/sheet2.xml" Type="t" Id="rId2"/></Relationships>`,
+  ),
+  "xl/styles.xml": strToU8(
+    `<styleSheet><numFmts><numFmt numFmtId="164" formatCode="[$-404]e/m/d hh:mm"/><numFmt numFmtId="165" formatCode="[Red]#,##0.0&quot;days&quot;"/></numFmts>` +
+      `<cellStyleXfs><xf numFmtId="14"/></cellStyleXfs>` +
+      `<cellXfs count="5"><xf numFmtId="0"/><xf numFmtId="14"/><xf numFmtId="164"><alignment/></xf><xf numFmtId="165"/><xf numFmtId="46"/></cellXfs></styleSheet>`,
+  ),
+  "xl/worksheets/sheet1.xml": strToU8(`<worksheet><sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData></worksheet>`),
+  "xl/worksheets/sheet2.xml": strToU8(
+    `<worksheet><sheetData><row r="1"><c r="A1" s="1"><v>46327</v></c><c r="B1" s="2"><v>46327.5</v></c><c r="C1" s="3"><v>46327</v></c><c r="D1" s="4"><v>1.25</v></c><c r="E1" s="0"><v>46327</v></c></row></sheetData></worksheet>`,
+  ),
+});
 const png = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
   "base64",
@@ -28,6 +46,12 @@ const files = new Map([
   ["f-doc", { name: "報告.docx", mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", data: Buffer.from(docx) }],
   ["f-xls", { name: "預算.xlsx", mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", data: Buffer.from(xlsx) }],
   ["f-img", { name: "圖.png", mime: "image/png", data: png }],
+  ["f-xls2", { name: "排程.xlsx", mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", data: Buffer.from(xlsx2) }],
+  ["f-big5", { name: "舊檔.txt", mime: "text/plain", data: Buffer.from([0xa4, 0xa4, 0xa4, 0xe5, 0x20, 0x41]) }],
+  ["f-utf16", { name: "記事本.csv", mime: "text/csv", data: Buffer.from("\ufeff中文,1", "utf16le") }],
+  ["f-empty", { name: "空的.pptx", mime: "application/vnd.openxmlformats-officedocument.presentationml.presentation", data: Buffer.alloc(0) }],
+  ["f-broken", { name: "壞掉.docx", mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", data: Buffer.from("not a zip") }],
+  ["f-vault", { name: "個人保存庫", data: Buffer.alloc(0), parentPath: "/drive/root:/100%完成" }],
   ["f-pdf", { name: "合約.pdf", mime: "application/pdf", data: Buffer.from("%PDF-1.4") }],
 ]);
 
@@ -38,14 +62,14 @@ const item = (id, base) => {
     name: file.name,
     size: file.data.length,
     lastModifiedDateTime: "2026-11-01T00:00:00Z",
-    file: { mimeType: file.mime },
-    parentReference: { path: "/drive/root:/%E6%96%87%E4%BB%B6" },
+    ...(file.mime ? { file: { mimeType: file.mime } } : {}),
+    parentReference: { path: file.parentPath ?? "/drive/root:/%E6%96%87%E4%BB%B6" },
     "@microsoft.graph.downloadUrl": `${base}/download/${id}`,
   };
 };
 
 export function startMock(port, { email = "owner@outlook.com" } = {}) {
-  const state = { email, expireFirstToken: false, uploads: [], sessions: [], folders: [], calls: [] };
+  const state = { email, expireFirstToken: false, throttle: [], tokenError: null, uploads: [], sessions: [], folders: [], calls: [] };
   const base = `http://127.0.0.1:${port}`;
 
   const server = createServer(async (req, res) => {
@@ -70,6 +94,7 @@ export function startMock(port, { email = "owner@outlook.com" } = {}) {
     }
     if (path === "/auth/token") {
       const form = new URLSearchParams(body.toString());
+      if (state.tokenError) return json(state.tokenError.status, { error: state.tokenError.code });
       if (form.get("client_secret") !== "test-secret") return json(401, { error: "invalid_client" });
       if (form.get("grant_type") === "authorization_code") {
         if (form.get("code") !== "ms-code" || !form.get("code_verifier")) return json(400, { error: "invalid_grant" });
@@ -90,6 +115,11 @@ export function startMock(port, { email = "owner@outlook.com" } = {}) {
     const valid = token === ACCESS_2 || (token === ACCESS_1 && !state.expireFirstToken);
     if (!valid) return json(401, { error: { code: "InvalidAuthenticationToken", message: "expired" } });
     const p = path.slice("/graph".length);
+    if (state.throttle.length) {
+      const next = state.throttle.shift();
+      if (next.retryAfter != null) res.setHeader("Retry-After", String(next.retryAfter));
+      return json(next.status, { error: { code: "activityLimitReached", message: "busy" } });
+    }
 
     if (p === "/me") return json(200, { id: "user-1", displayName: "測試者", userPrincipalName: state.email });
     if (p === "/me/drive/root/children" && req.method === "GET") {

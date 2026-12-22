@@ -23,6 +23,8 @@ const mcpHandler: ExportedHandler<Env> = {
   },
 };
 
+const DAY = 24 * 60 * 60;
+
 // 這個 Worker 的網址要部署後才知道，所以依請求的網域建立（並快取）OAuth 提供者。
 const providers = new Map<string, OAuthProvider<Env>>();
 
@@ -46,6 +48,9 @@ const buildProvider = (origin: string) => new OAuthProvider<Env>({
   // Microsoft 的存取權杖約一小時到期；我們的權杖早一點到期，
   // Claude 來換新權杖時順便把 Microsoft 的也換新。
   accessTokenTTL: 45 * 60,
+  // 90 天沒用才需要重新登入；每次換新權杖都重新起算（和 Microsoft 的 refresh token 一致）。
+  refreshTokenTTL: 90 * DAY,
+  refreshTokenIdleTTL: 90 * DAY,
   tokenExchangeCallback: async ({ grantType, props, env }) => {
     if (grantType !== "refresh_token") return;
     try {
@@ -56,6 +61,7 @@ const buildProvider = (origin: string) => new OAuthProvider<Env>({
         // 使用者在 Microsoft 那邊撤銷了授權：讓 Claude 重新走一次登入。
         throw new OAuthError("invalid_grant", { description: "Microsoft 授權已失效，請重新連接。" });
       }
+      console.error("換新 Microsoft 權杖失敗：", error);
       throw new OAuthError("temporarily_unavailable", { description: "暫時無法連到 Microsoft。", statusCode: 503 });
     }
   },

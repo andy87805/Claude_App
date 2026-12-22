@@ -32,7 +32,7 @@ Claude 內建的 Microsoft 365 連接器只接受公司或學校帳號，所以�
 
 | 檔案類型 | 結果 |
 |---|---|
-| 文字檔（txt、md、csv、json、程式碼…） | 直接讀出文字，5 MB 以內；長檔案可分段讀 |
+| 文字檔（txt、md、csv、json、程式碼…） | 直接讀出文字，5 MB 以內；長檔案可分段讀。自動辨識 UTF-8、UTF-16、Big5 |
 | Word、PowerPoint、Excel（docx／pptx／xlsx） | 抽出文字，15 MB 以內 |
 | 圖片（JPG、PNG、GIF、WebP、HEIC…） | Claude 可以直接看圖；超過 1 MB 或 HEIC 會改用最長邊 1600 像素的預覽 |
 | PDF、影片、其他格式 | **無法直接讀內容**，只會回傳約一小時內有效的下載連結 |
@@ -40,7 +40,8 @@ Claude 內建的 Microsoft 365 連接器只接受公司或學校帳號，所以�
 已知限制：
 
 - **PDF 讀不到內文。** 免費方案的運算時間不夠解析 PDF。
-- Excel 的日期會顯示成序號（例如 `46327`），公式只顯示上次存檔時算好的值。
+- Excel 的日期一律顯示成 `2026-11-01` 這種格式，不照原本的顯示樣式；公式只顯示上次存檔時算好的值。
+- 鎖住的個人保存庫、OneNote 筆記本無法讀取。
 - 舊版 Office 格式（.doc／.xls／.ppt）不支援。
 
 ## 安裝步驟
@@ -106,6 +107,7 @@ npx wrangler secret put ALLOWED_EMAILS     # 貼上你的 Microsoft 帳號 email
 ## 之後的維護
 
 - **Microsoft 的用戶端密碼最長 24 個月到期。** 到期後連接器會登入失敗：回到步驟 2-4 新增一組密碼，再執行一次 `npx wrangler secret put MS_CLIENT_SECRET`。
+- **登入有效期**：連續 90 天沒使用才需要重新連接；有在用就會自動展延。
 - **更新程式**：修改後再執行 `npx wrangler deploy`。
 - **停用**：在 Claude 的連接器設定中斷連接；要徹底撤銷，到 <https://account.microsoft.com/privacy/app-access> 移除這個應用程式的存取權，或在 Cloudflare 後台刪除這個 Worker。
 

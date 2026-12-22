@@ -63,12 +63,22 @@ export function itemUrl(where: { path?: string; item_id?: string }, suffix = "")
   return `/me/drive/root:/${encoded}${suffix ? `:${suffix}` : ""}`;
 }
 
+/** 路徑通常有編碼；資料夾名稱含沒編碼的「%」時照原樣使用，不要讓整份清單失敗。 */
+function safeDecode(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
 function summarize(item: DriveItem) {
   const parent = item.parentReference?.path?.replace(/^\/drives?\/[^/]+\/root:|^\/drive\/root:/, "");
   return {
     name: item.name,
-    type: item.folder ? "folder" : "file",
-    path: parent === undefined ? undefined : `${decodeURIComponent(parent)}/${item.name}`,
+    // 兩者都不是的，例如鎖住的個人保存庫、OneNote 筆記本。
+    type: item.folder ? "folder" : item.file ? "file" : "other",
+    path: parent === undefined ? undefined : `${safeDecode(parent)}/${item.name}`,
     id: item.id,
     size: item.folder ? undefined : item.size,
     children: item.folder?.childCount,
@@ -88,9 +98,19 @@ function describeError(error: unknown): string {
   if (error instanceof GraphError) {
     if (error.status === 404) return "找不到這個檔案或資料夾，請確認路徑或 id。";
     if (error.status === 409) return "同名的項目已經存在。";
+    if (error.status === 429 || error.status === 503) {
+      return `OneDrive 目前太忙，請${error.retryAfter ? `等 ${error.retryAfter} 秒` : "稍等一下"}後再試。`;
+    }
+    if (error.status === 507) return "OneDrive 的儲存空間已滿。";
     return `OneDrive 回報錯誤（${error.status} ${error.code}）：${error.message}`;
   }
-  if (error instanceof MsTokenError) return "Microsoft 登入已失效，請到 Claude 的連接器設定重新連接 OneDrive。";
+  if (error instanceof MsTokenError) {
+    if (error.code === "invalid_grant") return "Microsoft 登入已失效，請到 Claude 的連接器設定重新連接 OneDrive。";
+    if (error.code === "invalid_client") {
+      return "連接器的 Microsoft 用戶端密碼已到期或不正確，請依 README 更新 MS_CLIENT_SECRET。";
+    }
+    return "暫時無法連到 Microsoft 登入服務，請稍後再試。";
+  }
   return `發生錯誤：${error instanceof Error ? error.message : String(error)}`;
 }
 
@@ -112,6 +132,18 @@ function isTextFile(item: DriveItem): boolean {
   return mime.startsWith("text/") || /json|xml|javascript|yaml/.test(mime) || TEXT_EXTENSIONS.has(ext);
 }
 
+/** 依 BOM 判斷 UTF-16；不是有效的 UTF-8 時當成 Big5（舊版 Windows 記事本的預設編碼）。 */
+function decodeText(data: Uint8Array): string {
+  if (data[0] === 0xff && data[1] === 0xfe) return new TextDecoder("utf-16le").decode(data);
+  if (data[0] === 0xfe && data[1] === 0xff) return new TextDecoder("utf-16be").decode(data);
+  for (const encoding of ["utf-8", "big5"]) {
+    try {
+      return new TextDecoder(encoding, { fatal: true, ignoreBOM: false }).decode(data);
+    } catch {}
+  }
+  return new TextDecoder().decode(data);
+}
+
 function slice(full: string, offset: number, maxChars: number, header: string) {
   const part = full.slice(offset, offset + maxChars);
   const end = offset + part.length;
@@ -120,7 +152,7 @@ function slice(full: string, offset: number, maxChars: number, header: string) {
 }
 
 export function createServer(graph: Graph): McpServer {
-  const server = new McpServer({ name: "onedrive", version: "1.0.0" });
+  const server = new McpServer({ name: "onedrive", version: "1.1.0" });
 
   server.registerTool(
     "onedrive_list",
@@ -194,12 +226,15 @@ export function createServer(graph: Graph): McpServer {
     guard(async ({ path, item_id, format, offset, max_chars }) => {
       const item = await graph.json<DriveItem>(itemUrl({ path, item_id }));
       if (item.folder) return fail("這是資料夾，請改用 onedrive_list。");
+      if (!item.file) return fail(`「${item.name}」不是一般檔案（例如鎖住的個人保存庫或 OneNote 筆記本），無法讀取。`);
       const size = item.size ?? 0;
       const mime = item.file?.mimeType ?? "application/octet-stream";
       const header = `檔案：${item.name}（${formatSize(size)}，${mime}）`;
       const content = `/me/drive/items/${encodeURIComponent(item.id)}/content`;
       const bytes = async () => new Uint8Array(await (await graph.fetch(content)).arrayBuffer());
       const link = `暫時下載連結（約一小時內有效）：${item["@microsoft.graph.downloadUrl"] ?? "無"}`;
+
+      if (size === 0) return text(`${header}\n\n（這是空檔案，沒有內容。）`);
 
       if (format === "base64") {
         if (size > MAX_BASE64_BYTES) return fail(`${header}\n檔案超過 1 MB，無法以 base64 回傳。\n${link}`);
@@ -209,7 +244,14 @@ export function createServer(graph: Graph): McpServer {
       const kind = officeKind(item.name);
       if (kind) {
         if (size > MAX_OFFICE_BYTES) return fail(`${header}\n檔案太大，無法抽取文字。\n${link}`);
-        return slice(extractOfficeText(kind, await bytes()), offset ?? 0, max_chars ?? DEFAULT_MAX_CHARS, header);
+        const data = await bytes();
+        let extracted: string;
+        try {
+          extracted = extractOfficeText(kind, data);
+        } catch {
+          return fail(`${header}\n無法開啟這個 Office 檔：可能已損毀、有密碼保護，或副檔名和實際格式不符。\n${link}`);
+        }
+        return slice(extracted, offset ?? 0, max_chars ?? DEFAULT_MAX_CHARS, header);
       }
 
       if (mime.startsWith("image/") && !mime.includes("svg")) {
@@ -242,8 +284,7 @@ export function createServer(graph: Graph): McpServer {
 
       if (isTextFile(item)) {
         if (size > MAX_TEXT_BYTES) return fail(`${header}\n文字檔超過 5 MB，無法直接讀取。\n${link}`);
-        const full = new TextDecoder("utf-8").decode(await bytes());
-        return slice(full, offset ?? 0, max_chars ?? DEFAULT_MAX_CHARS, header);
+        return slice(decodeText(await bytes()), offset ?? 0, max_chars ?? DEFAULT_MAX_CHARS, header);
       }
 
       return text(`${header}\n這種格式無法直接讀成文字。\n${link}`);

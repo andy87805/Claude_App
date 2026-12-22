@@ -244,7 +244,7 @@ describe("工具", () => {
     const root = JSON.parse((await call(session, "onedrive_list")).content[0].text);
     expect(root.items).toEqual([expect.objectContaining({ name: "文件", type: "folder", path: "/文件", children: 5 })]);
     const docs = JSON.parse((await call(session, "onedrive_list", { path: "/文件" })).content[0].text);
-    expect(docs.items).toHaveLength(5);
+    expect(docs.items).toHaveLength(11);
     expect(docs.items[0]).toMatchObject({ name: "筆記.txt", type: "file", path: "/文件/筆記.txt", id: "f-note" });
   });
 
@@ -274,6 +274,54 @@ describe("工具", () => {
     const excel = await call(session, "onedrive_read_file", { item_id: "f-xls" });
     expect(excel.content[0].text).toContain("工作表：預算");
     expect(excel.content[0].text).toContain("項目\t金額\n房租\t\t12000");
+  });
+
+  it("Excel：工作表名稱依實際對應，日期顯示成日期", async () => {
+    const excel = await call(session, "onedrive_read_file", { item_id: "f-xls2" });
+    expect(excel.content[0].text).toContain(
+      "--- 工作表：先 ---\n2026-11-01\t2026-11-01 12:00\t46327\t30:00:00\t46327\n\n--- 工作表：後 ---\n1",
+    );
+  });
+
+  it("文字檔自動辨識 Big5 與 UTF-16", async () => {
+    const big5 = await call(session, "onedrive_read_file", { item_id: "f-big5" });
+    expect(big5.content[0].text).toMatch(/\n\n中文 A$/);
+    const utf16 = await call(session, "onedrive_read_file", { item_id: "f-utf16" });
+    expect(utf16.content[0].text).toMatch(/\n\n中文,1$/);
+  });
+
+  it("空檔、損毀的 Office 檔與個人保存庫都有看得懂的說明", async () => {
+    const empty = await call(session, "onedrive_read_file", { item_id: "f-empty" });
+    expect(empty.isError).toBeUndefined();
+    expect(empty.content[0].text).toContain("空檔案");
+    const broken = await call(session, "onedrive_read_file", { item_id: "f-broken" });
+    expect(broken.isError).toBe(true);
+    expect(broken.content[0].text).toContain("損毀");
+    expect(broken.content[0].text).toContain(`${mock.base}/download/f-broken`);
+    const vault = await call(session, "onedrive_read_file", { item_id: "f-vault" });
+    expect(vault.isError).toBe(true);
+    expect(vault.content[0].text).toContain("不是一般檔案");
+    const info = JSON.parse((await call(session, "onedrive_get_item", { item_id: "f-vault" })).content[0].text);
+    expect(info).toMatchObject({ type: "other", path: "/100%完成/個人保存庫" });
+  });
+
+  it("OneDrive 忙碌時依 Retry-After 重試，等太久就直接說明", async () => {
+    mock.state.throttle = [{ status: 429, retryAfter: 1 }];
+    const started = Date.now();
+    expect((await call(session, "onedrive_list")).isError).toBeUndefined();
+    expect(Date.now() - started).toBeGreaterThanOrEqual(950);
+
+    mock.state.throttle = [{ status: 429, retryAfter: 120 }];
+    const busy = await call(session, "onedrive_list");
+    expect(busy.isError).toBe(true);
+    expect(busy.content[0].text).toContain("120 秒");
+
+    // 寫入遇到 503 時結果不明，不能自動重送。
+    const uploads = mock.state.uploads.length;
+    mock.state.throttle = [{ status: 503 }];
+    const write = await call(session, "onedrive_upload_file", { path: "/文件/一次.txt", content: "x" });
+    expect(write.isError).toBe(true);
+    expect(mock.state.uploads.length).toBe(uploads);
   });
 
   it("圖片回傳圖片內容", async () => {
@@ -343,6 +391,19 @@ describe("工具", () => {
     const made = await call(session, "onedrive_create_folder", { parent_path: "/文件", name: "新資料夾" });
     expect(JSON.parse(made.content[0].text).created).toMatchObject({ name: "新資料夾", type: "folder" });
     expect(mock.state.folders.at(-1)).toMatchObject({ name: "新資料夾", "@microsoft.graph.conflictBehavior": "fail" });
+  });
+
+  it("區分「登入失效」「用戶端密碼到期」與「暫時連不上」", async () => {
+    mock.state.expireFirstToken = true;
+    const message = async (status: number, code: string) => {
+      mock.state.tokenError = { status, code };
+      return (await call(session, "onedrive_list")).content[0].text as string;
+    };
+    expect(await message(400, "invalid_grant")).toContain("重新連接");
+    expect(await message(401, "invalid_client")).toContain("MS_CLIENT_SECRET");
+    expect(await message(503, "temporarily_unavailable")).toContain("稍後再試");
+    mock.state.tokenError = null;
+    mock.state.expireFirstToken = false;
   });
 
   it("Microsoft 權杖過期時自動換新", async () => {

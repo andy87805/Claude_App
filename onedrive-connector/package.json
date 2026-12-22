@@ -1,6 +1,6 @@
 {
   "name": "onedrive-connector",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "個人 OneDrive 的 Claude 連接器（Cloudflare Workers 上的遠端 MCP 伺服器）",
   "scripts": {
     "dev": "wrangler dev",
