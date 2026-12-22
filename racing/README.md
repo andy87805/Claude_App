@@ -1,7 +1,8 @@
 # Apex Formula — 寫實方程式賽車（Blender + Three.js／Unity，瀏覽器執行）
 
-原創的開輪式方程式賽車遊戲：車輛 **AF-26**、賽道 **Apex Valley Circuit**（4.16 km、13 個彎、17 m 高低差）。
-所有模型、貼圖、音效由程式產生（Blender 腳本＋Python 合成），網頁版的天空、植物與地面另外使用 CC0 實拍素材；不含任何真實車隊、車手或賽道的名稱與商標。
+原創的開輪式方程式賽車遊戲：車輛 **AF-26**，兩條賽道：原創的 **Apex Valley**（4.16 km、13 個彎、高低差 17 m）與
+照真實路線和地形做的 **Spielberg**（4.30 km、10 個彎、高低差 65 m；只有網頁版有）。
+所有模型、貼圖、音效由程式產生（Blender 腳本＋Python 合成），網頁版的天空、植物與地面另外使用 CC0 實拍素材；不含任何真實車隊、車手、贊助商或賽道的商標（Spielberg 只用地名，場邊建築是原創的）。
 
 | 車輛 | 起跑格視角 | 賽道鳥瞰 |
 |---|---|---|
@@ -18,7 +19,7 @@
 | | **網頁版（Three.js）** `racing/web` | **Unity 版** `racing/unity` |
 |---|---|---|
 | 怎麼玩 | 放到任何靜態網站即可，不需要建置 | 要用 Unity 6.3 建置成 WebGL |
-| 下載量 | 約 20 MB | 約 30–50 MB（視壓縮） |
+| 下載量 | 約 17 MB（一次只下載選中的賽道） | 約 30–50 MB（視壓縮） |
 | 介面語言 | 中文 | 英文（Unity 網頁字型沒有中文字） |
 | 狀態 | 在這個 repo 實際跑過、測過 | 程式碼已編譯檢查，但沒有 Unity 授權實際建置 |
 
@@ -35,6 +36,12 @@ cd racing/web && python3 -m http.server 8000
 （第一次要到 repo 的 Settings ▸ Pages 把 Source 設成 GitHub Actions）。
 
 - **Three.js r187**（放在 `web/vendor`，不依賴外部 CDN），模型是 Blender 匯出的 Draco 壓縮 glTF（存成 `.gltf.json`，車 2.6 MB、賽道 1.9 MB；瀏覽器不能編譯 WebAssembly 時自動改用純 JS 解碼器）。
+- **兩條賽道**：在主選單切換，會重新載入一次（`js/tracks.js`）。Spielberg 的路線取自公開的賽道資料庫、高度取自公開地形資料，
+  路寬 14 m、最陡約 12%；對手走外－內－外的最小曲率賽車線。來源與授權見 `blender/data/README.md`。
+- **計時賽幽靈車**：每條賽道各記一份最快圈，存在瀏覽器裡（約 30 KB），下一圈起會有一台半透明的車照著跑，右上角的差距也跟它比。
+  靠近時自動淡出、不會碰撞；可在「設定」關掉。倒車退過起跑線再前進不算一圈；出界或按 R 的圈照算。（`js/ghost.js`、`js/ghostview.js`）
+- **手機傾斜轉向**：「設定」▸「手機」可以選「傾斜手機」，像握方向盤一樣轉動手機，30 度打滿、靈敏度 50%–200%；煞車在左、油門在右。
+  以地平線為準，不需要校正；讀不到感應器時自動改回按鈕。（`js/tilt.js`）
 - **物理**：把 Unity 版的 C# 物理逐行移植成 JavaScript（輪胎、懸吊、動力、空力、ERS、DRS、尾流、TC/ABS），
   另外自己寫了剛體積分、對賽道三角網格的射線檢測（網格加速）、護牆與車對車碰撞，一樣是 240 Hz 固定步長＋畫面內插。
   10 台車的物理約佔一個 CPU 核心的 5%。
@@ -61,7 +68,7 @@ cd racing/web && python3 -m http.server 8000
 - **操控**：預設開「轉向／穩定輔助」：依前軸實際行進方向限制轉向角（不讓前輪超過抓地極限）、後輪側滑過大時對單一前輪點煞（ESC）、
   鍵盤輸入依車速平滑；TC 也看合成滑移、ABS 改成連續調節。要原汁原味可以在選單關掉。
 - **聲音**：Web Audio，引擎聲依轉速在三組錄音間交叉淡入淡出，AI 車有 3D 定位與都卜勒效應。
-- 主選單漆成所選車隊的顏色（`js/menu.js`、`js/menutheme.js`）；首頁只有正式比賽、計時賽、設定、操作方式和一排車隊號碼牌，圈數、對手、輔助、畫質、音量、手把都在「設定」裡。鍵盤方向鍵可以操作。車號字體 Anybody（SIL OFL，`assets/fonts`）。
+- 主選單漆成所選車隊的顏色（`js/menu.js`、`js/menutheme.js`）；首頁只有正式比賽、計時賽、設定、操作方式和一排車隊號碼牌，圈數、對手、輔助、畫質、音量、手把都在「設定」裡。左下角選賽道。鍵盤方向鍵可以操作。車號字體 Anybody（SIL OFL，`assets/fonts`）。
 - 支援鍵盤、手把（標準配置）與觸控（手機會出現虛擬按鍵，自動用低畫質）。手把的轉向靈敏度（50%–200%）與搖桿死區（0–20%）可在「設定」調整。
 
 離線測試（不需要瀏覽器）：`node racing/web/test/physics-test.mjs 6`（物理數據、AI 跑圈）、
@@ -71,11 +78,16 @@ cd racing/web && python3 -m http.server 8000
 `node racing/web/test/livery-test.mjs`（隊色、投影權重、貼花圖集）、
 `node racing/web/test/trackside-test.mjs`（看板只在直線、距離牌順序、崗亭間距、攝影機塔在彎外、低畫質數量）、
 `node racing/web/test/input-test.mjs`（手把靈敏度與死區曲線）、
-`node racing/web/test/real-test.mjs`（太陽角度一致、觀眾位置、自動解析度）。
+`node racing/web/test/real-test.mjs`（太陽角度一致、觀眾位置、自動解析度）、
+`node racing/web/test/track-test.mjs`（兩條賽道的長度、坡度、賽車線、選單輪廓）、
+`node racing/web/test/ghost-test.mjs`（幽靈車錄製、存檔、差距，以及倒車過線的計時規則）、
+`node racing/web/test/tilt-test.mjs`（傾斜角度、感應器權限與斷線）。
+`physics-test`、`handling-test`、`trackside-test` 加 `--track=spielberg` 會改測第二條賽道。
 
 需要瀏覽器的檢查（先在 `racing/web` 開 `python3 -m http.server 8765`）：
 `node racing/web/test/screenshots.cjs 1 <資料夾>`（固定機位截圖，改前／改後對照在 `docs/screens/before`、`docs/screens/after`）、
-`node racing/web/test/drawcalls.cjs 1 560`（發車格 draw calls 上限）、
+`node racing/web/test/drawcalls.cjs 1 560`（發車格 draw calls 上限；第三個參數給網址，加 `#spielberg` 測第二條賽道）、
+`node racing/web/test/menu-ui.cjs`、`ghost-ui.cjs`、`tilt-ui.cjs`（選單與換賽道、幽靈車、手機傾斜轉向）、
 `node racing/web/test/wheel-normals.cjs`（輪胎面朝外，不會看起來透過去）、`node racing/web/test/menu-audio.cjs`（主畫面不播引擎聲）。
 
 | 項目 | 網頁版結果 |
@@ -100,6 +112,7 @@ racing/
 │   ├── props.py             賽道設施模板（Prop_*：看板、崗亭、防撞塊、圍網…）與計時塔、拱門（build_track.py 會載入）
 │   ├── buildings.py         看台、維修大樓，以及每個觀眾與工作人員的位置與日照
 │   ├── track_layout.py      賽道中心線（自動閉合、平滑、高低差、坡度）
+│   ├── layout_spielberg.py  Spielberg 的路線與高度（資料在 blender/data，由 tools/fetch_spielberg.py 下載）
 │   ├── build_track.py       賽道模型＋track.json（賽車線、DRS 區、起跑格、計時段）
 │   └── render_preview.py    預覽圖
 │   └── export_web.py        匯出網頁版用的 GLB（Draco 壓縮）
@@ -211,6 +224,7 @@ BLENDER=/path/to/blender ./racing/build_assets.sh
   物理也用同一份程式碼離線模擬過，但第一次在 Unity 裡執行時仍可能需要微調（例如材質亮度、攝影機位置）。
 - 瀏覽器版用的是 URP（WebGL 不支援 HDRP），沒有即時光線追蹤；「極度寫實」主要在物理與駕駛手感。
 - Unity 版的遊戲內介面用英文，因為 Unity 內建的網頁字型沒有中文字（網頁版是中文）。
+- **傾斜手機轉向只用模擬的感應器資料測過，沒有在實體手機上試過**。要用 Safari 或 Chrome 開遊戲連結；在 Claude App 裡讀不到感應器，會自動改回按鈕。
+- 幽靈車和最快圈存在你的瀏覽器裡，換裝置或清除網站資料就沒有了。
 - 天氣固定晴天、沒有進站與輪胎策略、沒有車損。
 - 模型與貼圖都是程式產生的。面數與零件已接近現代賽車遊戲，但造型的細膩度、貼圖的手繪質感仍比不上專業美術團隊手工製作的作品。
-- 光影維持原本的設定（這次升級刻意不動），所以畫面的光照質感和 AAA 遊戲仍有差距。

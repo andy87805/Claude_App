@@ -25,8 +25,12 @@ jobs:
           node-version: 22
       - name: 物理與 AI 測試
         run: node racing/web/test/physics-test.mjs 6
+      - name: 物理與 AI 測試：Spielberg
+        run: node racing/web/test/physics-test.mjs 6 --track=spielberg
       - name: 鍵盤操控測試（不應失控）
         run: node racing/web/test/handling-test.mjs 2
+      - name: 鍵盤操控測試（不應失控）：Spielberg
+        run: node racing/web/test/handling-test.mjs 2 --track=spielberg
       - name: 防失控情境測試（車速 × 路面 × 按鍵）
         run: node racing/web/test/stability-test.mjs
       - name: 主選單配色與結構測試
@@ -37,10 +41,18 @@ jobs:
         run: node racing/web/test/livery-test.mjs
       - name: 賽道設施擺放測試
         run: node racing/web/test/trackside-test.mjs
+      - name: 賽道設施擺放測試：Spielberg
+        run: node racing/web/test/trackside-test.mjs --track=spielberg
       - name: 寫實畫面模組測試（太陽一致、觀眾、自動解析度）
         run: node racing/web/test/real-test.mjs
       - name: 手把靈敏度曲線測試
         run: node racing/web/test/input-test.mjs
+      - name: 賽道資料與賽車線測試
+        run: node racing/web/test/track-test.mjs
+      - name: 幽靈車與計時規則測試
+        run: node racing/web/test/ghost-test.mjs
+      - name: 傾斜手機轉向測試
+        run: node racing/web/test/tilt-test.mjs
 
   deploy:
     needs: test
