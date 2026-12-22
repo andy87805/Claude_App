@@ -5,6 +5,7 @@ import { buildArena } from './render/arena.js';
 import { QUALITY } from './render/quality.js';
 import { loadPlayerModel } from './render/player-model.js';
 import { createCast, prop } from './render/cast.js';
+import { loadHero } from './render/hero.js';
 import { poseCue } from './render/cues.js';
 import { createDirector } from './render/camera.js';
 import { createEffects } from './render/effects.js';
@@ -37,10 +38,10 @@ async function start() {
   ui.dataset.backend = view.backend;
   window.addEventListener('resize', () => view.resize());
   progress(0.3, '載入體育館與球員…');
-  const [arena, model] = await Promise.all([buildArena(view.scene, quality), loadPlayerModel()])
+  const [arena, model, aoi] = await Promise.all([buildArena(view.scene, quality), loadPlayerModel(), loadHero('aoi')])
     .catch((e) => { throw Object.assign(new Error('assets'), { cause: e }); });
   progress(0.7, '球員進場…');
-  const cast = createCast(view.scene, model);
+  const cast = createCast(view.scene, model, { aoi }, quality.detail);
   const ball3D = createBall3D();
   view.scene.add(ball3D);
   const effects = createEffects(view.scene, document.getElementById('fx'), quality);

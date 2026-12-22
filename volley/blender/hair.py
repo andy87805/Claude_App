@@ -30,15 +30,15 @@ class Hair:
         w[:, J["Head"]] = 1
         return w
 
-    def cap(self, off=0.55):
-        """貼著頭皮的底層，避免髮束之間露出頭皮。"""
+    def cap(self, off=0.55, edge=None):
+        """貼著頭皮的底層，避免髮束之間露出頭皮。edge(az) 給髮際線的仰角"""
         nu, nv = 40, 18
         v, uv = [], []
         for i in range(nv + 1):
             for j in range(nu):
                 az = j / nu * 360 - 180
                 front = np.clip(1 - abs(az) / 75, 0, 1)
-                bottom = -38 + 62 * sstep(0, 0.45, front)
+                bottom = edge(az) if edge else -38 + 62 * sstep(0, 0.45, front)
                 el = 90 + (bottom - 90) * (i / nv)
                 v.append(scalp(az, el, off))
                 uv.append([j / nu, 0.35 * i / nv])

@@ -143,6 +143,87 @@ function mouth(g, info, mood) {
   g.stroke();
 }
 
+/** 精細版的臉：五官是立體的，這裡只畫膚色變化。座標與 blender/hero_face.py 一致 */
+export function heroFaceTexture(info) {
+  const [c, g] = canvas(S, S);
+  g.fillStyle = info.skin;
+  g.fillRect(0, 0, S, S);
+  const glow = (x, y, rx, ry, rgb, a) => {
+    g.save();
+    g.translate(fx(x), fy(y)); g.scale(1, ry / rx);
+    const r = g.createRadialGradient(0, 0, 0, 0, 0, cm(rx));
+    r.addColorStop(0, `rgba(${rgb},${a})`); r.addColorStop(0.5, `rgba(${rgb},${a * 0.45})`); r.addColorStop(1, `rgba(${rgb},0)`);
+    g.fillStyle = r; g.fillRect(-S, -S, 2 * S, 2 * S);
+    g.restore();
+  };
+  for (const s of [-1, 1]) {
+    glow(s * 4.5, 146.9, 2.3, 1.5, '255,118,104', 0.30); // 腮紅
+    glow(s * 3.7, 150.5, 2.6, 1.0, '214,112,96', 0.26); // 眼影
+    glow(s * 5.2, 148.6, 1.0, 1.0, '222,110,96', 0.24);
+    glow(s * 7.6, 149, 1.4, 2.4, '240,120,104', 0.3); // 耳朵透紅
+  }
+  glow(0, 146.8, 1.0, 0.7, '255,125,108', 0.24); // 鼻頭
+  glow(0, 141.9, 1.8, 1.0, '240,130,112', 0.16);
+  glow(0, 147.2, 0.24, 0.32, '255,255,255', 0.75); // 鼻尖高光
+  // 嘴唇
+  const MW = 1.36, lip = (x) => 144.15 - 0.09 * Math.exp(-((x / MW / 0.22) ** 2)) + 0.10 * (x / MW) ** 2;
+  const xs = Array.from({ length: 41 }, (_, i) => (-1 + i / 20) * MW * 0.98);
+  const arch = (x) => Math.max(0, 1 - (x / MW) ** 2) ** 0.6;
+  g.save();
+  g.filter = `blur(${cm(0.07)}px)`;
+  g.beginPath();
+  xs.forEach((x, i) => g[i ? 'lineTo' : 'moveTo'](fx(x), fy(lip(x) + 0.42 * arch(x) * (1 - 0.35 * Math.exp(-((x / 0.18) ** 2))))));
+  for (const x of [...xs].reverse()) g.lineTo(fx(x), fy(lip(x) - 0.60 * arch(x)));
+  g.closePath();
+  g.fillStyle = 'rgba(226,104,98,0.42)'; g.fill();
+  g.restore();
+  glow(0, 143.74, 0.6, 0.17, '255,240,235', 0.6); // 下唇的光
+  return toTexture(c);
+}
+
+/** 虹膜：放射狀纖維、外圈深色環、下半部透光。背景透明 */
+export function irisTexture(info) {
+  const n = 512, [c, g] = canvas(n, n), R = n / 2;
+  const eyeColor = new THREE.Color(info.eye), mixTo = (to, k) => `#${eyeColor.clone().lerp(new THREE.Color(to), k).getHexString()}`;
+  g.translate(R, R);
+  g.beginPath(); g.arc(0, 0, R - 1, 0, Math.PI * 2); g.clip();
+  const base = g.createLinearGradient(0, -R, 0, R);
+  base.addColorStop(0, shadeHex(info.eye, 0.16)); base.addColorStop(0.42, shadeHex(info.eye, 0.62)); base.addColorStop(0.72, info.eye); base.addColorStop(1, mixTo('#eaffd8', 0.62));
+  g.fillStyle = base; g.fillRect(-R, -R, n, n);
+  let seed = info.number * 97 + 13;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  for (let i = 0; i < 260; i++) {
+    const a = rnd() * Math.PI * 2, r0 = R * (0.36 + rnd() * 0.12), r1 = R * (0.62 + rnd() * 0.3), light = rnd() > 0.45;
+    g.globalAlpha = 0.10 + rnd() * 0.22;
+    g.strokeStyle = light ? mixTo('#f4ffe0', 0.7) : shadeHex(info.eye, 0.2);
+    g.lineWidth = 1 + rnd() * 2.6;
+    g.beginPath(); g.moveTo(Math.cos(a) * r0, Math.sin(a) * r0); g.lineTo(Math.cos(a + 0.04) * r1, Math.sin(a + 0.04) * r1); g.stroke();
+  }
+  g.globalAlpha = 1;
+  // 下半圈的光
+  const glow = g.createRadialGradient(0, R * 0.62, 0, 0, R * 0.62, R * 0.62);
+  glow.addColorStop(0, 'rgba(236,255,214,0.62)'); glow.addColorStop(1, 'rgba(236,255,214,0)');
+  g.fillStyle = glow; g.fillRect(-R, -R, n, n);
+  // 瞳孔與邊緣
+  const pupil = g.createRadialGradient(0, 0, R * 0.26, 0, 0, R * 0.42);
+  pupil.addColorStop(0, shadeHex(info.eye, 0.05)); pupil.addColorStop(0.7, shadeHex(info.eye, 0.09)); pupil.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = pupil; g.beginPath(); g.arc(0, 0, R * 0.42, 0, 7); g.fill();
+  const ring = g.createRadialGradient(0, 0, R * 0.76, 0, 0, R);
+  ring.addColorStop(0, 'rgba(10,26,20,0)'); ring.addColorStop(0.75, 'rgba(10,26,20,0.72)'); ring.addColorStop(1, 'rgba(10,22,18,0.95)');
+  g.fillStyle = ring; g.fillRect(-R, -R, n, n);
+  return toTexture(c);
+}
+
+/** 車縫線：一排虛線，旁邊帶一道淡淡的壓痕 */
+function stitch(g, pts, u, tint = 'rgba(255,255,255,0.55)') {
+  const path = (dy) => { g.beginPath(); pts.forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](x, y + dy)); };
+  g.save();
+  g.lineCap = 'round';
+  g.strokeStyle = 'rgba(0,20,10,0.22)'; g.lineWidth = u * 0.22; path(u * 0.14); g.stroke();
+  g.strokeStyle = tint; g.lineWidth = u * 0.11; g.setLineDash([u * 0.32, u * 0.20]); path(0); g.stroke();
+  g.restore();
+}
+
 export const MOODS = ['normal', 'blink', 'happy', 'focus', 'sad'];
 
 export function faceTexture(info, mood) {
@@ -200,9 +281,11 @@ function number(g, n, x, y, size, fill, line) {
 }
 
 // 球衣 UV：前後各半張，x ∈ [-27, 27]、y ∈ [84, 133] 公分
-export function jerseyTexture(style, info) {
-  const W = 1024, H = 930;
-  const [c, g] = canvas(W * 2, H);
+/** @param fine 精細版：解析度較高、加上車縫線 */
+export function jerseyTexture(style, info, fine = false) {
+  const W = 1024, H = 930, k = fine ? 1.75 : 1;
+  const [c, g] = canvas(W * 2 * k, H * k);
+  g.scale(k, k);
   const X = (v) => ((v + 27) / 54) * W;
   const Y = (v) => (1 - (v - 84) / 49) * H;
   const u = W / 54;
@@ -238,6 +321,15 @@ export function jerseyTexture(style, info) {
       g.beginPath(); g.moveTo(X(s * 8), Y(131.5)); g.lineTo(X(s * 24.2), Y(130.2)); g.lineTo(X(s * 24.2), Y(129.2)); g.lineTo(X(s * 8), Y(130.4)); g.fill();
       g.restore();
     }
+    if (fine) {
+      const hem = (dy) => Array.from({ length: 28 }, (_, i) => { const x = -27 + i * 2; return [X(x), Y(86.2 + 0.010 * x * x + dy)]; });
+      stitch(g, hem(1.5), u); stitch(g, hem(1.9), u);
+      for (const s of [-1, 1]) {
+        for (const d of [23.4, 23.0]) stitch(g, [[X(s * d), Y(134)], [X(s * d), Y(112)]], u, 'rgba(255,255,255,0.5)');
+        stitch(g, [[X(s * 12.6), Y(132)], [X(s * 13.4), Y(124)], [X(s * 14.6), Y(117)]], u, 'rgba(210,255,230,0.42)'); // 袖襱
+        stitch(g, [[X(s * 12.9), Y(116)], [X(s * 12.4), Y(104)], [X(s * 15.4), Y(88)]], u, 'rgba(210,255,230,0.30)'); // 側片
+      }
+    }
     const line = style.crest === 'mist' ? style.dark : '#1d1038';
     if (style.plain) { g.restore(); continue; }
     if (!back) {
@@ -259,9 +351,10 @@ export function jerseyTexture(style, info) {
   return toTexture(c);
 }
 
-export function shortsTexture(style, info) {
-  const W = 512, H = 500;
-  const [c, g] = canvas(W * 2, H);
+export function shortsTexture(style, info, fine = false) {
+  const W = 512, H = 500, k = fine ? 2 : 1;
+  const [c, g] = canvas(W * 2 * k, H * k);
+  g.scale(k, k);
   g.fillStyle = style.shorts; g.fillRect(0, 0, W * 2, H);
   const u = W / 40;
   for (const back of [0, 1]) {
@@ -269,6 +362,10 @@ export function shortsTexture(style, info) {
       const x = back * W + (s * 15.6 + 20) * u;
       g.fillStyle = style.jersey; g.fillRect(x - u * 1.6, 0, u * 3.2, H);
       g.fillStyle = style.trim; g.fillRect(x - s * u * 2.2 - u * 0.3, 0, u * 0.6, H);
+    }
+    if (fine) for (const dy of [1.6, 2.0]) {
+      const at = (x) => [back * W + (x + 20) * u, (1 - (66 + 0.05 * Math.abs(x) + dy - 62) / 39) * H];
+      stitch(g, [at(-19), at(0), at(19)], u, 'rgba(190,230,210,0.5)');
     }
     if (!back && !style.plain) number(g, info.number, (12.2) * u, H * 0.68, u * 4.6, style.number, style.shorts);
   }

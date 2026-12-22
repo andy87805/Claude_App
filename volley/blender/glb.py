@@ -40,7 +40,7 @@ class Glb:
             self.doc["materials"].append({"name": name, "pbrMetallicRoughness": {"baseColorFactor": [*color, 1], "metallicFactor": 0, "roughnessFactor": 0.8}})
         return self.mats[name]
 
-    def primitive(self, mat, v, n, f, uv=None, uv1=None, joints=None, weights=None, color=None):
+    def primitive(self, mat, v, n, f, uv=None, uv1=None, joints=None, weights=None, color=None, morph=None):
         """權重與顏色用 8 位元存；位置、法線、UV 用 float32。"""
         a = {"POSITION": self.accessor(v.astype(np.float32), 34962, minmax=True)}
         if n is not None:
@@ -55,10 +55,16 @@ class Glb:
             a["JOINTS_0"] = self.accessor(joints.astype(np.uint8), 34962)
             a["WEIGHTS_0"] = self.accessor(weights.astype(np.uint8), 34962, normalized=True)
         it = np.uint16 if len(v) < 65536 else np.uint32
-        return {"attributes": a, "indices": self.accessor(f.astype(it).ravel(), 34963), "material": mat}
+        out = {"attributes": a, "indices": self.accessor(f.astype(it).ravel(), 34963), "material": mat}
+        if morph:  # 每個變形目標是相對位移
+            out["targets"] = [{"POSITION": self.accessor(d.astype(np.float32), 34962, minmax=True)} for d in morph]
+        return out
 
-    def mesh(self, name, prims):
-        self.doc["meshes"].append({"name": name, "primitives": prims})
+    def mesh(self, name, prims, targets=None):
+        m = {"name": name, "primitives": prims}
+        if targets:
+            m["weights"], m["extras"] = [0] * len(targets), {"targetNames": list(targets)}
+        self.doc["meshes"].append(m)
         return len(self.doc["meshes"]) - 1
 
     def node(self, root=False, **kw):

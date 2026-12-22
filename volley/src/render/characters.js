@@ -4,7 +4,9 @@ import { TEAM_STYLE } from '../data/roster.js';
 import { loadPlayerModel, cloneSkeleton, toned } from './player-model.js';
 import { createAnimator } from './animator.js';
 import { toonTextured, toonPalette, toonHair, outlineMaterial } from './toon.js';
-import { SHADOW_LAYER, DETAIL_LAYER } from './layers.js';
+import { createHeroBody } from './hero.js';
+import { nearDetail } from './hero-logic.js';
+import { SHADOW_LAYER, DETAIL_LAYER, REFLECT_LAYER } from './layers.js';
 import { faceTexture, jerseyTexture, shortsTexture, MOODS } from './outfit.js';
 
 export { TEAM_STYLE };
@@ -16,9 +18,9 @@ const TAIL_OF = { pony: ['Pony'], side: ['Side'], twin: ['TwinL', 'TwinR'] };
 
 /**
  * @param model loadPlayerModel() 的結果
- * @param {{style, info}} opts style 為隊伍配色、info 為球員資料（src/data/roster.js）
+ * @param {{style, info, hero}} opts style 為隊伍配色、info 為球員資料（src/data/roster.js）、hero 為 loadHero() 的結果（可省略）
  */
-export function createCharacter(model, { style, info }) {
+export function createCharacter(model, { style, info, hero = null }) {
   const root = new THREE.Group();
   root.name = info.name;
   const { root: hips, skeleton, bones } = cloneSkeleton(model.skeleton);
@@ -49,7 +51,10 @@ export function createCharacter(model, { style, info }) {
     add(model.shorts, own(toonTextured(own(shortsTexture(style, info))))),
     add(parts.hair, own(toonHair(info.hairColor, info.hairTip))),
   );
-  add(own(toned(parts.shell, colors)), outlineMaterial(0.0036, true)).layers.set(DETAIL_LAYER);
+  const outline = add(own(toned(parts.shell, colors)), outlineMaterial(0.0036, true));
+  outline.layers.set(DETAIL_LAYER);
+  const fine = hero && createHeroBody(hero, { style, info, bones, skeleton, add, own });
+  let near = false;
   // 影子用低面數替身，只有燈光的攝影機看得到
   const shadow = add(parts.shadow, SHADOW_MATERIAL);
   shadow.castShadow = true;
@@ -61,9 +66,17 @@ export function createCharacter(model, { style, info }) {
   let blink = 1 + (seed % 5) * 0.7;
 
   return {
-    root, bones, face, faceMaps, animator: anim,
+    root, bones, face, faceMaps: [...faceMaps, ...(fine?.maps ?? [])], animator: anim,
+    get near() { return near; },
+    /** 依鏡頭距離切換精細模型；limit 公尺內使用 */
+    setDistance(d, limit) {
+      if (!fine) return;
+      near = nearDetail(d, near, limit);
+      fine.visible = near;
+      outline.visible = !near;
+    },
     /** 遠處的人不必畫進地板倒影 */
-    setReflected(on) { for (const m of solid) m.layers.set(on ? 0 : DETAIL_LAYER); },
+    setReflected(on) { for (const m of solid) { m.visible = on || !near; m.layers.set(on ? (near ? REFLECT_LAYER : 0) : DETAIL_LAYER); } },
     /**
      * @param p 模擬裡的球員（pos 可換成插值後的位置）
      * @param extra {serving, lookAt, contact, attacking, blocking, anticipate, ready, mood, yaw}
@@ -76,6 +89,7 @@ export function createCharacter(model, { style, info }) {
       let mood = extra.mood === 'cheer' ? 'happy' : extra.mood === 'sad' ? 'sad' : extra.attacking || extra.anticipate || p.state === 'dive' ? 'focus' : 'normal';
       if (blink < 0 && mood !== 'happy') mood = 'blink';
       face.material = faces[mood];
+      if (near) fine.update(dt, time, mood, extra.lookAt);
     },
     dispose() {
       anim.dispose();

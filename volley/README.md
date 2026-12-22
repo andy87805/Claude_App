@@ -70,6 +70,7 @@ node tools/view.mjs out.png "view=lineup"   # 單看角色或動作
 cd volley/blender
 python sample_mixamo.py   # 只有 Mixamo 動作檔有變時才需要
 python build_player.py    # → assets/models/player.glb
+python build_hero.py      # → assets/models/hero_aoi.glb（森澤 葵衣的精細版，約 30 秒）
 python build_arena.py     # → assets/models/arena.glb 與光照貼圖（約 5～10 分鐘；--quick 為試看品質）
 ```
 
@@ -79,6 +80,7 @@ python build_arena.py     # → assets/models/arena.glb 與光照貼圖（約 5�
 - `src/audio/`：音效合成（執行期用程式算出來，沒有錄音檔）。
 - `src/data/roster.js`：隊伍與球員資料。
 - `blender/`：產生球員與體育館的腳本。
+- 精細角色：`src/render/hero*.js` 與 `blender/hero_*.py`。靠近鏡頭時自動換上，遠處與地板倒影用一般模型；目前只有 7 號有（`roster.js` 的 `hero` 欄位）。
 - `src/ui/`、`src/input/`：選單、HUD、鍵盤滑鼠。
 - `vendor/three/`：three.js 0.186.1（用 `tools/vendor.sh` 更新）。
 

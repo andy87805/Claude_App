@@ -8,7 +8,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { toonMaterial, toonLight, addOutline } from './toon.js';
 import { drawCrest } from './outfit.js';
-import { DETAIL_LAYER } from './layers.js';
+import { DETAIL_LAYER, REFLECT_LAYER } from './layers.js';
 import { TEAM_STYLE } from '../data/roster.js';
 import { COURT_HALF_LEN, COURT_HALF_WID, NET_HEIGHT, ATTACK_LINE } from '../sim/constants.js';
 
@@ -64,7 +64,7 @@ function floorMaterial(wood, light, quality) {
     const r = reflector({ resolutionScale: quality.reflection, bounces: false });
     r.target.rotateX(-Math.PI / 2);
     const base = r.reflector, original = base.getVirtualCamera.bind(base);
-    base.getVirtualCamera = (camera) => { const v = original(camera); v.layers.set(0); return v; };
+    base.getVirtualCamera = (camera) => { const v = original(camera); v.layers.set(0); v.layers.enable(REFLECT_LAYER); return v; };
     // 上下左右各取一點平均，漆面的倒影不會像鏡子一樣銳利
     const around = [[0.0016, 0.004], [-0.0016, -0.004], [-0.0034, 0.009], [0.0034, -0.009]].map(([x, y]) => r.sample(r.uvNode.add(vec2(x, y))).rgb);
     const blurred = around.reduce((a, b) => a.add(b)).div(4);
