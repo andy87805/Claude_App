@@ -105,6 +105,10 @@ console.log('存檔');
     const x = new GhostStore(st, 'apex'), q = x.submit(l73, 73);
     check(q.record && q.ghost && x.best === 73 && x.ghost === l73, '不能存檔時，這次開啟期間照樣有');
   }
+  for (const bad of ['3.217', '-5', 'Infinity']) {
+    const old = new GhostStore(mem({ 'apex-formula-best': bad }), 'apex');
+    check(old.best === 0 && old.submit(null, 70).record, `舊版留下的不可能成績（${bad}）不算`);
+  }
   const junk = new GhostStore(mem({ 'apex-formula-best-apex': 'abc', 'apex-formula-ghost-apex': '???' }), 'apex');
   check(junk.best === 0 && junk.ghost === null, '存檔壞掉時當作沒有');
 }

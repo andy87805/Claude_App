@@ -319,7 +319,9 @@ function setLights(on) {
 }
 
 // ------------------------------------------------------------ 比賽
+let resultsShown = false; // 這場的結果畫面出現過了
 function buildRace() {
+  resultsShown = false;
   for (const v of views) scene.remove(v.root);
   if (gameAudio) gameAudio.cars.forEach((e) => { e.on.concat(e.off, [e.squeal, e.wind]).forEach((s) => s && s.src.stop()); });
   if (gameAudio) gameAudio.cars = [];
@@ -558,11 +560,10 @@ function loop(now) {
 }
 
 // ------------------------------------------------------------ 介面
-let resultsShown = false;
 function showScreen(name) {
   for (const id of ['menu', 'hud', 'pause', 'results']) $('#' + id).classList.toggle('show', id === name || (name === 'pause' && id === 'hud'));
   $('#touch').classList.toggle('show', isTouch && (name === 'hud'));
-  if (name === 'menu') { resultsShown = false; menu.show(); }
+  if (name === 'menu') menu.show();
 }
 
 function togglePause() {

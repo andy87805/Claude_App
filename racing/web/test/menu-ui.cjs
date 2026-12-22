@@ -80,6 +80,14 @@ const url = process.argv[2] || 'http://localhost:8765/index.html';
   await page.keyboard.press('Enter');
   check(await page.evaluate(() => __apex.race.mode === 'race' && __apex.race.cars.length === 4 && __apex.race.laps === 10), '按 Enter 直接開始正式比賽（4 台車、10 圈）');
 
+  // 跑完 → 再比一場 → 又跑完：每一場都要有結果畫面
+  for (const n of [1, 2]) {
+    await page.evaluate(() => { __apex.race.phase = 'finished'; });
+    check(await page.waitForSelector('#results.show', { timeout: 8000 }).then(() => true, () => false), `第 ${n} 場跑完有結果畫面`);
+    await page.evaluate(() => document.querySelector('#btn-again').click());
+    await page.waitForFunction(() => __apex.race.phase !== 'finished' && document.querySelector('#hud.show'));
+  }
+
   // 換賽道：重新載入、只下載選中的那條、其他設定保留；存不了設定也換得過去
   const boot = async () => { await page.waitForFunction(() => window.__apex && document.querySelector('#menu.show') && document.querySelector('#loading').hidden); await page.evaluate(() => { __apex.renderer.render = () => {}; }); };
   const now = () => page.evaluate(() => ({ len: __apex.track.length, info: document.querySelector('#track-info').textContent, on: document.querySelector('#track-pick [aria-pressed=true]').dataset.track, laps: JSON.parse(localStorage.getItem('apex-formula-settings') || '{}').laps }));

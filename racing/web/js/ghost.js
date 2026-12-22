@@ -120,6 +120,8 @@ export function decodeGhost(str) {
   return { time, team, n, data };
 }
 
+const MIN_LAP = 40; // 兩條賽道全程極速也跑不到 40 秒；更短的是舊版倒車過線留下的假紀錄
+
 /** 每條賽道各存一份個人最快圈與幽靈車。storage 可以是 null 或不能用：這次開啟期間仍記在記憶體裡 */
 export class GhostStore {
   constructor(storage, trackId) {
@@ -127,7 +129,8 @@ export class GhostStore {
     this.bestKey = `apex-formula-best-${trackId}`;
     this.ghostKey = `apex-formula-ghost-${trackId}`;
     // 第一條賽道以前存在沒有賽道名稱的鍵裡
-    this.best = +(this.read(this.bestKey) ?? (trackId === 'apex' ? this.read('apex-formula-best') : 0)) || 0;
+    this.best = +(this.read(this.bestKey) ?? (trackId === 'apex' ? this.read('apex-formula-best') : 0));
+    if (!(this.best >= MIN_LAP && Number.isFinite(this.best))) this.best = 0;
     this.ghost = decodeGhost(this.read(this.ghostKey));
   }
 

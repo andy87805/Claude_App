@@ -122,6 +122,13 @@ for (const [name, use] of [['回 null', () => Promise.resolve(null)], ['丟錯',
 
 console.log('比賽中');
 {
+  // 轉回水平後拿穩：最後一筆方向之後不再有方向事件，平滑也要走完，不能停在半路一直偏
+  const { b, s } = make(); const p = s.start(); await b.go(200, () => b.orient(25, -90)); await p;
+  let d = 25; await b.go(100, () => { d = Math.max(0, d - 5); b.orient(d, -90); });
+  await b.go(400, () => { b.motion(); s.tick(true); });
+  near(s.steer, 0, '快速回正後拿穩，沒有新的方向事件也會回到直走');
+}
+{
   const { b, s, log } = make(); const p = s.start(); await b.go(60, () => b.orient(20, -90)); await p; log.length = 0;
   await b.go(5000, () => { b.motion(); s.tick(true); });
   check(s.state === 'on' && s.steer > 0.5, '手機拿穩、方向沒有變時仍然有效');

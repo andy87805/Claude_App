@@ -25,13 +25,15 @@ export class TiltSensor {
   constructor({ win = globalThis, now = () => win.performance.now() } = {}) {
     this.win = win; this.now = now;
     this.state = 'off'; this.sens = 1; this.onChange = null;
-    this.deg = null; this.last = 0; this.at = 0;
+    this.from = 0; this.target = null; // 平滑：從 from 走向最新的角度 target，起點時間是 at
+    this.last = 0; this.at = 0;
     this.perms = this.platform(); // 先準備好（不會跳出詢問），點選時才不用等
     this.onOrient = (e) => {
       if (e.beta === null || e.gamma === null || e.beta === undefined || e.gamma === undefined) return;
       const t = this.now(), o = this.win.screen && this.win.screen.orientation;
       const deg = tiltAngle(e.beta, e.gamma, (o ? o.angle : this.win.orientation) || 0);
-      this.deg = this.deg === null ? deg : this.deg + (deg - this.deg) * (1 - Math.exp(-(t - this.at) / SMOOTH));
+      this.from = this.target === null ? deg : this.deg;
+      this.target = deg;
       this.last = this.at = t;
       if (this.state === 'waiting' || this.state === 'silent') this.set('on');
     };
@@ -42,12 +44,15 @@ export class TiltSensor {
     };
   }
 
+  /** 平滑後的角度，只看經過的時間：手機拿穩、沒有新事件時也會走到目標 */
+  get deg() { return this.target + (this.from - this.target) * Math.exp(-(this.now() - this.at) / SMOOTH); }
+
   get steer() { return this.state === 'on' ? tiltSteer(this.deg, this.sens) : 0; }
 
   set(state) {
     if (state === this.state) return;
     this.state = state;
-    if (state !== 'on') this.deg = null;
+    if (state !== 'on') this.target = null;
     if (this.settle && state !== 'waiting') { this.win.clearTimeout(this.timer); this.settle(state); this.settle = this.starting = null; }
     if (this.onChange) this.onChange(state);
   }
