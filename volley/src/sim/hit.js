@@ -2,6 +2,7 @@
 import {
   GRAVITY, BALL_RADIUS, NET_HEIGHT, REACH, SET_HEIGHT, HEAD_TOP, ARM_REACH_UP,
   RECEIVE_APEX, SET_APEX, SPIKE_SPEED, SERVE_SPEED, HIT_ERROR,
+  COURT_HALF_WID, JUMP_SERVE_SWEET, JUMP_SERVE_WINDOW, JUMP_SERVE_ERROR,
 } from './constants.js';
 import { distXZ } from './vec.js';
 
@@ -65,21 +66,56 @@ function driveOverNet(from, to, speed) {
   return solveArc(from, to, NET_HEIGHT + 1.5);
 }
 
-// 算出擊球後的球速
-export function resolveHit(player, ball, kind, aim, quality, rng) {
-  if (kind === 'block') {
-    return { x: -Math.sign(ball.vel.x || -ball.pos.x) * 3, y: -2, z: ball.vel.z * 0.3 };
+// 高弧線要過網：最高點不夠就往上加，直到過網點高於網子
+export function solveArcOverNet(from, to, apexY) {
+  let vel = solveArc(from, to, apexY);
+  if (Math.sign(from.x) === Math.sign(to.x)) return vel;
+  for (let apex = apexY; apex <= 12; apex += 0.5) {
+    vel = solveArc(from, to, apex);
+    const t = -from.x / vel.x;
+    if (from.y + vel.y * t - 0.5 * GRAVITY * t * t >= NET_HEIGHT + NET_CLEARANCE) break;
   }
-  const err = (1 - quality) * (HIT_ERROR[kind] ?? 1);
+  return vel;
+}
+
+// 跳發的時機評價 0~1：放開的瞬間離甜蜜點越近越好
+export function serveTiming(charge) {
+  return Math.max(0, 1 - Math.abs(charge - JUMP_SERVE_SWEET) / JUMP_SERVE_WINDOW);
+}
+
+// 舉球吸附：瞄準點往最近隊友的攻擊位置靠，強度依難度與時機評價
+const SET_SNAP = { easy: 0.95, normal: 0.75, hard: 0.5 };
+export function attackSpot(mate) {
+  const s = mate.team === 0 ? -1 : 1;
+  const lim = COURT_HALF_WID - 0.8;
+  return { x: s * 1.6, z: Math.max(-lim, Math.min(lim, mate.pos.z)) };
+}
+export function snapSetAim(setter, players, aim, quality, difficulty) {
+  const s = setter.team === 0 ? -1 : 1;
+  if (aim.x * s <= 0) return aim; // 瞄對面＝二次攻擊
+  const spots = players.filter((p) => p.team === setter.team && p.id !== setter.id).map(attackSpot);
+  if (!spots.length) return aim;
+  const spot = spots.reduce((a, b) => (distXZ(a, aim) <= distXZ(b, aim) ? a : b));
+  const k = (SET_SNAP[difficulty] ?? SET_SNAP.normal) * lerp(0.3, 1, quality);
+  return { x: lerp(aim.x, spot.x, k), z: lerp(aim.z, spot.z, k) };
+}
+
+// 算出擊球後的球速。jumpServe：跳發，速度較快，但準度看時機
+export function resolveHit(player, ball, kind, aim, quality, rng, { jumpServe = false } = {}) {
+  if (kind === 'block') {
+    // 一定往對方場地送（依攔網者的隊伍，不看球速方向）
+    return { x: player.team === 0 ? 3 : -3, y: -2, z: ball.vel.z * 0.3 };
+  }
+  const err = jumpServe ? lerp(JUMP_SERVE_ERROR[1], JUMP_SERVE_ERROR[0], quality) : (1 - quality) * (HIT_ERROR[kind] ?? 1);
   const ang = rng() * Math.PI * 2;
   const r = err * Math.sqrt(rng());
   const to = { x: aim.x + Math.cos(ang) * r, y: BALL_RADIUS, z: aim.z + Math.sin(ang) * r };
   const from = ball.pos;
   switch (kind) {
-    case 'receive': return solveArc(from, to, RECEIVE_APEX);
-    case 'set': return solveArc(from, to, SET_APEX);
+    case 'receive': return solveArcOverNet(from, to, RECEIVE_APEX);
+    case 'set': return solveArcOverNet(from, to, SET_APEX);
     case 'spike': return driveOverNet(from, to, lerp(SPIKE_SPEED[0], SPIKE_SPEED[1], quality));
-    case 'serve': return driveOverNet(from, to, lerp(SERVE_SPEED[0], SERVE_SPEED[1], quality));
+    case 'serve': return driveOverNet(from, to, lerp(SERVE_SPEED[0], SERVE_SPEED[1], quality) * (jumpServe ? 1.2 : 1));
     default: throw new Error('未知的觸球種類：' + kind);
   }
 }

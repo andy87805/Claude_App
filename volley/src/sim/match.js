@@ -1,9 +1,10 @@
 // 整場比賽：發球流程、擊球、得分、局與比賽，以固定步長推進
-import { FIXED_DT, COURT_HALF_LEN, COURT_HALF_WID, RUN_SPEED } from './constants.js';
+import { FIXED_DT, COURT_HALF_LEN, COURT_HALF_WID, RUN_SPEED, KNOCK_RADIUS } from './constants.js';
 import { createRng } from './rng.js';
 import { createBall, stepBall } from './ball.js';
-import { createPlayer, stepPlayer, emptyCommand } from './player.js';
-import { classifyContact, contactQuality, resolveHit } from './hit.js';
+import { createPlayer, stepPlayer, emptyCommand, knockDown } from './player.js';
+import { classifyContact, contactQuality, resolveHit, serveTiming, snapSetAim } from './hit.js';
+import { distXZ } from './vec.js';
 import { createRally, registerTouch, registerNetCross, judgeLanding, createScore, awardPoint } from './rules.js';
 
 const TEAM_SIZE = { '1v1': 1, '2v2': 2, '3v3': 3 };
@@ -112,14 +113,15 @@ function scorePoint(m, team, reason) {
 function serve(m, s, cmd) {
   const jump = m.jumpServe;
   m.ball.pos = { x: s.pos.x - sideSign(s.team) * 0.3, y: jump ? 3.0 : 2.4, z: s.pos.z };
-  const quality = Math.min(1, s.serveCharge + (jump ? 0.15 : 0));
-  m.ball.vel = resolveHit(s, m.ball, 'serve', cmd.aim, quality, m.rng);
+  // 站立發球：蓄力就是力道；跳發：放開的時機決定準度與力道
+  const quality = jump ? serveTiming(s.serveCharge) : s.serveCharge;
+  m.ball.vel = resolveHit(s, m.ball, 'serve', cmd.aim, quality, m.rng, { jumpServe: jump });
   m.rally = createRally(s.team);
   registerTouch(m.rally, s, 'serve');
   s.hitKind = 'serve'; s.hitTime = m.time;
   s.state = 'idle';
   if (jump) { s.vel.y = 3.0; s.onGround = false; s.state = 'jump'; }
-  m.events.push({ type: 'hit', playerId: s.id, kind: 'serve', quality });
+  m.events.push({ type: 'hit', playerId: s.id, kind: 'serve', quality, jump });
   s.serveCharge = 0;
   m.jumpServe = false;
   setPhase(m, 'rally');
@@ -147,8 +149,23 @@ function tryContacts(m, cmds) {
     p.hitKind = kind; p.hitTime = m.time;
     m.events.push({ type: 'hit', playerId: p.id, kind, quality });
     if (fault) { scorePoint(m, 1 - p.team, fault); return; }
-    ball.vel = resolveHit(p, ball, kind, cmds[p.id].aim, quality, m.rng);
+    let aim = cmds[p.id].aim;
+    if (kind === 'set') aim = snapSetAim(p, m.players, aim, quality, m.config.difficulty);
+    ball.vel = resolveHit(p, ball, kind, aim, quality, m.rng);
     return; // 一步只處理一次觸球
+  }
+}
+
+// 魚躍的人撞到站著的隊友，隊友會被撞倒
+function tryKnockdowns(m) {
+  for (const d of m.players) {
+    if (d.state !== 'dive') continue;
+    for (const p of m.players) {
+      if (p === d || p.team !== d.team || !p.onGround || p.state === 'dive' || p.state === 'down') continue;
+      if (distXZ(p.pos, d.pos) > KNOCK_RADIUS) continue;
+      knockDown(p);
+      m.events.push({ type: 'knockdown', playerId: p.id, byId: d.id });
+    }
   }
 }
 
@@ -208,7 +225,10 @@ export function stepMatch(m, commands, dt = FIXED_DT) {
     }
   }
 
+  tryKnockdowns(m);
+
   const r = stepBall(m.ball, dt);
+  if (r.hitNet) m.events.push({ type: 'net-touch', pos: { ...m.ball.pos } });
   if (r.crossedNet) {
     const { fault } = registerNetCross(m.rally, r.crossedNet.z, r.crossedNet.toTeam);
     if (fault) { scorePoint(m, 1 - m.rally.lastTeam, fault); return; }

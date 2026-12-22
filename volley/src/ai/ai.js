@@ -39,16 +39,17 @@ function predictAtHeight(ball, h, maxT = 4) {
 
 const teamOf = (m, team) => m.players.filter((p) => p.team === team);
 
-// 對方場上離對手最遠的點，再加上隨難度的誤差
-export function chooseAttackSpot(m, team, level) {
+// 對方場上離對手遠的點（帶一點隨機，不會每次都打同一處），再加上隨難度的誤差。
+// minDepth：離網至少多遠。從地面高弧線打過去時誤差大，瞄太淺會掛網
+export function chooseAttackSpot(m, team, level, minDepth = 1.5) {
   const s = sideSign(1 - team);
   const opps = teamOf(m, 1 - team);
   let best = null;
   // 用整數索引走格點：浮點累加會讓 z = 3.4 那一排掉出迴圈，兩隊目標不對稱
   for (let i = 0; i <= 5; i++) {
     for (let j = 0; j <= 8; j++) {
-      const p = { x: s * (1.5 + 1.3 * i), z: -3.4 + 0.85 * j };
-      const score = Math.min(...opps.map((o) => distXZ(o.pos, p)));
+      const p = { x: s * (minDepth + ((8 - minDepth) / 5) * i), z: -3.4 + 0.85 * j };
+      const score = Math.min(...opps.map((o) => distXZ(o.pos, p))) + m.rng() * 1.5;
       if (!best || score > best.score) best = { ...p, score };
     }
   }
@@ -95,7 +96,7 @@ export function brainCommand(brain, m) {
     if (m.serverId === me.id) {
       if (m.phaseTime < FIXED_DT * 1.5) {
         brain.chargeGoal = 0.6 + 0.4 * m.rng();
-        brain.aim = chooseAttackSpot(m, me.team, level);
+        brain.aim = chooseAttackSpot(m, me.team, level, 4.5);
       }
       cmd.aim = brain.aim;
       cmd.hitHeld = me.serveCharge < brain.chargeGoal;
@@ -143,6 +144,12 @@ export function brainCommand(brain, m) {
     return cmd;
   }
 
+  // 自己隊的發球還沒過網：不能碰，回站位等
+  if (m.rally.serveInFlight && m.rally.lastTeam === me.team) {
+    moveToward(cmd, me, home);
+    return cmd;
+  }
+
   const { n, last } = nextTouch(m, me.team);
   const who = responsible(m, me.team, n, last, land ?? ball.pos);
   if (!who || who.id !== me.id) {
@@ -161,7 +168,7 @@ export function brainCommand(brain, m) {
   // 瞄準：第一觸傳給舉球位置、第二觸舉到攻擊位置、最後一觸打到對面
   if (!brain.aimKey) {
     brain.aimKey = `${n}`;
-    if (finalTouch) brain.aim = chooseAttackSpot(m, me.team, level);
+    if (finalTouch) brain.aim = chooseAttackSpot(m, me.team, level, m.size === 1 ? 6 : 1.5);
     else if (n === 1) brain.aim = { x: s * 1.0, z: 0 };
     else {
       const hitter = teamOf(m, me.team).find((p) => p.id !== me.id) ?? me;
@@ -171,7 +178,17 @@ export function brainCommand(brain, m) {
   cmd.aim = brain.aim;
 
   const highBall = ball.pos.y > 2.6 || (land && Math.abs(land.x) < 4 && ball.vel.y > 0);
-  const spikeIt = finalTouch && m.size > 1 && highBall && Math.abs(ball.pos.x) < 4.5;
+  let spikeIt = finalTouch && m.size > 1 && highBall && Math.abs(ball.pos.x) < 4.5;
+  if (m.size === 1) {
+    // 1v1 只有一次觸球：對方的高吊球落在前場時直接跳起來扣，不然回合永遠是互相高吊
+    const high = predictAtHeight(ball, SPIKE_CONTACT);
+    spikeIt = !!high && ball.pos.y > 2.2 && high.x * s > 0.6 && Math.abs(high.x) < 4 && (!me.onGround || high.t > 0.3);
+    if (spikeIt && !brain.aimKey.endsWith('s')) {
+      brain.aimKey += 's';
+      brain.aim = chooseAttackSpot(m, me.team, level, 2.5);
+      cmd.aim = brain.aim;
+    }
+  }
   const h = spikeIt ? SPIKE_CONTACT : n === 2 && m.size > 1 ? 2.1 : 0.9;
   const at = predictAtHeight(ball, h) ?? land ?? { x: ball.pos.x, z: ball.pos.z, t: 0.3 };
   // 站在擊球點稍後方（遠離網的一側），再加上站位誤差

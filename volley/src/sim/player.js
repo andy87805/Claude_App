@@ -1,7 +1,7 @@
 // 球員移動：跑步、衝刺、體力、起跳、魚躍
 import {
   GRAVITY, RUN_SPEED, SPRINT_SPEED, ACCEL, STAMINA_MAX, SPRINT_COST, STAMINA_REGEN,
-  JUMP_SPEED, DIVE_COST, DIVE_SPEED, DIVE_TIME, DOWN_TIME,
+  JUMP_SPEED, DIVE_COST, DIVE_SPEED, DIVE_TIME, DOWN_TIME, SPRINT_RECOVER,
 } from './constants.js';
 import { clone } from './vec.js';
 
@@ -14,7 +14,7 @@ export function createPlayer({ id, team, number, isHuman, pos }) {
     id, team, number, isHuman,
     pos: clone(pos), vel: { x: 0, y: 0, z: 0 },
     facing: team === 0 ? 0 : Math.PI, // 面向網子（+x 或 -x）
-    onGround: true, stamina: STAMINA_MAX,
+    onGround: true, stamina: STAMINA_MAX, winded: false,
     state: 'idle', stateTime: 0,
     hitKind: null, hitTime: -1, serveCharge: 0,
   };
@@ -44,7 +44,10 @@ export function stepPlayer(p, cmd, dt) {
       p.facing = Math.atan2(dir.z, dir.x);
       setState(p, 'dive');
     } else {
-      const canSprint = cmd.sprint && mlen > 0.01 && p.stamina >= SPRINT_COST * dt;
+      // 體力用光就進入喘氣狀態，回到 SPRINT_RECOVER 才能再衝刺（不然會一步衝刺一步跑步地抖動）
+      if (p.stamina < SPRINT_COST * dt) p.winded = true;
+      else if (p.stamina >= SPRINT_RECOVER) p.winded = false;
+      const canSprint = cmd.sprint && mlen > 0.01 && !p.winded;
       const top = canSprint ? SPRINT_SPEED : RUN_SPEED;
       const k = mlen > 1 ? 1 / mlen : 1;
       const tx = mx * k * top, tz = mz * k * top;
@@ -81,4 +84,11 @@ export function stepPlayer(p, cmd, dt) {
   p.pos.x = clamp(p.pos.x, -12, 12);
   p.pos.z = clamp(p.pos.z, -7, 7);
   p.stamina = clamp(p.stamina, 0, STAMINA_MAX);
+}
+
+/** 被隊友撞倒：跟魚躍後一樣要花時間起身 */
+export function knockDown(p) {
+  p.vel.x = p.vel.z = 0;
+  p.state = 'down';
+  p.stateTime = 0;
 }

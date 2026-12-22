@@ -2,11 +2,15 @@
 import { isIn } from './ball.js';
 
 export function createRally(servingTeam) {
-  return { possession: servingTeam, touches: 0, lastToucherId: null, lastTeam: servingTeam };
+  return { possession: servingTeam, touches: 0, lastToucherId: null, lastTeam: servingTeam, serveInFlight: false };
 }
 
 // 登記一次觸球。攔網不算次數，也不算連續觸球的「上一個人」。
 export function registerTouch(rally, player, kind) {
+  // 發球要先過網；過網前發球方任何人再碰到就是發球失誤
+  if (kind === 'serve') rally.serveInFlight = true;
+  else if (rally.serveInFlight && player.team === rally.lastTeam) return { fault: 'serve-touch' };
+  else rally.serveInFlight = false;
   if (player.team !== rally.possession) {
     // 球還在對面就碰到（例如攔網後落回自己這邊前），換成自己這邊持球
     rally.possession = player.team;
@@ -27,6 +31,7 @@ export function registerTouch(rally, player, kind) {
 
 // 球過網：從標誌桿外過去算犯規；否則換對面持球、次數歸零
 export function registerNetCross(rally, z, toTeam) {
+  rally.serveInFlight = false;
   if (Math.abs(z) > 4.5) return { fault: 'antenna' };
   rally.possession = toTeam;
   rally.touches = 0;
