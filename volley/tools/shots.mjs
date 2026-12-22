@@ -28,7 +28,7 @@ const srv = await serve();
 await mkdir(out, { recursive: true });
 const browser = await chromium.launch();
 let failed = false;
-await Promise.all((only ? only.split(',') : Object.keys(SHOTS)).map(async (name) => {
+async function shoot(name) {
   const s = SHOTS[name];
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   page.on('console', (m) => { if (m.type() === 'error') { failed = true; console.error(name, m.text()); } });
@@ -64,6 +64,11 @@ await Promise.all((only ? only.split(',') : Object.keys(SHOTS)).map(async (name)
   if (!ok) failed = true;
   console.log(`${name}：${i.calls} 次繪圖、${Math.round(i.tris / 1000)}k 三角形、${i.textures} 張貼圖${ok ? '' : '　← 超出預算'}`);
   await page.close();
+}
+// 無頭瀏覽器用 CPU 繪圖，一次最多開兩頁才不會互相拖到逾時
+const queue = only ? only.split(',') : Object.keys(SHOTS);
+await Promise.all([0, 1].map(async () => {
+  for (let name; (name = queue.shift());) await shoot(name).catch((e) => { failed = true; console.error(`${name}：${e.message}`); });
 }));
 await browser.close();
 srv.close();

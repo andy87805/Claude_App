@@ -4,7 +4,6 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const FLAT = ['Head', 'Arms', 'Legs', 'Collar', 'Kneepad', 'Socks', 'Shoe', 'Sole']; // 單色部位
-export const HAIR_STYLES = ['pony', 'bob', 'twin', 'side', 'wolf', 'bun'];
 
 let model = null;
 
