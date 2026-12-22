@@ -1,6 +1,6 @@
 """把 build_car.py / build_track.py 存好的 .blend 匯出成網頁版（Three.js）用的模型（Draco 壓縮的 glTF）。
 
-    blender -b -P racing/blender/export_web.py [-- car|track]
+    blender -b -P racing/blender/export_web.py [-- car|track|track_spielberg]
     python3 racing/blender/export_web.py --convert x.glb   # 只把現成 GLB 轉成 .gltf.json
 
 材質只輸出名稱與基本參數，貼圖由網頁端依名稱指定（跟 Unity 版的做法一樣）。
@@ -79,9 +79,12 @@ if __name__ == "__main__" and "--convert" in sys.argv:
     for p in sys.argv[sys.argv.index("--convert") + 1:]:
         print(glb_to_json(p))
 else:
-    # 預設兩個都匯出；也可以指定 car 或 track 只匯出一個
-    which = [a for a in sys.argv[1:] if a in ("car", "track")] or ["car", "track"]
+    # 預設全部匯出；也可以只指定其中幾個
+    ALL = ["car", "track", "track_spielberg"]
+    which = [a for a in sys.argv[1:] if a in ALL] or ALL
     if "car" in which:
         export("FormulaCar.blend", "car.glb")
     if "track" in which:
         export("Track.blend", "track.glb")
+    if "track_spielberg" in which:
+        export("Track_spielberg.blend", "track_spielberg.glb")

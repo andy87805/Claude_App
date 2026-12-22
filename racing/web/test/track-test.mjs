@@ -1,0 +1,90 @@
+// 賽道資料測試：兩條賽道的幾何、起跑格、觀眾、設施，以及第一條賽道不能變。
+//   node racing/web/test/track-test.mjs
+import { readFileSync, statSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { gltfInfo } from './gltf-info.mjs';
+
+let fails = 0;
+const check = (ok, msg) => { console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${msg}`); if (!ok) fails++; };
+const file = (p) => fileURLToPath(new URL('../assets/' + p, import.meta.url));
+const sha = (b) => createHash('sha256').update(b).digest('hex').slice(0, 16);
+
+const FILES = {
+  apex: ['track.json', 'models/track.gltf.json'],
+  spielberg: ['track_spielberg.json', 'models/track_spielberg.gltf.json'],
+};
+
+for (const [id, [data, model]] of Object.entries(FILES)) {
+  console.log(id);
+  const j = JSON.parse(readFileSync(file(data)));
+  const n = j.points.length / 3;
+  const P = Array.from({ length: n }, (_, i) => j.points.slice(i * 3, i * 3 + 3));
+  const L = Array.from({ length: n }, (_, i) => j.left.slice(i * 2, i * 2 + 2));
+  const w = (i) => ((i % n) + n) % n;
+  const gaps = P.map((p, i) => Math.hypot(p[0] - P[w(i + 1)][0], p[1] - P[w(i + 1)][1]));
+  check(Math.min(...gaps) > 1.9 && Math.max(...gaps) < 2.1, '中心線首尾相接、間距平均');
+
+  // 沿 2 公尺取樣的每個點找最近的中心線
+  const nearest = (x, y) => {
+    let b = 0, d = Infinity;
+    for (let i = 0; i < n; i++) { const q = (P[i][0] - x) ** 2 + (P[i][1] - y) ** 2; if (q < d) { d = q; b = i; } }
+    return [b, Math.sqrt(d)];
+  };
+  const sideOf = (i, x, y) => Math.sign((x - P[i][0]) * L[i][0] + (y - P[i][1]) * L[i][1]);
+  const wallAt = (i, side) => (side > 0 ? j.wallLeft[i] : j.wallRight[i]);
+
+  // 護牆：任何一點離「任何路段」都不能比那一段自己的護牆近（反折或蓋到別段路時就會）
+  let worst = Infinity, at = 0;
+  for (let i = 0; i < n; i++) for (const side of [1, -1]) {
+    const d = wallAt(i, side), x = P[i][0] + L[i][0] * d * side, y = P[i][1] + L[i][1] * d * side;
+    const [k, dist] = nearest(x, y), slack = dist - wallAt(k, sideOf(k, x, y));
+    if (slack < worst) { worst = slack; at = i; }
+  }
+  check(worst > -2.5, `護牆沒有反折或蓋到別的路段（最多侵入 ${(-worst).toFixed(1)} 公尺，在第 ${at * 2} 公尺）`);
+  const heading = P.map((_, i) => Math.atan2(P[w(i + 1)][1] - P[w(i - 1)][1], P[w(i + 1)][0] - P[w(i - 1)][0]));
+  const turn = (i) => { const d = heading[w(i + 3)] - heading[w(i - 3)]; return Math.atan2(Math.sin(d), Math.cos(d)) / 12; };
+  check(P.every((_, i) => { const k = turn(i); return Math.abs(k) < 1e-4 || wallAt(i, Math.sign(k)) < 1 / Math.abs(k) - 1; }), '彎道內側的護牆在轉彎圓心以內');
+
+  // 起跑格
+  let ok = j.grid.length === 40;
+  for (let g = 0; g < 10; g++) {
+    const [x, y, z, h] = j.grid.slice(g * 4, g * 4 + 4);
+    const [k, d] = nearest(x, y);
+    const dh = h * Math.PI / 180 - heading[k];
+    ok &&= d < j.roadHalfWidth - 2 && Math.cos(dh) > 0.999 && Math.abs(z - P[k][2]) < 0.6 && w(j.startIndex - k) * 2 < 100;
+  }
+  check(ok, '10 個發車格都在路面上、朝前進方向、在起跑線後方');
+
+  // 觀眾與工作人員都在護牆外
+  let inside = 0;
+  for (let i = 0; i < j.people.length; i += 6) {
+    const [x, y] = [j.people[i], j.people[i + 1]], [k, d] = nearest(x, y);
+    if (d < wallAt(k, sideOf(k, x, y))) inside++;
+  }
+  check(j.people.length > 0 && inside === 0, `${j.people.length / 6} 個觀眾與工作人員都在護牆外（在裡面的有 ${inside} 人）`);
+
+  const g = gltfInfo(file(model)), names = [...g.nodes.keys()];
+  check(['Road', 'Kerb_L', 'Wall_L', 'Terrain', 'PitComplex', 'TimingTower', 'Arch', 'Gantry', 'Prop_Billboard', 'Prop_MarshalPost', 'Prop_TyreStack',
+    'Prop_TecPro', 'Prop_FencePanel', 'Prop_CameraTower', 'Prop_DistanceBoard', 'Prop_LightPanel', 'Prop_SausageKerb']
+    .every((p) => names.some((x) => x === p || x.startsWith(p + '.') || x.startsWith(p + '_'))), '模型的物件齊全');
+
+  if (id === 'apex') {
+    check(sha(readFileSync(file(data))) === 'fb8739a77257f237', '第一條賽道的資料檔沒有變');
+    check(sha(readFileSync(file(model))) === '619c1fde4fc5b106', '第一條賽道的模型檔沒有變');
+  } else {
+    const z = P.map((p) => p[2]);
+    check(n * j.step > 4270 && n * j.step < 4350, `一圈 ${n * j.step} 公尺`);
+    check(j.roadHalfWidth === 7, '路寬 14 公尺');
+    check(j.cornerNames.length === 10 && j.cornerIndices.every((v, i, a) => !i || v > a[i - 1]), '10 個彎，照順序');
+    check(j.drsZones.length === 6, '三段 DRS');
+    check(j.sectors.length === 3 && j.sectors[0] === j.startIndex, '三個計時段');
+    check(j.line === 'mincurv', '使用外－內－外的賽車線');
+    check(Math.max(...z) - Math.min(...z) > 60, `高低差 ${(Math.max(...z) - Math.min(...z)).toFixed(0)} 公尺`);
+    check([0, 1, 2, 3, 4, 5].every((k) => names.some((x) => x.startsWith(`Grandstand_${k}`))), '六座看台');
+    const mb = (statSync(file(data)).size + statSync(file(model)).size) / 1e6;
+    check(mb <= 4, `兩個檔案合計 ${mb.toFixed(2)} MB ≤ 4 MB`);
+  }
+}
+console.log(fails ? `\n${fails} 項失敗` : '\n全部通過');
+process.exit(fails ? 1 : 0);

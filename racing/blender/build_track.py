@@ -1,6 +1,9 @@
-"""程序化建出整條賽道「Apex Valley Circuit」並匯出 FBX + 賽道資料 JSON。
+"""程序化建出整條賽道並匯出模型 + 賽道資料 JSON。
 
-    blender -b -P racing/blender/build_track.py
+    blender -b -P racing/blender/build_track.py [-- apex|spielberg]
+
+預設是第一條賽道 apex（網頁與 Unity 共用）；spielberg 只給網頁版用，輸出到 web/assets/track_spielberg.json
+與 out/Track_spielberg.blend，不會動到 Unity 的檔案。
 
 產出：
     Assets/Art/Models/Track.fbx      路面、路緣石、緩衝區、護牆、地形、看台、維修區建築、門架、樹木模板
@@ -21,8 +24,12 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import geom  # noqa: E402
 import buildings  # noqa: E402
 import props  # noqa: E402
-import track_layout as TL  # noqa: E402
-from common import OUT_DATA, OUT_MODELS, export_fbx, material, mesh_object, reset_scene  # noqa: E402
+WHICH = "spielberg" if "spielberg" in sys.argv else "apex"
+if WHICH == "spielberg":
+    import layout_spielberg as TL  # noqa: E402
+else:
+    import track_layout as TL  # noqa: E402
+from common import OUT_DATA, OUT_MODELS, RACING, export_fbx, material, mesh_object, reset_scene  # noqa: E402
 
 HALF = TL.ROAD_WIDTH / 2
 KERB_W = 1.2
@@ -74,6 +81,11 @@ class Track:
             limit = np.minimum.reduce([np.roll(limit, d) for d in range(-15, 16)])
             width = np.minimum(width, np.maximum(limit, KERB_W + APRON_W + 2.5))
             width = smooth(width, 12)
+            if TL.terrain_height is not None:
+                # 真實路線的彎沒有固定半徑：再用當地的半徑限制一次，內側護牆不能碰到轉彎圓心
+                cap = np.where(inside, R - HALF - 2.0, 999.0)
+                cap = np.minimum.reduce([np.roll(cap, d) for d in range(-22, 23)])
+                width = smooth(np.minimum(width, np.maximum(cap, KERB_W + APRON_W + 2.3)), 10)
             self.zone[side] = gravel
             self.wall[side] = HALF + width
         self.start_index = int(round(250 / TL.STEP))
@@ -278,6 +290,7 @@ def build_terrain(t):
     near_z = np.zeros(len(G))
     soft_z = np.zeros(len(G))
     wall_d = np.zeros(len(G))
+    near_bank = np.zeros(len(G))
     wmax = np.maximum(t.wall[1], t.wall[-1])
     for a in range(0, len(G), 4000):
         d = np.linalg.norm(G[a:a + 4000, None, :] - P[None, :, :2], axis=2)
@@ -286,6 +299,9 @@ def build_terrain(t):
         dist[a:a + 4000] = d[r, j]
         near_z[a:a + 4000] = P[j, 2]
         wall_d[a:a + 4000] = wmax[j]
+        # 彎道傾斜時，內側的地面跟著降低（否則山坡會從內側草地冒出來）
+        off = ((G[a:a + 4000] - P[j, :2]) * t.left[j, :2]).sum(1)
+        near_bank[a:a + 4000] = -np.clip(off, -30, 30) * t.tanb[j]
         # 柔性加權：避免兩段不同高度的賽道之間出現斷崖
         w = np.exp(-(d - d[r, j][:, None]) / 120.0)
         soft_z[a:a + 4000] = (w * P[None, :, 2]).sum(1) / w.sum(1)
@@ -304,10 +320,22 @@ def build_terrain(t):
     hills_w = np.clip((dist - 120) / 250, 0, 1)
     far = soft_z - 0.7 + hills * hills_w
     near = near_z - 0.7
+    if TL.terrain_height is not None:
+        far = TL.terrain_height(G[:, 0], G[:, 1]) - 0.7
+        near = near + near_bank
     blend = np.clip((dist - wall_d - 4) / 60, 0, 1)
     blend = blend * blend * (3 - 2 * blend)
     H = near * (1 - blend) + far * blend
+    if TL.terrain_height is not None:
+        for c, along, half_l, half_w, z in pads(t):  # 看台與維修區底下整成平地，四周 40 m 內接回山坡
+            u = np.abs((G - c[:2]) @ along) - half_l
+            v = np.abs((G - c[:2]) @ np.array([-along[1], along[0]])) - half_w
+            w = np.clip(1 - np.hypot(np.maximum(u, 0), np.maximum(v, 0)) / 40, 0, 1)
+            w = w * w * (3 - 2 * w) * np.clip((dist - wall_d - 1) / 6, 0, 1)
+            H = H + (z - 0.7 - H) * w
     H = H.reshape(ny, nx)
+    if TL.terrain_height is not None:
+        mountains(mn, mx, H, xs, ys, nx, ny)
     verts = np.column_stack([G, H.ravel()])
     faces, uvs = [], []
     for j in range(ny - 1):
@@ -319,6 +347,74 @@ def build_terrain(t):
     m = material("Terrain", (0.12, 0.2, 0.06), 0, 0.95, tex="grass")
     mesh_object("Terrain", verts, faces, mats=[m], uvs=uvs, smooth=True)
     return dist.reshape(ny, nx), H, xs, ys
+
+
+def stand_place(t, offset, side):
+    """看台的位置：（前緣中心, 沿賽道方向, 面向賽道的方向）"""
+    n = t.n
+    idx = (t.start_index + int(offset / TL.STEP)) % n
+    fk = t.P[(idx + 1) % n] - t.P[idx - 1]
+    wall = t.wall[side][idx]
+    if TL.terrain_height is not None:  # 山坡上：看台保持水平，並退到整段護牆之外
+        fk[2] = 0.0
+        half = int(buildings.LEN / 2 / TL.STEP) + 2
+        wall = t.wall[side][np.arange(idx - half, idx + half + 1) % n].max()
+    fk /= np.linalg.norm(fk)
+    return t.pos(idx, (wall + 6.0) * side, 0.0)[()], -fk * side, -t.left[idx] * side
+
+
+def pads(t):
+    """看台與維修區的地基：（中心, 沿賽道的單位向量, 半長, 半寬, 高度）"""
+    out = []
+    for offset, side in TL.GRANDSTANDS:
+        base, along, toward = stand_place(t, offset, side)
+        a = along[:2] / np.linalg.norm(along[:2])
+        out.append((base - toward * 8, a, buildings.LEN / 2 + 4, 14, base[2]))
+    i0 = t.start_index
+    f = t.P[(i0 + 1) % t.n] - t.P[i0 - 1]
+    a = f[:2] / np.linalg.norm(f[:2])
+    idx = (i0 + int(-20 / TL.STEP)) % t.n
+    base = t.pos(idx, -(t.wall[-1][idx] + 5.0), 0.0)[()]
+    out.append((base - t.left[idx] * 14, a, 75, 24, base[2]))
+    return out
+
+
+def mountains(mn, mx, H, xs, ys, nx, ny):
+    """地形範圍外的遠山：60 m 一格的外圈，只當背景（不參與碰撞，網頁端看到 Mountains 這個名稱會跳過）。"""
+    cell, reach = 60.0, 2700.0
+    gx = np.arange(mn[0] - reach, mx[0] + reach + cell, cell)
+    gy = np.arange(mn[1] - reach, mx[1] + reach + cell, cell)
+    X, Y = np.meshgrid(gx, gy)
+    # 離內圈邊緣的距離；邊緣內 90 m 沉到內圈地形底下，接縫就看不到
+    out = np.maximum.reduce([xs[0] - X, X - xs[-1], ys[0] - Y, Y - ys[-1]])
+    ci = np.clip(np.round((X - xs[0]) / 10).astype(int), 0, nx - 1)
+    cj = np.clip(np.round((Y - ys[0]) / 10).astype(int), 0, ny - 1)
+    Z = H[cj, ci] - np.where(out < 0, 12.0, 0.0)
+    ramp = np.clip(out / 1500, 0, 1)
+    ramp = ramp * ramp * (3 - 2 * ramp)
+    rng = np.random.default_rng(11)
+    ridge = np.zeros_like(X)
+    for wave, amp in ((2600, 1.0), (1300, 0.5), (620, 0.22), (300, 0.09)):
+        a, p1, p2 = rng.random(3) * 2 * math.pi
+        u = (X * math.cos(a) + Y * math.sin(a)) / wave * 2 * math.pi
+        v = (-X * math.sin(a) + Y * math.cos(a)) / wave * 2 * math.pi
+        ridge += amp * (1 - np.abs(np.sin(u + p1 + 0.6 * np.sin(v * 0.7)) * np.cos(v * 0.8 + p2)))
+    Z += ramp * (60 + 300 * np.clip(ridge / 1.81, 0, 1) ** 1.4)
+    m, k = X.shape[1], X.shape[0]
+    keep = out > -90
+    idx = np.arange(m * k).reshape(k, m)
+    faces = []
+    for j in range(k - 1):
+        for i in range(m - 1):
+            if keep[j:j + 2, i:i + 2].any():
+                faces.append((idx[j, i], idx[j, i + 1], idx[j + 1, i + 1], idx[j + 1, i]))
+    used = np.unique(np.array(faces))
+    remap = np.full(m * k, -1)
+    remap[used] = np.arange(len(used))
+    verts = np.column_stack([X.ravel(), Y.ravel(), Z.ravel()])
+    faces = [tuple(remap[list(f)]) for f in faces]
+    uvs = [[(verts[used[q]][0] / 6.0, verts[used[q]][1] / 6.0) for q in f] for f in faces]
+    mesh_object("Mountains", verts[used], faces, mats=[material("Terrain")], uvs=uvs, smooth=True)
 
 
 def build_buildings(t):
@@ -346,12 +442,8 @@ def build_buildings(t):
     prng = np.random.default_rng(7)  # 設施用自己的亂數，不影響樹木位置
     # 主看台（賽道外側 = 左側），三座：前緣在護牆外 6 m，面向賽道
     people = []
-    for k, offset in enumerate((-110, -30, 50)):
-        idx = (i0 + int(offset / TL.STEP)) % n
-        fk = t.P[(idx + 1) % n] - t.P[idx - 1]
-        fk /= np.linalg.norm(fk)
-        base = t.pos(idx, t.wall[1][idx] + 6.0, 0.0)[()]
-        people += buildings.grandstand(m, f"Grandstand_{k}", base, -fk, -t.left[idx], prng)
+    for k, (offset, side) in enumerate(TL.GRANDSTANDS):
+        people += buildings.grandstand(m, f"Grandstand_{k}", *stand_place(t, offset, side), prng)
 
     # 維修區（賽道內側 = 右側）：12 間車庫，門口朝賽道
     idx = (i0 + int(-20 / TL.STEP)) % n
@@ -412,7 +504,7 @@ def scatter_trees(t, dist, H, xs, ys, count=900):
         tries += 1
         i = RNG.integers(1, nx - 1)
         j = RNG.integers(1, ny - 1)
-        if dist[j, i] < 70 + RNG.random() * 40:
+        if dist[j, i] < TL.TREE_MIN_DIST + RNG.random() * 40:
             continue
         x = xs[i] + RNG.uniform(-5, 5)
         y = ys[j] + RNG.uniform(-5, 5)
@@ -437,12 +529,9 @@ def track_data(t, grid, lights, lights_fwd, trees, people):
         return int(round(sv / TL.STEP)) % n
 
     i0 = t.start_index
-    # 三個計時區段：起點、T6 出口附近、T11 附近
-    sectors = [i0, idx_of(names["T7"][0]), idx_of(names["T11"][1])]
-    drs = [
-        [idx_of(names["back"][0] + 60), idx_of(names["back"][1] - 90)],
-        [idx_of(names["T13"][1] + 30), idx_of(names["main"][1] - 90)],
-    ]
+    sec = TL.sections(names)
+    sectors = [i0] + [idx_of(v) for v in sec["sectors"]]
+    drs = [[idx_of(a), idx_of(b)] for a, b in sec["drs"]]
     tv = []
     for i in range(0, n, 150):
         side = 1 if t.k[i] <= 0 else -1  # 攝影機放在彎道外側
@@ -452,8 +541,10 @@ def track_data(t, grid, lights, lights_fwd, trees, people):
     # Unity 的 JsonUtility 不支援巢狀陣列，所以全部攤平成一維陣列
     flat = lambda rows: [float(v) for r in rows for v in r]  # noqa: E731
     corner_names = [k for k in names if k.startswith("T")]
+    extra = {"line": TL.RACING_LINE} if TL.RACING_LINE else {}
     return {
-        "name": "Apex Valley Circuit",
+        **extra,
+        "name": TL.NAME,
         "length": float(t.L),
         "step": TL.STEP,
         "roadHalfWidth": HALF,
@@ -514,11 +605,17 @@ def keep_numbers(data, path):
 
 if __name__ == "__main__":
     data = build()
-    os.makedirs(OUT_DATA, exist_ok=True)
-    keep_numbers(data, os.path.join(OUT_DATA, "track.json"))
-    with open(os.path.join(OUT_DATA, "track.json"), "w") as fp:
+    unity = WHICH == "apex"
+    path = os.path.join(OUT_DATA, "track.json") if unity else os.path.join(RACING, "web", "assets", f"track_{WHICH}.json")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    keep_numbers(data, path)
+    if not unity:  # 只給網頁用：取到 0.1 公釐，檔案小一半
+        data = {k: [round(x, 5 if k in ("left", "bank", "startLightsForward") else 4) for x in v]
+                if isinstance(v, list) and v and isinstance(v[0], float) else v for k, v in data.items()}
+    with open(path, "w") as fp:
         json.dump(data, fp, separators=(",", ":"))
-    export_fbx(os.path.join(OUT_MODELS, "Track.fbx"))
-    os.makedirs(os.path.join(os.path.dirname(os.path.abspath(__file__)), "out"), exist_ok=True)
-    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(os.path.dirname(os.path.abspath(__file__)), "out",
-                                                      "Track.blend"))
+    if unity:
+        export_fbx(os.path.join(OUT_MODELS, "Track.fbx"))
+    out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "out")
+    os.makedirs(out, exist_ok=True)
+    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(out, "Track.blend" if unity else f"Track_{WHICH}.blend"))

@@ -10,6 +10,7 @@ run() { echo "== $*"; "$BLENDER" -b --python-exit-code 1 -P "$@"; }
 run blender/textures.py
 run blender/build_car.py
 run blender/build_track.py
+run blender/build_track.py -- spielberg   # 第二條賽道（只給網頁版）
 python3 tools/gen_engine_audio.py
 
 # 網頁版（Three.js）用的資源：GLB 模型、壓縮貼圖、賽道資料、音效

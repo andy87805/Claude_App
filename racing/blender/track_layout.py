@@ -41,6 +41,21 @@ LAYOUT = [
 STEP = 2.0          # 取樣間距（公尺）
 ROAD_WIDTH = 14.0   # 路寬（公尺）
 
+# 給 build_track.py 用的場地設定（每條賽道各自一份）
+NAME = "Apex Valley Circuit"
+GRANDSTANDS = [(-110, 1), (-30, 1), (50, 1)]  # （離起終點線的公尺數，1 左／-1 右）
+TREE_MIN_DIST = 70.0    # 遠處的樹離賽道至少多遠
+RACING_LINE = None      # None = 網頁端原本的賽車線算法
+terrain_height = None   # None = 用公式產生丘陵
+
+
+def sections(names):
+    """計時分段點（第 2、3 段的起點）與 DRS 區的起訖，單位都是沿賽道的公尺數。"""
+    return {
+        "sectors": [names["T7"][0], names["T11"][1]],
+        "drs": [[names["back"][0] + 60, names["back"][1] - 90], [names["T13"][1] + 30, names["main"][1] - 90]],
+    }
+
 
 def _turtle(layout, lengths):
     x = y = 0.0

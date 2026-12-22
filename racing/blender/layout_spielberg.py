@@ -16,6 +16,10 @@ from track_layout import resample_closed, self_clearance, smooth_closed  # noqa:
 STEP = TL.STEP
 ROAD_WIDTH = TL.ROAD_WIDTH
 NAME = "Spielberg"
+# 主直線三座；T1、T3 出口與 T9 之前各一座。這些地方路面平、又在彎道外側，看台不會斜一邊或被山坡埋住
+GRANDSTANDS = [(-110, 1), (-30, 1), (50, 1), (535, 1), (1485, 1), (3655, 1)]
+TREE_MIN_DIST = 110.0
+RACING_LINE = "mincurv"
 
 START_S = 250.0      # 起終點線在第 250 公尺（build_track 的約定）
 MIN_RADIUS = 15.3    # 髮夾彎的中心線半徑；再小的話內側路緣石與緩衝帶會擠在一起
@@ -49,6 +53,15 @@ def terrain_height(X, Y):
     a, b = u - i, v - j
     return ((h[j, i] * (1 - a) + h[j, i + 1] * a) * (1 - b)
             + (h[j + 1, i] * (1 - a) + h[j + 1, i + 1] * a) * b) - d["base"]
+
+
+def sections(names):
+    """計時分段點與 DRS 區（與 track_layout.sections 相同格式）：主直線、T1 → T3、T3 → T4。"""
+    return {
+        "sectors": [names["T3"][1], names["T7"][0]],
+        "drs": [[names["T10"][1] + 60, names["T1"][0] - 90], [names["T1"][1] + 60, names["T3"][0] - 90],
+                [names["T3"][1] + 60, names["T4"][0] - 90]],
+    }
 
 
 def _heading(pts):
