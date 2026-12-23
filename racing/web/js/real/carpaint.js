@@ -1,6 +1,7 @@
 // 賽車材質的細節：烘焙環境遮蔽、分件線與快拆螺絲、灰塵與膠粒、漆面橘皮、碳纖維斜紋、輪胎磨耗。
 // 全部用車身座標計算，不需要額外的貼圖。座標與 livery.js 相同：x 右、y 前、z 上（公尺）。
 import { noise } from './noise.js';
+import { RAIN } from './sun.js';
 
 /** 在既有的 onBeforeCompile 後面再接一段（塗裝、胎壁字樣已經各用了一次） */
 export function chain(material, key, fn) {
@@ -62,6 +63,7 @@ function hook(s, offset, body) {
     .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${body}\nroughnessFactor = clamp(roughnessFactor + cRough, 0.04, 1.0);`)
     .replace('#include <normal_fragment_maps>', BUMP)
     .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n' + AO_FRAG);
+  if (RAIN) s.fragmentShader = s.fragmentShader.replace('#include <clearcoat_normal_fragment_maps>', '#include <clearcoat_normal_fragment_maps>\n#ifdef USE_CLEARCOAT\nclearcoatNormal = normal;\n#endif');
 }
 
 // 分件線：[軸, 位置, 遮罩條件]
@@ -102,6 +104,12 @@ export function detailPaint(material, offset, painted) {
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.115, 0.102, 0.085), g * 0.6);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.012), sp * 0.85);
   cRough += g * 0.45 + sp * 0.4; cSpec *= 1.0 - max(g * 0.75, sp);
+  ${RAIN ? `// 車身上的水珠與往後拉的水痕
+  { vec2 w = domUv(P, N); vec2 gq = w * 85.0, gc = floor(gq); vec3 r3 = fract(sin(vec3(dot(gc, vec2(12.99, 78.23)), dot(gc, vec2(39.35, 11.14)), dot(gc, vec2(73.16, 52.24)))) * 43758.5453);
+    vec2 e = fract(gq) - 0.3 - r3.xy * 0.4; float R = 0.10 + 0.22 * r3.z * r3.z, l = length(e), k = smoothstep(0.0045, 0.0012, px) * step(0.35, r3.x);
+    vec3 a = abs(N), bd = a.z > a.x && a.z > a.y ? vec3(e, 0.0) : a.x > a.y ? vec3(0.0, e) : vec3(e.x, 0.0, e.y);
+    cBump += bd / R * 0.55 * smoothstep(R, R * 0.75, l) * k; float st = texture2D(uNoise, vec2(P.y * 0.35, (P.x + P.z) * 7.0)).g;
+    cBump += (st - 0.5) * vec3(0.10, 0.0, 0.08) * smoothstep(0.02, 0.004, px); cRough -= 0.18; diffuseColor.rgb *= 0.86; }` : ''}
 }`.replaceAll('PALETTE_N', '21.0').replace('metalnessBolt = bolt;', '')));
 }
 

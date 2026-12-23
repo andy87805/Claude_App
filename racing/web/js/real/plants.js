@@ -1,6 +1,6 @@
 // 樹林、灌木與草：Cycles 預先打光的貼片，永遠面向鏡頭
 import * as THREE from 'three';
-import { sunDir, HAZE, FOG_DENSITY } from './sun.js';
+import { sunDir, HAZE, FOG_DENSITY, BAKED } from './sun.js';
 
 const VEG_K = 2.5; // 圖集的亮度倍率（和 pack.py 一致）
 // [圖集, 列起點 y(px), 格高, 格寬, 視角數, 每列格數, 寬 m, 高 m]
@@ -66,7 +66,7 @@ function vegMaterial(tex, h, depth, near) {
           float al = c.a * ( 1.0 + mip * 0.22 );
           al = clamp( ( al - 0.42 ) / max( fwidth( al ), 0.08 ) + 0.5, 0.0, 1.0 );
           if ( al < 0.04 ) discard;
-          vec3 col = c.rgb * ${VEG_K.toFixed(1)} * ( iGrass > 0.5 ? 2.9 : 1.3 ); if ( iGrass > 0.5 ) col *= vec3( 0.82, 1.08, 0.7 );
+          vec3 col = c.rgb * ${(VEG_K * BAKED).toFixed(3)} * ( iGrass > 0.5 ? 2.9 : 1.3 ); if ( iGrass > 0.5 ) col *= vec3( 0.82, 1.08, 0.7 );
           col *= mix( vShade, 1.0, smoothstep( 0.05, 0.85, vH ) );           // 林子裡靠下面的部分照不到光
           col *= mix( vec3( 0.86, 0.95, 0.9 ), vec3( 1.22, 1.08, 0.88 ), vPh ); // 每棵色調略有不同
           float fg = 1.0 - exp( -uFogD * uFogD * vDist * vDist );

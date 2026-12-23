@@ -21,7 +21,7 @@ const url = process.argv[2] || 'http://localhost:8765/index.html';
   const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('apex-formula-settings')));
   const focused = () => page.evaluate(() => document.activeElement.id || document.activeElement.dataset.open || document.activeElement.closest('[id]')?.id);
 
-  const pickable = () => page.evaluate(() => [...document.querySelectorAll('#track-pick button')].filter((b) => {
+  const pickable = () => page.evaluate(() => [...document.querySelectorAll('#track-pick button, #weather-pick button')].filter((b) => {
     const q = b.getBoundingClientRect(), at = document.elementFromPoint(q.x + q.width / 2, q.y + q.height / 2);
     return q.height >= 30 && q.top >= 0 && q.bottom <= innerHeight && b.contains(at);
   }).length);
@@ -38,7 +38,7 @@ const url = process.argv[2] || 'http://localhost:8765/index.html';
       return { cut, wide: document.documentElement.scrollWidth > innerWidth, opts: [...document.querySelectorAll('[id^=opt-]:not(#opt-team)')].filter((e) => e.offsetParent).length };
     });
     check(!r.cut.length && !r.wide && !r.opts, `${w}×${h} 首頁完整、不用捲動、沒有設定項目${r.cut.length ? '：被切到 ' + r.cut : ''}`);
-    check(await pickable() === 2, `${w}×${h} 兩條賽道都看得到、點得到`);
+    check(await pickable() === 4, `${w}×${h} 兩條賽道和兩種天氣都看得到、點得到`);
     await page.evaluate(() => document.querySelector('[data-open=settings]').click());
     await page.waitForTimeout(150);
     const s = await page.evaluate(() => { const b = document.querySelector('.slab'); return { over: b.scrollWidth - b.clientWidth, n: [...document.querySelectorAll('[id^=opt-]:not(#opt-team):not(output)')].filter((e) => e.offsetParent).length }; });
@@ -49,7 +49,7 @@ const url = process.argv[2] || 'http://localhost:8765/index.html';
 
   // 鍵盤：下、下 → 設定，Enter 進入，改圈數，Esc 回首頁且焦點回到「設定」
   await page.evaluate(() => document.querySelector('#btn-start').focus());
-  await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown');
   check(await focused() === 'settings', '方向鍵移到「設定」');
   await page.keyboard.press('Space');
   check(await view() === 'settings', '空白鍵打開設定');

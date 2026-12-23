@@ -194,3 +194,15 @@ export class Track {
     return v;
   }
 }
+
+/** 中心線上 i 到 i+n 兩點的連線，是不是一路都留在兩側護牆之間 */
+export function clearView(track, i, n) {
+  const a = track.center[track.wrap(i)], b = track.center[track.wrap(i + n)];
+  for (let k = 1; k < n; k += 2) {
+    const j = track.wrap(i + k), c = track.center[j], L = track.left[j], den = (b.x - a.x) * -L.z + (b.z - a.z) * L.x;
+    if (Math.abs(den) < 1e-6) return false;
+    const t = ((c.x - a.x) * -L.z + (c.z - a.z) * L.x) / den, d = (a.x + (b.x - a.x) * t - c.x) * L.x + (a.z + (b.z - a.z) * t - c.z) * L.z;
+    if (t < 0 || t > 1 || d > track.wallLeft[j] - 1.2 || d < 1.2 - track.wallRight[j]) return false;
+  }
+  return true;
+}

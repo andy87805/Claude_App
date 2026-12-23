@@ -15,7 +15,7 @@ import { Skidmarks, Smoke, emitTireEffects } from './effects.js';
 import { Input, PlayerDriver } from './input.js';
 import { AIDriver } from './ai.js';
 import { WheelScreen } from './wheelscreen.js';
-import { REAL_TEX, photorealMaterials, weatherBuildings, photorealSky, placePeople, buildBanks, plantVegetation, FilmComposer, DriverRig, HANDS } from './real/index.js';
+import { REAL_TEX, photorealMaterials, weatherBuildings, photorealSky, placePeople, buildBanks, plantVegetation, FilmComposer, DriverRig, HANDS, buildLamps, RainField, rainTime, Spray, setRain } from './real/index.js';
 import { TiltSensor } from './tilt.js';
 import { AdaptiveScale } from './adaptive.js';
 import { Menu } from './menu.js';
@@ -33,7 +33,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 const isTouch = matchMedia('(pointer: coarse)').matches;
 const DEFAULTS = {
   timeTrial: false, laps: 5, aiCount: 9, aiSkill: 0.95, tc: true, abs: true, autoGears: true, steerAssist: true,
-  quality: isTouch ? 0 : 1, volume: 0.8, playerTeam: 0, cameraMode: 3, padSteerSens: 1, padDeadzone: 0.06, track: 'apex', ghost: true, touchSteer: 'buttons', tiltSens: 1,
+  quality: isTouch ? 0 : 1, volume: 0.8, playerTeam: 0, cameraMode: 3, padSteerSens: 1, padDeadzone: 0.06, track: 'apex', weather: 'sun', ghost: true, touchSteer: 'buttons', tiltSens: 1,
 };
 const KEY = 'apex-formula-settings';
 function loadSettings() {
@@ -43,17 +43,19 @@ function saveSettings() { try { localStorage.setItem(KEY, JSON.stringify(setting
 const settings = loadSettings();
 applyTheme(TEAMS[settings.playerTeam] || TEAMS[0]); // 載入畫面就先漆成車隊顏色
 const TRACK = trackFor(settings, location.hash);
+const RAINY = /~rain$/.test(location.hash) || (!location.hash && settings.weather === 'rain'); // 天氣在載入時決定
+if (RAINY) setRain();
 let storage = null;
 try { storage = localStorage; } catch { /* 有些網頁環境完全不給用 */ }
 const records = new GhostStore(storage, TRACK.id); // 計時賽的個人最快圈與幽靈車
 
 /** 換賽道：記住選擇後重新載入頁面。存不了設定（無痕、空間滿）時改寫在網址的 # 後面 */
-function changeTrack(id) {
-  settings.track = id;
+function changeTrack(id, weather = RAINY ? 'rain' : 'sun') {
+  settings.track = id; settings.weather = weather;
   saveSettings();
   let kept = false;
-  try { kept = JSON.parse(localStorage.getItem(KEY)).track === id; } catch { /* 無 */ }
-  if (!kept) location.hash = id;
+  try { const s = JSON.parse(localStorage.getItem(KEY)); kept = s.track === id && s.weather === weather; } catch { /* 無 */ }
+  if (!kept) location.hash = id + (weather === 'rain' ? '~rain' : '');
   else if (location.hash) location.hash = '';
   location.reload();
 }
@@ -161,6 +163,8 @@ let renderer, scene, camera, composer, rig, sky, mats, carTemplate, layout, trac
 let menu = null;
 let race = null, views = [], skid, smoke, player = new PlayerDriver();
 let ghostView = null; const ghostPose = { p: new V3(), q: new Quat() };
+let lamps = null, rain = null, spray = null; // 雨夜才有
+let watching = false; // 看轉播：玩家的車也交給電腦開
 let wheelScreen = null; // 玩家方向盤上的螢幕（載入時建一次）
 let trackside = null, towerClock = 0; // 賽道設施（計時塔螢幕每秒更新一次）
 let paused = false, uidCounter = 0, lastTime = performance.now(), hudTimer = 0, msgTimer = 0;
@@ -265,6 +269,7 @@ async function boot() {
   // 材質各自的 envMapIntensity（柏油、車漆的反光強度）只有在明確指定 envMap 時才會生效
   for (const m of Object.values(mats)) if (m.isMeshStandardMaterial) m.envMap = scene.environment;
   buildStartLights();
+  if (RAINY) lamps = buildLamps(scene, track, t.root);
   skid = new Skidmarks(scene);
   smoke = new Smoke(scene, textures.smoke_albedo);
   rig = new CameraRig(camera, settings.cameraMode);
@@ -274,6 +279,7 @@ async function boot() {
   await Promise.all(AUDIO.map(async (n) => { buffers[n] = await audioCtx.decodeAudioData(data['audio:' + n]); }));
   gameAudio = new GameAudio(audioCtx, buffers);
   gameAudio.setVolume(settings.volume);
+  if (RAINY) gameAudio.addRain();
 
   applyQuality();
   addEventListener('resize', resize);
@@ -343,6 +349,7 @@ function buildRace() {
     scene.add(v.root);
     return v;
   });
+  if (watching) race.player.driver = new AIDriver(race, race.player, 0.97, 0.6);
   race.cars.forEach((c) => gameAudio.attach(c, c.isPlayer));
   rig.initialized = false;
   paused = false;
@@ -390,6 +397,8 @@ function chooseSteer() {
 }
 
 function startRace() {
+  document.body.classList.toggle('watching', watching);
+  rig.mode = watching ? 5 : settings.cameraMode; rig.shot = -1; rig.initialized = false;
   tiltForRace();
   audioCtx.resume();
   showScreen('hud');
@@ -441,9 +450,16 @@ function applyQuality() {
     if (sky.sun.shadow.map) { sky.sun.shadow.map.dispose(); sky.sun.shadow.map = null; }
   }
   if (composer) composer.dispose();
-  composer = q === 0 ? null : new FilmComposer(renderer, scene, camera, q);
+  if (RAINY) {
+    lamps.setQuality(q);
+    if (rain) { rain.mesh.removeFromParent(); rain.dispose(); spray.mesh.removeFromParent(); spray.dispose(); }
+    rain = new RainField(q); spray = new Spray(q);
+    scene.add(rain.mesh);
+    if (q === 0) scene.add(spray.mesh); // 低畫質沒有後製，水霧直接畫在場景裡
+  }
+  composer = q === 0 ? null : new FilmComposer(renderer, scene, camera, q, spray);
   renderer.toneMapping = q === 0 ? THREE.AgXToneMapping : THREE.NoToneMapping;
-  renderer.toneMappingExposure = 1.05;
+  renderer.toneMappingExposure = RAINY ? 1.5 : 1.05;
   resize();
 }
 
@@ -499,7 +515,7 @@ function loop(now) {
   if (Input.key('KeyF') && !perf.held) perf.toggle();
   perf.held = Input.key('KeyF');
   if (!paused) {
-    if (Input.camera && race.phase !== 'menu') { rig.next(); settings.cameraMode = rig.mode; saveSettings(); flash(CAMERA_MODES[rig.mode]); }
+    if (Input.camera && race.phase !== 'menu') { rig.next(); if (!watching) { settings.cameraMode = rig.mode; saveSettings(); } flash(CAMERA_MODES[rig.mode]); }
     if (Input.reset && race.phase === 'racing') race.resetCarToTrack(race.player);
     player.frame();
     race.update(dt);
@@ -517,6 +533,13 @@ function loop(now) {
   const pv = views.find((v) => v.car === race.player);
   if (race.phase === 'menu') rig.free = menu.free;
   if (!window.__camOverride) rig.update(dt, pv, race.player, race.phase, track, ground);
+  if (RAINY) {
+    const step = paused ? 0 : dt, cut = rig.cut || !!window.__camCut;
+    rainTime.value += step;
+    lamps.update(camera, pv.root.position);
+    spray.update(step, views, camera, race.player, rig.mode < 4 && race.phase !== 'menu' && !window.__camOverride);
+    rain.update(step, camera, renderer.domElement.height, cut);
+  }
   veg.userData.update(camera.position);
   const seen = race.ghost && race.ghostTime >= 0 && poseAt(race.ghost, Math.max(0, race.ghostTime - (1 - alpha) * DT), ghostPose);
   ghostView.update(seen ? ghostPose : null, pv.root.position, camera.position);
@@ -526,7 +549,7 @@ function loop(now) {
     const cp = camera.position;
     for (const c of race.cars) {
       const p = c.rootPos, dx = p.x - cp.x, dz = p.z - cp.z;
-      if (dx * dx + dz * dz < 400 * 400) emitTireEffects(c, skid, smoke, dt, settings.quality);
+      if (dx * dx + dz * dz < 400 * 400) emitTireEffects(c, skid, smoke, dt, RAINY ? 0 : settings.quality); // 雨天沒有乾沙塵和胎煙
     }
     skid.flush();
     smoke.update(dt);
@@ -549,7 +572,7 @@ function loop(now) {
     driver.mirrors(scene);
     near.forEach((v, i) => v.setLevel(levels[i]));
   }
-  if (composer && composer.frame) { composer.frame(dt, pv.root, cockpit && !window.__camOverride, window.__camCut); }
+  if (composer && composer.frame) { composer.frame(dt, pv.root, cockpit && !window.__camOverride, rig.cut || window.__camCut, RAINY && race.phase !== 'menu' ? [0, 0, 0.9, 0.55, 0, rig.onboard ? 1 : 0][rig.mode] : 0); }
   if (composer) composer.render(); else renderer.render(scene, camera);
   const t3 = performance.now();
 
@@ -582,8 +605,14 @@ function flash(text, cls = '') {
 function setupUI() {
   menu = new Menu({
     settings, tracks: TRACKS, trackId: TRACK.id, pickTrack: changeTrack, save: saveSettings, changed: onSettingChanged,
+    weather: RAINY ? 'rain' : 'sun', pickWeather: (w) => changeTrack(TRACK.id, w),
     start: (timeTrial) => {
-      if (settings.timeTrial !== timeTrial) { settings.timeTrial = timeTrial; saveSettings(); buildRace(); }
+      if (watching || settings.timeTrial !== timeTrial) { watching = false; settings.timeTrial = timeTrial; saveSettings(); buildRace(); }
+      startRace();
+    },
+    watch: () => {
+      watching = true;
+      const kept = settings.timeTrial; settings.timeTrial = false; buildRace(); settings.timeTrial = kept; // 看轉播一定是比賽，不改玩家的選擇
       startRace();
     },
     volume: (v) => gameAudio.setVolume(v),
@@ -595,9 +624,9 @@ function setupUI() {
 
   $('#btn-resume').addEventListener('click', () => { tiltForRace(); togglePause(); });
   $('#btn-restart').addEventListener('click', () => { paused = false; audioCtx.resume(); buildRace(); startRace(); });
-  $('#btn-menu').addEventListener('click', () => { paused = false; audioCtx.resume(); buildRace(); showScreen('menu'); });
+  $('#btn-menu').addEventListener('click', () => { paused = false; audioCtx.resume(); watching = false; buildRace(); showScreen('menu'); });
   $('#btn-again').addEventListener('click', () => { buildRace(); startRace(); });
-  $('#btn-results-menu').addEventListener('click', () => { buildRace(); showScreen('menu'); });
+  $('#btn-results-menu').addEventListener('click', () => { watching = false; buildRace(); showScreen('menu'); });
 
   // 觸控按鈕
   for (const b of document.querySelectorAll('#touch [data-t]')) {
@@ -610,7 +639,7 @@ function setupUI() {
     b.addEventListener('pointerleave', off);
   }
   $('#touch-pause').addEventListener('click', () => togglePause());
-  $('#touch-cam').addEventListener('click', () => { rig.next(); settings.cameraMode = rig.mode; saveSettings(); flash(CAMERA_MODES[rig.mode]); });
+  $('#touch-cam').addEventListener('click', () => { rig.next(); if (!watching) { settings.cameraMode = rig.mode; saveSettings(); } flash(CAMERA_MODES[rig.mode]); });
   $('#hud-cam').textContent = CAMERA_MODES[rig.mode];
 }
 

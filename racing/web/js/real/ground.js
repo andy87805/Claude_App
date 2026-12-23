@@ -1,7 +1,8 @@
 // 地面與護牆材質：實拍素材用世界座標取樣（兩種比例混合，看不出重複）
 import * as THREE from 'three';
 import { noise } from './noise.js';
-import { sunDir } from './sun.js';
+import { sunDir, RAIN } from './sun.js';
+import { rainTime } from './rain.js';
 const COMMON = /* glsl */`
 varying vec3 vWPos;
 uniform sampler2D tD, tN, tD2, tNoise;
@@ -14,6 +15,33 @@ vec3 noTile( sampler2D t, vec2 uv, float k ) {
 }
 vec3 gNrm; float gRough;
 `;
+// 濕路面：gWet 寫進畫面的 alpha（1 = 不反射），後製的濕地反射靠它知道哪裡是水
+const WET = /* glsl */`
+float gWet = 0.0; uniform float uRainT;
+vec3 h3( vec2 p ) { vec3 q = fract( vec3( p.xyx ) * vec3( 0.1031, 0.1030, 0.0973 ) ); q += dot( q, q.yxz + 33.33 ); return fract( ( q.xxy + q.yzz ) * q.zyx ); }
+// 雨滴打在水面的一圈圈漣漪
+vec2 ripple( vec2 p, float size, float seed ) {
+  vec2 g = p / size, c = floor( g ); vec3 r = h3( c + seed ); float t = fract( uRainT * ( 1.1 + r.z ) + r.x * 7.0 );
+  vec2 d = fract( g ) - 0.25 - r.yz * 0.5; float l = length( d ), w = l - t * 0.42;
+  return d / max( l, 1e-3 ) * sin( w * 55.0 ) * smoothstep( 0.09, 0.0, abs( w ) ) * ( 1.0 - t ) * smoothstep( 0.42, 0.3, l );
+}
+vec2 ripples( vec2 p ) { return ripple( p, 0.42, 3.0 ) + ripple( p + 0.31, 0.27, 17.0 ) + ripple( p * 1.07 + 5.7, 0.61, 41.0 ); }`;
+const wetBody = {
+  Road: /* glsl */`
+    { vec2 q = vWPos.xz; float far = length( vViewPosition );
+      vec4 w1 = texture2D( tNoise, q * 0.017 ), w2 = texture2D( tNoise, q * 0.083 ), w3 = texture2D( tNoise, vec2( vUv.x * 2.1, vUv.y * 0.02 ) );
+      float side = min( vUv.x, 1.0 - vUv.x );
+      float pool = smoothstep( 0.47, 0.66, w1.g * 0.45 + w2.r * 0.25 + w3.b * 0.3 + 0.10 * smoothstep( 0.16, 0.0, side ) ); // 積水：路邊與拖痕裡比較多
+      diffuseColor.rgb *= mix( 0.34, 0.16, pool );
+      vec2 rp = ripples( q ) * exp( -far * 0.075 );
+      vec2 wind = ( texture2D( tNoise, q * 0.31 + uRainT * vec2( 0.021, 0.013 ) ).rg + texture2D( tNoise, q * 0.77 - uRainT * vec2( 0.017, 0.031 ) ).gb - 1.0 ) * exp( -far * 0.012 );
+      gNrm = mix( gNrm * 0.55, gNrm * 0.04, pool ) + vec3( rp.x, 0.0, rp.y ) * mix( 0.05, 0.22, pool ) + vec3( wind.x, 0.0, wind.y ) * 0.045;
+      gRough = mix( 0.34, 0.12, pool ) + 0.05 * w2.g; gWet = mix( 0.62, 1.0, pool ); }`,
+  Apron: 'diffuseColor.rgb *= 0.24; gRough = 0.62; gWet = 0.22;',
+  Kerb: 'diffuseColor.rgb *= 0.72; gRough = 0.24; gWet = 0.5;',
+  Grass: 'diffuseColor.rgb *= 0.55; gRough = 1.0;', Terrain: 'diffuseColor.rgb *= 0.55; gRough = 1.0;',
+  Gravel: 'diffuseColor.rgb *= 0.45; gRough = 0.55;', Concrete: 'diffuseColor.rgb *= 0.6; gRough = 0.4;',
+};
 const BODY = {
   // 柏油：深灰、骨材顆粒、沿行車方向的拖痕、鋪設接縫、邊緣積塵
   Road: /* glsl */`
@@ -131,18 +159,20 @@ export function photorealMaterials(mats, T) {
     m.polygonOffset = old.polygonOffset; m.polygonOffsetFactor = old.polygonOffsetFactor; m.polygonOffsetUnits = old.polygonOffsetUnits;
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, { tD: { value: T[d] }, tN: { value: T[n] }, tD2: { value: T[d2] }, tNoise: { value: noise() }, uSun: { value: sunDir },
-        uMean: { value: new THREE.Vector3(...MEANS[d]) }, uMean2: { value: new THREE.Vector3(...MEANS[d2]) } });
+        uRainT: rainTime, uMean: { value: new THREE.Vector3(...MEANS[d]) }, uMean2: { value: new THREE.Vector3(...MEANS[d2]) } });
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPos;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWPos = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uSun;\n' + COMMON)
-        .replace('#include <map_fragment>', '{' + BODY[name] + '}')
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uSun;\n' + COMMON + (RAIN ? WET : ''))
+        .replace('#include <map_fragment>', '{' + BODY[name] + (RAIN ? wetBody[name] : '') + '}')
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp( gRough, 0.05, 1.0 );')
         .replace('#include <normal_fragment_maps>', `{ vec3 nw = inverseTransformDirection( normal, viewMatrix );
           normal = normalize( ( viewMatrix * vec4( normalize( nw + gNrm ), 0.0 ) ).xyz ); }`);
+      if (RAIN) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a = 1.0 - gWet;');
     };
-    m.customProgramCacheKey = () => 'real-' + name;
+    m.customProgramCacheKey = () => 'real-' + name + (RAIN ? '-wet' : '');
     mats[name] = m;
   }
+  if (RAIN) { mats.LinePaint.roughness = 0.2; mats.Road.envMapIntensity = 0.35; mats.Apron.envMapIntensity = 0.35; mats.Grass.envMapIntensity = mats.Terrain.envMapIntensity = 0.1; }
   // 圍網：遠處 alphaTest 會變成閃爍的黑點，改成半透明混合
   const f = mats.Fence;
   f.alphaTest = 0; f.transparent = true; f.depthWrite = false; f.color.setRGB(0.42, 0.43, 0.42); f.metalness = 0.2; f.roughness = 0.6; f.opacity = 0.6;

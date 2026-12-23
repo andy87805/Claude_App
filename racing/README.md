@@ -48,6 +48,7 @@ cd racing/web && python3 -m http.server 8000
 - **畫面（寫實改版，`js/real/`）**：實拍天空與地面素材、預先用 Cycles 打好光的植物貼片（16 個角度，光照方向和遊戲同一顆太陽）、
   兩層陰影（座艙近處與整個彎道分開算）＋車底接觸陰影、HDR 自動曝光、動態模糊（快門約 1/100 秒）、環境遮蔽、AgX 色調、底片顆粒、4× MSAA。
   座艙視角有會跟著方向盤動的手臂、可用的後照鏡與頭盔視野。
+- **雨夜**：受燈光照亮的車尾水霧、濕地倒影、雨絲與鏡頭水珠；選單的「看轉播」由電腦開車、導播自動切鏡頭。
 - **賽道兩旁**：整圈的林木、灌木與路邊長草；三座 14 排鋼桁架看台、12 間有內裝的車庫、觀景台與維修牆指揮台；
   約 5,300 名觀眾與工作人員（25 種人、8 個角度的貼片，衣服顏色隨機、日照即時計算），12 座彎道土坡上另有約 4,800 名站票觀眾。
 - **素材來源**：天空、植物、地面與混凝土貼圖來自 Poly Haven 與 ambientCG（皆為 CC0）；產生方式見 `tools/real/README.md`。
@@ -87,7 +88,7 @@ cd racing/web && python3 -m http.server 8000
 需要瀏覽器的檢查（先在 `racing/web` 開 `python3 -m http.server 8765`）：
 `node racing/web/test/screenshots.cjs 1 <資料夾>`（固定機位截圖，改前／改後對照在 `docs/screens/before`、`docs/screens/after`）、
 `node racing/web/test/drawcalls.cjs 1 560`（發車格 draw calls 上限；第三個參數給網址，加 `#spielberg` 測第二條賽道）、
-`node racing/web/test/menu-ui.cjs`、`ghost-ui.cjs`、`tilt-ui.cjs`（選單與換賽道、幽靈車、手機傾斜轉向）、
+`node racing/web/test/menu-ui.cjs`、`ghost-ui.cjs`、`tilt-ui.cjs`、`weather-ui.cjs`（選單與換賽道、幽靈車、手機傾斜轉向、雨夜與看轉播）、`cine.cjs`（固定時間步進拍轉播畫面）、
 `node racing/web/test/wheel-normals.cjs`（輪胎面朝外，不會看起來透過去）、`node racing/web/test/menu-audio.cjs`（主畫面不播引擎聲）。
 
 | 項目 | 網頁版結果 |
@@ -176,7 +177,7 @@ BLENDER=/path/to/blender ./racing/build_assets.sh
 | 轉向 | A／D 或 ←／→ | 左搖桿 |
 | 升檔／降檔（手排時） | E／Q 或 右 Shift／右 Ctrl | RB／LB |
 | DRS | 空白鍵 | X（左側按鍵） |
-| 切換視角（追車、遠追車、T 型攝影機、座艙、轉播） | C | Y（上方按鍵） |
+| 切換視角（追車、遠追車、T 型攝影機、座艙、轉播、導播） | C | Y（上方按鍵） |
 | 顯示幀率／效能計 | F | |
 | 回頭看 | 按住 B | 按下右搖桿 |
 | 把車放回賽道 | R | Select／View |
@@ -226,5 +227,5 @@ BLENDER=/path/to/blender ./racing/build_assets.sh
 - Unity 版的遊戲內介面用英文，因為 Unity 內建的網頁字型沒有中文字（網頁版是中文）。
 - **傾斜手機轉向只用模擬的感應器資料測過，沒有在實體手機上試過**。要用 Safari 或 Chrome 開遊戲連結；在 Claude App 裡讀不到感應器，會自動改回按鈕。
 - 幽靈車和最快圈存在你的瀏覽器裡，換裝置或清除網站資料就沒有了。
-- 天氣固定晴天、沒有進站與輪胎策略、沒有車損。
+- 天氣在選單選（晴天／雨夜），比賽中不會變；雨夜只改畫面與聲音，抓地力和晴天一樣。沒有進站與輪胎策略、沒有車損。
 - 模型與貼圖都是程式產生的。面數與零件已接近現代賽車遊戲，但造型的細膩度、貼圖的手繪質感仍比不上專業美術團隊手工製作的作品。

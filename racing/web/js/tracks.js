@@ -21,4 +21,4 @@ export const TRACKS = [
 const byId = (id) => TRACKS.find((t) => t.id === id);
 
 /** 這次要載入哪一條：網址的 #（只有瀏覽器存不了設定時才會用到）→ 上次選的 → 第一條 */
-export const trackFor = (settings, hash) => byId(String(hash || '').slice(1)) || byId(settings.track) || TRACKS[0];
+export const trackFor = (settings, hash) => byId(String(hash || '').slice(1).replace(/~rain$/, '')) || byId(settings.track) || TRACKS[0];

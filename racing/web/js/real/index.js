@@ -9,3 +9,7 @@ export { photorealSky } from './sky.js';
 export { plantVegetation } from './plants.js';
 export { FilmComposer } from './film.js';
 export { DriverRig } from './driver.js';
+export { buildLamps } from './lamps.js';
+export { RainField, rainTime } from './rain.js';
+export { Spray } from './spray.js';
+export { setRain } from './sun.js';

@@ -53,6 +53,8 @@ jobs:
         run: node racing/web/test/ghost-test.mjs
       - name: 傾斜手機轉向測試
         run: node racing/web/test/tilt-test.mjs
+      - name: 雨夜與導播機位測試
+        run: node racing/web/test/rain-test.mjs
 
   deploy:
     needs: test

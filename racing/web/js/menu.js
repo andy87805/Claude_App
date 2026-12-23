@@ -18,6 +18,8 @@ export class Menu {
     this.buildSettings();
     this.buildTeams();
     this.buildTracks();
+    this.buildWeather();
+    $('#btn-watch').addEventListener('click', () => o.watch());
     $('#btn-start').addEventListener('click', () => o.start(false));
     $('#btn-trial').addEventListener('click', () => o.start(true));
     for (const b of this.el.querySelectorAll('[data-open]')) b.addEventListener('click', () => { this.opener = b; this.open(b.dataset.open); });
@@ -65,7 +67,7 @@ export class Menu {
     if (e.code === 'Escape' && this.el.dataset.view !== 'home') { this.back(); return; }
     const at = document.activeElement;
     if (at && at.type === 'range') return; // 滑桿自己用方向鍵
-    const team = at && at.closest('.numbers'), seg = at && at.closest('.seg'), circuit = at && at.closest('.tracks');
+    const team = at && at.closest('.numbers'), seg = at && at.closest('.seg'), circuit = at && at.closest('.tracks, .skies');
     const step = { ArrowUp: -1, ArrowDown: 1, ArrowLeft: -1, ArrowRight: 1 }[e.code];
     if (!step) return;
     if (/Left|Right/.test(e.code)) {
@@ -76,7 +78,7 @@ export class Menu {
     }
     // 上下鍵：一組選項只停一次（停在目前選的那個）
     const list = [...this.el.querySelectorAll('button, input')].filter((b) => b.offsetParent
-      && (!b.closest('.seg, .numbers, .tracks') || b.getAttribute('aria-pressed') === 'true'));
+      && (!b.closest('.seg, .numbers, .tracks, .skies') || b.getAttribute('aria-pressed') === 'true'));
     let i = list.indexOf(at);
     const group = seg || team || circuit;
     if (i < 0 && group) i = list.findIndex((b) => group.contains(b));
@@ -165,5 +167,12 @@ export class Menu {
       const b = e.target.closest('button');
       if (b && b.dataset.track !== trackId) pickTrack(b.dataset.track);
     });
+  }
+
+  /** 天氣：和賽道一樣要重新載入，所以方向鍵只移動焦點 */
+  buildWeather() {
+    const { weather, pickWeather } = this.o, el = $('#weather-pick');
+    el.innerHTML = [['sun', '晴天'], ['rain', '雨夜']].map(([id, name]) => `<button type="button" data-weather="${id}" aria-pressed="${id === weather}">${name}</button>`).join('');
+    el.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && b.dataset.weather !== weather) pickWeather(b.dataset.weather); });
   }
 }

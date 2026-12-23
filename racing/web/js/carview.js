@@ -1,4 +1,5 @@
 // 賽車的畫面：從 car.glb 複製一份、換上車隊塗裝、建立車輪/DRS/方向盤的樞軸，並跟著物理狀態更新。
+import { RAIN } from './real/sun.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { V3 } from './math.js';
@@ -205,6 +206,11 @@ export class CarView {
     accent.color.setRGB(...team.accent, THREE.SRGBColorSpace);
     const rain = mats.RainLight.clone();
     this.rainLight = rain;
+    if (RAIN) { // 雨夜：鼻翼上兩條白色定位燈，迎面來車時會在濕地上拉出兩道倒影
+      const box = new THREE.Box3().setFromObject(root), g = new THREE.PlaneGeometry(0.2, 0.03).rotateY(Math.PI);
+      const m = new THREE.MeshBasicMaterial({ color: new THREE.Color(20, 22, 25) });
+      for (const x of [-0.3, 0.3]) { const l = new THREE.Mesh(g, m); l.position.set(x, 0.24, box.min.z - root.position.z - 0.012); l.name = 'NoseLight'; root.add(l); }
+    }
     // 調色盤材質：每台車一張顏色調色盤，粗糙度/金屬度共用
     const pal = colorPalette(mats, team), orm = template.ormPalette;
     const palMats = {
@@ -221,6 +227,7 @@ export class CarView {
     detailPaint(palMats.paintDrs, [0, -2.30, 0.92], true);
     detailPaint(palMats.flat, [0, 0, 0], false);
     for (const k of ['paint', 'paintDrs', 'flat', 'lod']) if (mats.Paint_Primary.envMap) palMats[k].envMap = mats.Paint_Primary.envMap;
+    if (RAIN) { palMats.paint.envMapIntensity = palMats.paintDrs.envMapIntensity = 2.2; palMats.flat.envMapIntensity = palMats.lod.envMapIntensity = 1.6; }
     this.palMats = palMats;
     root.traverse((o) => {
       if (!o.isMesh) return;
@@ -307,7 +314,7 @@ export class CarView {
   /** 0 = 完整版、1 = 中距離版（減面車身＋完整車輪）、2 = 遠距離版（整台一個網格） */
   setLevel(level) {
     if (level === this.level) return;
-    if (!this.full) this.full = this.root.children.filter((o) => o !== this.lod && o !== this.mid && o !== this.blob && o !== this.shadow && o.visible); // 完整版的各個節點（不含隱藏的方向盤）
+    if (!this.full) this.full = this.root.children.filter((o) => o !== this.lod && o !== this.mid && o !== this.blob && o !== this.shadow && o.name !== 'NoseLight' && o.visible); // 完整版的各個節點（不含隱藏的方向盤）
     this.level = level;
     for (const o of this.full) o.visible = level === 0 || (level === 1 && o !== this.body && o !== this.steering);
     if (this.mid) this.mid.visible = level === 1;
@@ -355,8 +362,9 @@ export class CarView {
     }
     // 尾燈：ERS 回收時閃爍（真實賽車的規則）
     if (this.rainLight) {
-      const blink = c.powertrain.ersHarvesting && Math.floor(c.time * 4) % 2 === 0;
-      this.rainLight.emissiveIntensity = blink ? 8 : 1.5;
+      // 雨天全程閃爍；每台車錯開，水霧也會跟著變紅（spray.js 讀 rainOn）
+      this.rainOn = (RAIN || c.powertrain.ersHarvesting) && Math.floor(c.time * 4 + (RAIN ? c.uid * 0.37 : 0)) % 2 === 0;
+      this.rainLight.emissiveIntensity = this.rainOn ? (RAIN ? 26 : 8) : 1.5;
     }
   }
 }

@@ -65,6 +65,20 @@ export class GameAudio {
     this.cars.push(entry);
   }
 
+  /** 雨聲：濾過的雜訊，直接算出來，不用多下載檔案 */
+  addRain() {
+    const ctx = this.ctx, len = ctx.sampleRate * 3, buf = ctx.createBuffer(2, len, ctx.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = buf.getChannelData(ch); let lp = 0;
+      for (let i = 0; i < len; i++) { const w = Math.random() * 2 - 1; lp += (w - lp) * 0.35; d[i] = lp * 0.5 + (Math.random() < 0.0009 ? w * 0.5 : 0); }
+      for (let i = 0; i < 4000; i++) { const k = i / 4000; d[i] = d[i] * k + d[len - 4000 + i] * (1 - k); } // 接縫
+    }
+    const s = ctx.createBufferSource(); s.buffer = buf; s.loop = true; s.loopEnd = (len - 4000) / ctx.sampleRate;
+    const f = ctx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 500;
+    const g = ctx.createGain(); g.gain.value = 0; s.connect(f).connect(g).connect(this.master); s.start();
+    this.rain = g;
+  }
+
   playOnce(buffer, gain, dest = this.master) {
     const s = this.ctx.createBufferSource();
     s.buffer = buffer;
@@ -99,6 +113,7 @@ export class GameAudio {
       L.setOrientation(f.x, f.y, f.z, 0, 1, 0);
     }
     const mute = paused ? 0 : 1;
+    if (this.rain && doParams) set(this.rain.gain, 0.16 * mute, 0.3);
     for (const e of this.cars) {
       const c = e.car, pt = c.powertrain;
       const rpm = pt.rpm;

@@ -1,7 +1,7 @@
 // 觀眾、維修人員與賽道人員：8 個角度的貼片（tools/real/bake_people.py），底色與法線分開，太陽光即時計算
 import * as THREE from 'three';
 import { BANK_DEPTH, bankHeight, planBanks } from '../trackplan.js';
-import { sunDir, SUN_INTENSITY, SUN_COLOR, HAZE, FOG_DENSITY } from './sun.js';
+import { sunDir, SUN_INTENSITY, SUN_COLOR, HAZE, FOG_DENSITY, RAIN } from './sun.js';
 
 // 種類順序和 bake_people.py 一致
 export const KIND = { seated: [0, 14], standing: [14, 20], photo: 17, marshal: [20, 22], crew: [22, 24], emptySeat: 24 };
@@ -42,7 +42,7 @@ function material(T) {
         vec3 t = mix( texture2D( tN, vA ).rgb, texture2D( tN, vB ).rgb, vW );
         vec3 n = vec3( t.xy * 2.0 - 1.0, 0.0 ); n.z = sqrt( max( 0.0, 1.0 - dot( n.xy, n.xy ) ) );
         vec3 alb = c.rgb * mix( vec3( 1.0 ), vTint / 0.62, smoothstep( 0.3, 0.7, t.b ) );
-        vec3 amb = mix( vec3( 0.16, 0.155, 0.13 ), vec3( 0.62, 0.72, 0.88 ), n.y * 0.5 + 0.5 ) * mix( 0.62, 1.0, vLit );
+        vec3 amb = mix( vec3( 0.16, 0.155, 0.13 ), vec3( 0.62, 0.72, 0.88 ), n.y * 0.5 + 0.5 ) * mix( 0.62, 1.0, vLit )${RAIN ? ' * 0.16' : ''};
         vec3 col = alb * ( amb + uSunC * max( dot( n, vSunL ), 0.0 ) * vLit );
         float fg = 1.0 - exp( -uFogD * uFogD * vDist * vDist );
         gl_FragColor = vec4( mix( col, uFogC, fg ), al );

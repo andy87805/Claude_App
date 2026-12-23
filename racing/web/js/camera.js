@@ -1,8 +1,11 @@
 // 攝影機：追車（近/遠）、T 型攝影機、座艙、電視轉播；速度 FOV、路緣石震動、選單環繞（Unity 版 CameraRig.cs 的移植）。
+import { clearView } from './track.js';
 import * as THREE from 'three';
 import { invLerp, clamp } from './math.js';
 
-export const CAMERA_MODES = ['追車', '遠距追車', 'T 型攝影機', '座艙', '轉播'];
+export const CAMERA_MODES = ['追車', '遠距追車', 'T 型攝影機', '座艙', '轉播', '導播'];
+/** 導播模式的鏡頭順序：[種類, 秒數]。固定機位會在車子開過去之後提早切 */
+export const SHOTS = [['front', 5], ['halo', 4.5], ['side', 5], ['tail', 4], ['heli', 5.5], ['front', 5], ['chase', 4], ['side', 5], ['wing', 4.5], ['heli', 5]];
 
 const v3 = (v) => new THREE.Vector3(v.x, v.y, v.z);
 
@@ -20,14 +23,18 @@ export class CameraRig {
     this.initialized = false;
     this.free = { x: 0, y: 0, w: 1, h: 1 }; // 主選單沒蓋住的畫面範圍
     this.held = { ...this.free };
+    this.shot = -1; this.shotT = 0; this.cut = false; // 導播模式；cut：這一格剛換鏡頭
     this.still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   }
+
+  /** 導播模式現在是不是車上的鏡頭（鏡頭會沾到水珠） */
+  get onboard() { return this.shot >= 0 && /halo|wing/.test(SHOTS[this.shot][0]); }
 
   next() { this.mode = (this.mode + 1) % CAMERA_MODES.length; }
 
   /** view：CarView（內插後的位置），car：物理車 */
   update(dt, view, car, phase, track, ground) {
-    const cam = this.cam;
+    const cam = this.cam, wasTv = this.tvIndex; this.cut = false;
     const root = view.root;
     const pos = root.position;
     const q = root.quaternion;
@@ -44,6 +51,7 @@ export class CameraRig {
     const fovKick = invLerp(30, 95, speed);
     const shake = this.shake(speed, dt, car);
 
+    if (this.mode === 5) { this.direct(dt, pos, q, fwd, car, track, ground, shake); return; }
     if (this.mode === 0 || this.mode === 1) {
       const dist = this.mode === 0 ? 6.2 : 9.5;
       const height = this.mode === 0 ? 1.75 : 2.6;
@@ -88,15 +96,67 @@ export class CameraRig {
         if (d < bd) { bd = d; best = i; }
       }
       if (this.tvIndex < 0 || bd < v3(cams[this.tvIndex]).distanceToSquared(pos) * 0.6) this.tvIndex = best;
+      this.cut = this.tvIndex !== wasTv;
       const p = v3(cams[this.tvIndex]);
       const aim = pos.clone().add(new THREE.Vector3(0, 0.4, 0)).addScaledVector(v3(car.body.v), 0.12);
       const dist = p.distanceTo(aim);
       cam.position.copy(p);
       const target = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(p, aim, new THREE.Vector3(0, 1, 0)));
-      cam.quaternion.slerp(target, 1 - Math.exp(-dt * 12));
+      if (this.cut) cam.quaternion.copy(target); else cam.quaternion.slerp(target, 1 - Math.exp(-dt * 12));
       this.setFov(clamp(2 * Math.atan(7 / dist) * THREE.MathUtils.RAD2DEG, 4, 60));
       this.smoothPos.copy(cam.position);
     }
+  }
+
+  /** 導播：車載、貼地長鏡頭、側拍、空拍輪流切，像電視轉播 */
+  direct(dt, pos, q, fwd, car, track, ground, shake) {
+    const cam = this.cam, V = THREE.Vector3, v = v3(car.body.v), flat = fwd.clone().setY(0).normalize(), right = new V(-flat.z, 0, flat.x);
+    this.shotT -= dt;
+    const rel = this.spot ? pos.clone().sub(this.spot) : null, kind0 = this.shot < 0 ? '' : SHOTS[this.shot][0];
+    const passed = rel && (kind0 === 'front' ? rel.dot(this.dir) > -24 : kind0 === 'side' && (rel.dot(this.dir) > 55));
+    if (this.shot < 0 || this.shotT <= 0 || passed || (rel && rel.length() > 320)) {
+      this.shot = (this.shot + 1) % SHOTS.length; this.shotT = SHOTS[this.shot][1]; this.cut = true; this.spot = null;
+      const kind = SHOTS[this.shot][0];
+      if (kind === 'front' || kind === 'side') {
+        // 固定機位：架在前方賽道旁的護牆邊，離地很低
+        const here = track.project(pos, { v: -1 }).index, sp = Math.max(25, car.speed);
+        let ahead = Math.round((kind === 'front' ? sp * 2.5 : sp * 1.7) / track.step);
+        while (ahead * track.step > 24 && !clearView(track, here, ahead)) ahead -= 3;
+        const i = track.wrap(here + ahead), c = track.center[i], L = track.left[i], F = track.center[track.wrap(i + 3)];
+        // 從最遠處往回找，直到中間沒有護牆擋著；太近就改拍追車鏡頭
+        const inside = track.center[track.wrap(here)], s = (inside.x - c.x) * L.x + (inside.z - c.z) * L.z > 0 ? 1 : -1; // 彎道內側才看得到來車
+        const side = kind === 'front' ? s : -s, wall = side > 0 ? track.wallLeft[i] : track.wallRight[i]; // 一定在圍網裡面，不會隔著網子拍
+        const d = side * Math.min(track.halfWidth + (kind === 'front' ? 1.3 : 2.6), wall - 0.9);
+        this.spot = new V(c.x + L.x * d, c.y + 1, c.z + L.z * d);
+        const gy = ground.heightAt(this.spot.x, c.y + 3, this.spot.z);
+        this.spot.y = (gy === null ? c.y : gy) + (kind === 'front' ? 0.75 : 1.1);
+        this.dir = new V(F.x - c.x, 0, F.z - c.z).normalize();
+      }
+    }
+    const kind = SHOTS[this.shot][0], aim = pos.clone().add(new V(0, 0.55, 0)), up = new V(0, 1, 0);
+    let fov = 40, k = 12;
+    const target = new THREE.Quaternion();
+    const look = (from, to) => { cam.position.copy(from); target.setFromRotationMatrix(new THREE.Matrix4().lookAt(from, to, up)); };
+    if (kind === 'halo' || kind === 'wing') {
+      const p = (kind === 'halo' ? new V(0, 1.15, 0.03) : new V(0, 1.02, 1.15)).applyQuaternion(q).add(pos).add(shake);
+      cam.position.copy(p); target.copy(q);
+      if (kind === 'wing') target.multiply(new THREE.Quaternion().setFromAxisAngle(up, Math.PI)); // 往後看：尾翼與後車
+      target.multiply(new THREE.Quaternion().setFromAxisAngle(new V(1, 0, 0), kind === 'halo' ? -0.10 : -0.12));
+      fov = kind === 'halo' ? 70 : 62; k = 30;
+    } else if (kind === 'chase' || kind === 'tail') {
+      const a = kind === 'chase' ? pos.clone().addScaledVector(flat, 9.5).addScaledVector(right, 3.2) : pos.clone().addScaledVector(flat, -13).addScaledVector(right, 4.4);
+      a.y += kind === 'chase' ? 0.7 : 1.1; look(a.addScaledVector(shake, 2), aim); fov = kind === 'chase' ? 32 : 30; k = 40;
+    } else if (kind === 'heli') {
+      const a = pos.clone().addScaledVector(flat, 16).addScaledVector(right, 27); a.y += 40;
+      look(a, aim.addScaledVector(flat, -7)); fov = 30; k = 40;
+    } else {
+      const dist = this.spot.distanceTo(pos);
+      look(this.spot, aim.addScaledVector(v, 0.03).add(new V(0, kind === 'front' ? Math.min(2.2, dist * 0.02) : 0.3, 0)));
+      fov = clamp(2 * Math.atan((kind === 'front' ? 5.2 : 3.6) / dist) * THREE.MathUtils.RAD2DEG, 5, 48); k = 16;
+    }
+    if (this.cut) { cam.quaternion.copy(target); this.zoom = fov; } else { cam.quaternion.slerp(target, 1 - Math.exp(-dt * k)); this.zoom += (fov - this.zoom) * (1 - Math.exp(-dt * 14)); }
+    this.setFov(this.zoom);
+    this.smoothPos.copy(cam.position); this.smoothQ.copy(cam.quaternion);
   }
 
   /** 主選單：在車的右前方低角度慢慢左右移動，背景是看台；車放在沒被選單蓋住的範圍（free）中間 */

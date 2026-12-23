@@ -101,3 +101,6 @@ export const invLerp = (a, b, v) => (a === b ? 0 : clamp01((v - a) / (b - a)));
 export const moveTowards = (c, t, d) => (Math.abs(t - c) <= d ? t : c + Math.sign(t - c) * d);
 export const smoothStep = (a, b, t) => { t = clamp01(t); t = t * t * (3 - 2 * t); return a + (b - a) * t; };
 export const DEG = Math.PI / 180;
+
+/** 一台車每秒該噴多少水（0–1）：大約 40 km/h 起霧，250 km/h 以上最濃 */
+export const sprayAmount = (speed) => { const t = Math.min(1, Math.max(0, (speed - 9) / 58)); return t * t * (3 - 2 * t); };

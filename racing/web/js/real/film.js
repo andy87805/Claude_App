@@ -3,21 +3,25 @@ import * as THREE from 'three';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { vegTime } from './plants.js';
+import { WetPass } from './wet.js';
+import { rainTime } from './rain.js';
 
 const VS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }';
 export class FilmComposer {
-  constructor(renderer, scene, camera, quality) {
-    Object.assign(this, { renderer, scene, camera, quality });
+  /** spray：雨夜的水霧（Spray），晴天是 null */
+  constructor(renderer, scene, camera, quality, spray = null) {
+    Object.assign(this, { renderer, scene, camera, quality, spray });
     const hf = { type: THREE.HalfFloatType };
     this.rt = new THREE.WebGLRenderTarget(4, 4, { ...hf, samples: Math.min(4, renderer.capabilities.maxSamples || 4) });
     this.rt.depthTexture = new THREE.DepthTexture(4, 4); this.rt.depthTexture.type = THREE.UnsignedIntType;
     this.a = new THREE.WebGLRenderTarget(4, 4, { ...hf, depthBuffer: false });
     this.ex = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { type: THREE.FloatType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }));
     this.exI = 0; this.first = true;
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.07, 0.6, 2.6);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), spray ? 0.16 : 0.07, spray ? 0.75 : 0.6, spray ? 1.5 : 2.6);
+    this.wet = spray ? new WetPass(this.rt, spray, quality) : null;
     this.prevVP = new THREE.Matrix4(); this.vp = new THREE.Matrix4(); this.carW = new THREE.Matrix4(); this.carPrev = new THREE.Matrix4();
     this.blur = new FullScreenQuad(new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, vertexShader: VS,
-      uniforms: { tC: { value: this.rt.texture }, tZ: { value: this.rt.depthTexture }, iVP: { value: new THREE.Matrix4() }, pVP: { value: this.prevVP }, cInv: { value: new THREE.Matrix4() }, cPrev: { value: this.carPrev }, uK: { value: 0 }, uF: { value: 0 } },
+      uniforms: { tC: { value: this.wet ? this.wet.out.texture : this.rt.texture }, tZ: { value: this.rt.depthTexture }, iVP: { value: new THREE.Matrix4() }, pVP: { value: this.prevVP }, cInv: { value: new THREE.Matrix4() }, cPrev: { value: this.carPrev }, uK: { value: 0 }, uF: { value: 0 } },
       fragmentShader: /* glsl */`
         varying vec2 vUv; uniform sampler2D tC, tZ, tAO; uniform mat4 iVP, pVP, cInv, cPrev; uniform float uK, uF;
         vec3 smp( vec2 u ) { vec3 c = min( texture2D( tC, u ).rgb, vec3( 60.0 ) ); float a = texture2D( tAO, u ).r, l = dot( c, vec3( 0.2126, 0.7152, 0.0722 ) );
@@ -72,9 +76,9 @@ export class FilmComposer {
           for ( int y = 0; y < 10; y ++ ) for ( int x = 0; x < 14; x ++ ) s += log( 0.02 + dot( min( texture2D( tC, vec2( ( float( x ) + 0.5 ) / 14.0, 0.34 + 0.62 * ( float( y ) + 0.5 ) / 10.0 ) ).rgb, vec3( 3.0 ) ), vec3( 0.2126, 0.7152, 0.0722 ) ) );
           gl_FragColor = vec4( mix( texture2D( tP, vec2( 0.5 ) ).r, exp( s / 140.0 ), uA ), 0.0, 0.0, 1.0 ); }` }));
     this.film = new FullScreenQuad(new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, toneMapped: false, vertexShader: VS,
-      uniforms: { tC: { value: this.a.texture }, tE: { value: null }, uT: { value: 0 }, uVisor: { value: 0 }, uPx: { value: new THREE.Vector2() }, uEV: { value: 1 } },
+      defines: spray ? { RAIN: '', CONTRAST: '1.78' } : { CONTRAST: '1.5' }, uniforms: { tC: { value: this.a.texture }, tE: { value: null }, uT: { value: 0 }, uRainT: rainTime, uLens: { value: 0 }, uAsp: { value: 1.78 }, uVisor: { value: 0 }, uPx: { value: new THREE.Vector2() }, uEV: { value: 1 } },
       fragmentShader: /* glsl */`
-        varying vec2 vUv; uniform sampler2D tC, tE; uniform float uT, uVisor, uEV; uniform vec2 uPx;
+        varying vec2 vUv; uniform sampler2D tC, tE; uniform float uT, uVisor, uEV, uRainT, uLens, uAsp; uniform vec2 uPx;
         vec3 agx( vec3 c ) {
           const mat3 r2020 = mat3( 0.6274, 0.0691, 0.0164, 0.3293, 0.9195, 0.0880, 0.0433, 0.0113, 0.8956 );
           const mat3 r709 = mat3( 1.6605, - 0.1246, - 0.0182, - 0.5876, 1.1329, - 0.1006, - 0.0728, - 0.0083, 1.1187 );
@@ -84,17 +88,31 @@ export class FilmComposer {
           vec3 x2 = c * c, x4 = x2 * x2;
           c = 15.5 * x4 * x2 - 40.14 * x4 * c + 31.96 * x4 - 6.868 * x2 * c + 0.4298 * x2 + 0.1191 * c - 0.00232;
           float l = dot( c, vec3( 0.2126, 0.7152, 0.0722 ) );
-          c = pow( max( c, 0.0 ), vec3( 1.5 ) ); l = dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ); c = l + 1.3 * ( c - l ); // 對比與飽和
+          c = pow( max( c, 0.0 ), vec3( CONTRAST ) ); l = dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ); c = l + 1.3 * ( c - l ); // 對比與飽和
           return clamp( r709 * pow( max( outs * c, 0.0 ), vec3( 2.2 ) ), 0.0, 1.0 );
         }
         float h( vec2 p ) { vec3 q = fract( vec3( p.xyx ) * 0.1031 ); q += dot( q, q.yzx + 33.33 ); return fract( ( q.x + q.y ) * q.z ); }
+        // 鏡頭上的水珠：一格一顆，慢慢出現、被風吹走；回傳折射的位移
+        vec2 drops( vec2 uv, float n, float s ) {
+          vec2 g = uv * vec2( n * uAsp, n ), c = floor( g ); float a = h( c + s ), b = h( c * 1.7 + s + 9.1 ), t = fract( uRainT * ( 0.10 + 0.12 * b ) + a );
+          vec2 p = fract( g ) - 0.5 - ( vec2( b, a ) - 0.5 ) * 0.55; p.y *= 0.86; float R = ( 0.05 + 0.17 * b * b ) * smoothstep( 1.0, 0.75, t ) * step( 0.62, a );
+          float l = length( p ); return l < R ? -p * ( 0.6 + 0.8 * l / R ) * smoothstep( R, R * 0.7, l ) : vec2( 0.0 );
+        }
         void main() {
           vec2 d = vUv - 0.5; float r2 = dot( d, d );
           vec2 ca = d * r2 * 0.0045;
+          #ifdef RAIN
+            vec2 lens = ( drops( vUv, 9.0, 1.0 ) * 0.34 + drops( vUv + 0.13, 17.0, 31.0 ) * 0.2 ) * uLens;
+            vec2 vUv = clamp( vUv + lens, 0.002, 0.998 );
+          #endif
           vec3 c = vec3( texture2D( tC, vUv + ca ).r, texture2D( tC, vUv ).g, texture2D( tC, vUv - ca ).b );
           vec3 b = ( texture2D( tC, vUv + vec2( uPx.x, 0. ) ).rgb + texture2D( tC, vUv - vec2( uPx.x, 0. ) ).rgb + texture2D( tC, vUv + vec2( 0., uPx.y ) ).rgb + texture2D( tC, vUv - vec2( 0., uPx.y ) ).rgb ) * 0.25;
           c = max( c + clamp( ( c - b ) * 0.22, -0.12, 0.12 ), 0.0 );
-          float e = clamp( 0.43 / max( texture2D( tE, vec2( 0.5 ) ).r, 0.02 ), 0.75, 2.1 ) * uEV;
+          #ifdef RAIN
+            float e = clamp( 0.205 / max( texture2D( tE, vec2( 0.5 ) ).r, 0.02 ), 0.8, 1.9 ) * uEV; // 夜裡不把暗部硬拉亮
+          #else
+            float e = clamp( 0.43 / max( texture2D( tE, vec2( 0.5 ) ).r, 0.02 ), 0.75, 2.1 ) * uEV;
+          #endif
           c *= e * ( 1.0 - 0.75 * r2 );
           // 安全帽面罩開口：上下邊緣失焦的暗邊
           vec2 q = vec2( d.x * 1.72, ( d.y + 0.02 ) * 1.93 );
@@ -112,13 +130,14 @@ export class FilmComposer {
     const s = this.renderer.getDrawingBufferSize(new THREE.Vector2());
     this.rt.setSize(s.x, s.y); this.a.setSize(s.x, s.y); this.bloom.setSize(s.x / 2, s.y / 2);
     const hx = Math.ceil(s.x / 2), hy = Math.ceil(s.y / 2); this.ao.setSize(hx, hy); this.ao2.setSize(hx, hy); this.aoB.material.uniforms.uPx.value.set(1 / hx, 1 / hy);
-    this.film.material.uniforms.uPx.value.set(1 / s.x, 1 / s.y);
+    this.film.material.uniforms.uPx.value.set(1 / s.x, 1 / s.y); this.film.material.uniforms.uAsp.value = s.x / s.y;
+    if (this.wet) this.wet.setSize(s.x, s.y);
   }
 
-  dispose() { for (const o of [this.rt, this.a, this.ao, this.ao2, this.aoQ, this.aoB, ...this.ex, this.bloom, this.blur, this.meter, this.film]) o.dispose(); }
+  dispose() { if (this.wet) this.wet.dispose(); for (const o of [this.rt, this.a, this.ao, this.ao2, this.aoQ, this.aoB, ...this.ex, this.bloom, this.blur, this.meter, this.film]) o.dispose(); }
 
   /** carRoot：玩家車（和攝影機一起動，不能被世界的速度模糊）；cockpit：座艙視角 */
-  frame(dt, carRoot, cockpit, cut) { this.dt = Math.max(dt, 1e-3); this.car = carRoot; this.cockpit = cockpit; this.cut = cut; }
+  frame(dt, carRoot, cockpit, cut, lens = 0) { this.lens = lens; this.dt = Math.max(dt, 1e-3); this.car = carRoot; this.cockpit = cockpit; this.cut = cut; }
 
   render() {
     const r = this.renderer, cam = this.camera, dt = this.dt || 0.016;
@@ -128,6 +147,7 @@ export class FilmComposer {
     if (this.first) { this.prevVP.copy(this.vp); this.carPrev.copy(this.carW); }
     vegTime.value += dt;
     r.setRenderTarget(this.rt); r.render(this.scene, cam);
+    if (this.wet) this.wet.render(r, cam);
     const u = this.blur.material.uniforms;
     u.iVP.value.copy(this.vp).invert(); u.cInv.value.copy(this.carW).invert(); u.uF.value = (u.uF.value + 1) % 64;
     u.uK.value = this.cut || this.first ? 0 : Math.min(1, (1 / 100) / dt); // 快門約 1/100 秒，跟幀率無關
@@ -138,7 +158,7 @@ export class FilmComposer {
     m.tP.value = this.ex[this.exI].texture; m.uA.value = this.first ? 1 : 1 - Math.exp(-dt / 0.6);
     r.setRenderTarget(next); this.meter.render(r); this.exI = 1 - this.exI;
     this.bloom.render(r, null, this.a, dt, false);
-    const f = this.film.material.uniforms; f.tE.value = next.texture; f.uT.value += dt; f.uVisor.value = this.cockpit ? 1 : 0;
+    const f = this.film.material.uniforms; f.tE.value = next.texture; f.uT.value += dt; f.uVisor.value = this.cockpit ? 1 : 0; f.uLens.value = this.lens || 0;
     r.setRenderTarget(null); this.film.render(r);
     this.prevVP.copy(this.vp); this.carPrev.copy(this.carW); this.first = false;
   }

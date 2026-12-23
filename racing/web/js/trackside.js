@@ -1,6 +1,7 @@
 // 賽道周邊：把 Blender 做的設施模板（Prop_*）依 trackplan.js 的規則用 InstancedMesh 擺上去，
 // 並畫出廣告看板、距離牌、拱門橫幅、計時塔螢幕（canvas，載入時畫好）與路面細節（膠痕、胎痕、路邊白線、緩衝區條紋）。
 // 全部在載入時建好，比賽中不再配置新物件。
+import { RAIN } from './real/sun.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { noise } from './real/noise.js';
@@ -246,7 +247,7 @@ const SHADOW_CASTERS = new Set(['Prop_MarshalPost', 'Prop_CameraTower']);
 export function buildTrackside(track, props, quality, makeCanvas, mats = {}) {
   const group = new THREE.Group();
   group.name = 'Trackside';
-  const plan = planProps(track, quality);
+  const plan = planProps(track, quality), boards = [];
   const ads = canvasTexture(adAtlas(makeCanvas));
   const dist = canvasTexture(distanceAtlas(makeCanvas));
   for (const [name, list] of Object.entries(plan)) {
@@ -256,7 +257,7 @@ export function buildTrackside(track, props, quality, makeCanvas, mats = {}) {
     for (const part of templateParts(tpl)) {
       let mat = part.mat;
       const mname = (mat.name || '').split('.')[0];
-      if (mname === 'AdBoard') mat = variantMaterial(mat, ads, 12);
+      if (mname === 'AdBoard') boards.push(mat = variantMaterial(mat, ads, 12));
       if (mname === 'DistanceBoard') mat = variantMaterial(mat, dist, 3);
       part.geo.setAttribute('aVariant', new THREE.InstancedBufferAttribute(variants, 1));
       const inst = new THREE.InstancedMesh(part.geo, mat, list.length);
@@ -274,6 +275,9 @@ export function buildTrackside(track, props, quality, makeCanvas, mats = {}) {
     mats.AdBoard.map.repeat.set(0.25, 1);
     mats.AdBoard.color.setRGB(1, 1, 1);
     mats.AdBoard.needsUpdate = true;
+  }
+  if (RAIN) for (const m of [mats.AdBoard, ...boards]) if (m && m.map) { // 雨夜：廣告看板是發光的 LED 牆，顏色會倒映在路面
+    m.emissive.setRGB(1, 1, 1); m.emissiveMap = m.map; m.emissiveIntensity = 0.75; m.color.setScalar(0.35); m.needsUpdate = true;
   }
   if (mats.ArchBanner) {
     mats.ArchBanner.map = canvasTexture(archBanner(makeCanvas));
