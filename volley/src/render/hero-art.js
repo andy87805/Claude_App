@@ -1,10 +1,11 @@
-// 手繪五官的精細角色（汐暮 澪音）：平塗卡通上色＋描邊，臉用主圖的眼睛、眉毛和嘴，虹膜跟著球移動
+// 汐暮 澪音：穿自己衣服的角色。整個人（遠、近、影子、倒影）都用 hero_mione.glb，不用共用的球衣身體。
+// 顏色來自她的立繪；臉用手繪的眼睛、眉毛和嘴，虹膜跟著球移動
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { attribute, color, float, fract, floor, mix, normalView, sin, smoothstep, step, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
-import { toonShade, toonTextured, toonPalette, outlineMaterial } from './toon.js';
+import { attribute, cameraPosition, color, dot, float, mix, normalWorld, positionWorld, smoothstep, step, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { toonLight, toonShade, toonPalette, outlineMaterial } from './toon.js';
 import { paint } from './hero.js';
-import { jerseyTexture, shortsTexture, MOODS } from './outfit.js';
+import { MOODS } from './outfit.js';
 import { gazeOffset } from './hero-logic.js';
 import { DETAIL_LAYER } from './layers.js';
 
@@ -30,75 +31,111 @@ function artFace(face, mask, skin, mood, gaze) {
   // 瀏海落在額頭的影子
   const drawn = m.r.max(m.g).mul(inside); // 眼睛和眉毛不跟著變暗
   col = col.mul(mix(vec3(0.97, 0.80, 0.76), vec3(1), smoothstep(0.35, 0.6, info.r).max(drawn)));
-  return flat(toonShade(col, { edge: -0.42, soft: 0.06, rim: 0.12 }));
+  return flat(toonShade(col, { edge: -0.36, soft: 0.16, shade: vec3(0.93, 0.80, 0.82), rim: 0.12 }));
 }
 
-/** 頭髮：珊瑚橘 → 粉 → 薰衣草紫，高光是一段一段的淺金色 */
-function artHair(root, tip) {
-  const id = floor(uv().x), a = fract(uv().x), v = uv().y, ao = attribute('color', 'vec4').r;
-  const r1 = fract(sin(id.mul(12.9898)).mul(43758.5453));
-  let base = mix(color(root), color('#f29a88'), smoothstep(0.05, 0.42, v));
-  base = mix(base, color('#d398ae'), smoothstep(0.45, 0.72, v));
-  base = mix(base, color(tip), smoothstep(0.70, 0.95, v));
-  base = base.mul(r1.mul(0.12).add(0.94));
-  base = base.mul(mix(vec3(0.84, 0.64, 0.68), vec3(1), smoothstep(0.45, 0.62, ao)));
-  const lit = toonShade(base, { edge: 0.02, soft: 0.10, rim: 0.4 });
-  const h = normalView.y.add(sin(a.mul(12.57).add(r1.mul(6.28))).mul(0.055)).add(r1.sub(0.5).mul(0.12));
-  const ring = smoothstep(0.30, 0.38, h).mul(float(1).sub(smoothstep(0.50, 0.60, h))).mul(float(1).sub(smoothstep(0.2, 0.42, v)));
-  return flat(mix(lit, color('#ffe3a6'), ring.mul(0.62).mul(smoothstep(0.5, 0.8, ao))));
+/** 衣服與頭髮：立繪本身已經畫了陰影，再套一般的卡通陰影會太黑，所以只輕輕壓一層；dark 是縫隙深處的顏色 */
+function artSurface(map, dark, shade, rim) {
+  const N = normalWorld.normalize(), V = cameraPosition.sub(positionWorld).normalize();
+  const base = texture(map).rgb.mul(mix(vec3(...dark), vec3(1), smoothstep(0.35, 0.8, attribute('color', 'vec4').r)));
+  const lit = smoothstep(-0.3, 0.12, dot(N, toonLight.dir));
+  const edge = smoothstep(0.62, 0.8, float(1).sub(dot(N, V).max(0))).mul(smoothstep(-0.3, 0.6, dot(N, toonLight.dir).add(N.y.mul(0.35)))).mul(rim);
+  const col = base.mul(mix(vec3(...shade), toonLight.tint, lit)).add(toonLight.rim.mul(edge).mul(base.mul(0.7).add(0.05)));
+  // 畫面最後的 Neutral 色調映射會把深色再壓暗（扣掉最小的色版），先加回來，深藍外套才會和立繪同色
+  const low = col.r.min(col.g).min(col.b).clamp(0, 0.04);
+  return flat(col.add(low.div(6.25).sqrt().sub(low).mul(0.85)));
 }
 
-const LINED = ['Arms', 'Legs', 'Collar', 'Kneepad', 'Socks', 'Shoe', 'Sole', 'Pin', 'PinGold']; // 小零件不描邊，省面數
+/** 描邊要深一階的同色，所以先把貼圖顏色存到頂點上 */
+function sampleTone(geo, img) {
+  const w = img.naturalWidth >> 2, h = img.naturalHeight >> 2;
+  const c = new OffscreenCanvas(w, h).getContext('2d', { willReadFrequently: true });
+  c.drawImage(img, 0, 0, w, h);
+  const px = c.getImageData(0, 0, w, h).data, at = geo.attributes.uv, tone = new Uint8Array(at.count * 4), k = new THREE.Color();
+  for (let i = 0; i < at.count; i++) {
+    const o = (Math.min(h - 1, Math.floor(at.getY(i) * h)) * w + Math.min(w - 1, Math.floor(at.getX(i) * w))) * 4;
+    k.setRGB(px[o] / 255, px[o + 1] / 255, px[o + 2] / 255, THREE.SRGBColorSpace);
+    tone.set([k.r * 255, k.g * 255, k.b * 255, 255].map(Math.round), i * 4);
+  }
+  geo.setAttribute('tone', new THREE.BufferAttribute(tone, 4, true));
+  return geo;
+}
 
-/** 介面與 createHeroBody 相同 */
-export function createArtBody(hero, { style, info, bones, skeleton, add, own }) {
-  const P = hero.parts;
-  const colors = {
-    Head: info.skin, Hair: '#d97f74', Jersey: style.jersey, Shorts: style.shorts,
-    Arms: info.skin, Legs: info.skin, Nails: '#f7b5a6', Collar: style.trim, Kneepad: style.pad, Socks: style.socks, SockBand: style.jersey,
-    Shoe: style.shoe, ToeGuard: style.jersey, HeelGuard: style.jersey, Wave: style.accent, Eyestay: style.jersey, ShoeTongue: style.shoe, Sole: '#f7f7f4', Outsole: style.sole, Laces: '#fbfbf6',
-    Pin: '#fff3dc', PinGold: '#d3a03c', PinBand: '#e2685c', PinLight: '#ffe99a',
+const only = (geo, names) => {
+  const g = new THREE.BufferGeometry();
+  for (const n of names) g.setAttribute(n, geo.attributes[n]);
+  return g.setIndex(geo.index);
+};
+
+// 單色小零件：指甲與燈塔髮夾
+const FLAT = { Nails: '#f7b5a6', Pin: '#fff3dc', PinGold: '#d3a03c', PinBand: '#e2685c', PinLight: '#ffe99a' };
+const PIN = ['Pin', 'PinGold', 'PinBand', 'PinLight'];
+
+/** 每個人共用的幾何只算一次 */
+function prepare(hero) {
+  if (hero.ready) return hero.ready;
+  const P = hero.parts, skin = { Face: 1, FaceFar: 1, Arms: 1, ArmsFar: 1 }, g = {};
+  for (const k of Object.keys(P)) {
+    g[k] = paint(P[k], FLAT[k] ?? hero.skin, k);
+    g[k].setAttribute('color', P[k].attributes.color); // r＝遮蔽、g＝貼五官的範圍
+    if (!skin[k] && !FLAT[k]) sampleTone(g[k], k.startsWith('Hair') ? hero.art.hair : hero.art.body);
+  }
+  // 腋下、衣服夾層這種縫隙不描邊，否則外殼會穿出來變成黑塊
+  const open = (geo) => {
+    const at = geo.index.array, ao = geo.attributes.color, keep = [];
+    for (let i = 0; i < at.length; i += 3) if (Math.min(ao.getX(at[i]), ao.getX(at[i + 1]), ao.getX(at[i + 2])) > 0.6) keep.push(at[i], at[i + 1], at[i + 2]);
+    return keep;
   };
-  const g = Object.fromEntries(Object.keys(P).map((k) => [k, own(paint(P[k], colors[k] ?? '#ffffff', k))]));
-  const gear = Object.keys(P).filter((k) => !['Head', 'Hair', 'Jersey', 'Shorts'].includes(k));
-  const map = {
-    face: own(imageTexture(hero.art.face, THREE.SRGBColorSpace)), mask: own(imageTexture(hero.art.mask, THREE.NoColorSpace)),
-    jersey: own(jerseyTexture(style, info, true)), shorts: own(shortsTexture(style, info, true)),
+  const shell = (names) => mergeGeometries(names.map((k) => {
+    const s = only(g[k], ['position', 'normal', 'skinIndex', 'skinWeight', 'tone']);
+    return s.setIndex(new THREE.BufferAttribute(new Uint32Array(open(g[k])), 1));
+  }));
+  hero.ready = {
+    ...g, small: mergeGeometries([g.Arms, g.Nails, ...PIN.map((k) => g[k])]), smallFar: mergeGeometries([g.ArmsFar, ...PIN.map((k) => g[k])]),
+    shell: shell(['Face', 'Outfit', 'Hair', 'Arms', 'Pin', 'PinGold']), shellFar: shell(['FaceFar', 'OutfitFar', 'HairFar', 'ArmsFar']),
+    shadow: mergeGeometries(['FaceFar', 'OutfitFar', 'HairFar', 'ArmsFar'].map((k) => only(g[k], ['position', 'normal', 'skinIndex', 'skinWeight']))),
   };
+  return hero.ready;
+}
+
+/**
+ * @param hero loadHero() 的結果
+ * @returns {{solid, outline, shadow, fine}} solid＝遠看與倒影用的網格、outline＝它的描邊、shadow＝影子的幾何、fine＝近看版（介面同 createHeroBody）
+ */
+export function createArtLook(hero, { info, bones, skeleton, add, own }) {
+  hero.skin = info.skin;
+  const G = prepare(hero);
+  const srgb = (img) => own(imageTexture(img, THREE.SRGBColorSpace));
+  const map = { face: srgb(hero.art.face), mask: own(imageTexture(hero.art.mask, THREE.NoColorSpace)), body: srgb(hero.art.body), hair: srgb(hero.art.hair) };
   const mood = uniform(0), gaze = uniform(new THREE.Vector2());
-  g.Head.setAttribute('color', P.Head.attributes.color); // r＝瀏海的影子、g＝貼五官的範圍
-  g.Hair.setAttribute('color', P.Hair.attributes.color);
-  // 描邊外殼：每束頭髮各自有邊線，看起來才像畫出來的
-  const shell = own(mergeGeometries(['Head', 'Hair', 'Jersey', 'Shorts', ...LINED].map((k) => {
-    const s = new THREE.BufferGeometry();
-    for (const n of ['position', 'normal', 'skinIndex', 'skinWeight', 'tone']) s.setAttribute(n, g[k].attributes[n]);
-    return s.setIndex(g[k].index);
-  })));
-  const meshes = [
-    add(g.Head, own(artFace(map.face, map.mask, info.skin, mood, gaze))),
-    add(g.Hair, own(artHair(info.hairColor, info.hairTip))),
-    add(own(mergeGeometries(gear.map((k) => g[k]))), toonPalette()),
-    add(g.Jersey, own(toonTextured(map.jersey))),
-    add(g.Shorts, own(toonTextured(map.shorts))),
-    add(shell, outlineMaterial(0.0030, true)),
-  ];
-  for (const m of meshes) { m.layers.set(DETAIL_LAYER); m.visible = false; }
+  const face = own(artFace(map.face, map.mask, info.skin, mood, gaze));
+  const cloth = own(artSurface(map.body, [0.66, 0.60, 0.72], [0.74, 0.70, 0.82], 0.35));
+  const hair = own(artSurface(map.hair, [0.82, 0.62, 0.68], [0.86, 0.74, 0.82], 0.35));
+  hair.side = THREE.DoubleSide;
+  cloth.side = THREE.DoubleSide; // 手抬起來時會從袖口、腋下看到內側
+  const solid = [add(G.FaceFar, face), add(G.OutfitFar, cloth), add(G.HairFar, hair), add(G.smallFar, toonPalette())];
+  const outline = add(G.shellFar, outlineMaterial(0.0036, true));
+  const near = [add(G.Face, face), add(G.Outfit, cloth), add(G.Hair, hair), add(G.small, toonPalette()), add(G.shell, outlineMaterial(0.0024, true))];
+  for (const m of near) { m.layers.set(DETAIL_LAYER); m.visible = false; }
 
   const toRest = skeleton.boneInverses[skeleton.bones.indexOf(bones.Head)].clone().invert();
   const m4 = new THREE.Matrix4(), v = new THREE.Vector3(), aim = new THREE.Vector2();
   return {
-    maps: Object.values(map),
-    set visible(on) { for (const m of meshes) m.visible = on; },
-    update(dt, time, name, lookAt) {
-      mood.value = MOODS.indexOf(name);
-      aim.set(0, 0);
-      if (lookAt) {
-        v.copy(lookAt).applyMatrix4(m4.copy(bones.Head.matrixWorld).invert()).applyMatrix4(toRest);
-        const o = gazeOffset(v);
-        aim.set(o.x * 0.075, -o.y * 0.06);
-      }
-      aim.x += Math.sin(time * 1.7) * 0.0012;
-      gaze.value.lerp(aim, 1 - Math.exp(-dt * 20));
+    solid, outline, shadow: G.shadow,
+    fine: {
+      maps: Object.values(map),
+      set visible(on) { for (const m of near) m.visible = on; },
+      update(dt, time, name, lookAt) {
+        mood.value = MOODS.indexOf(name);
+        aim.set(0, 0);
+        if (lookAt) {
+          v.copy(lookAt).applyMatrix4(m4.copy(bones.Head.matrixWorld).invert()).applyMatrix4(toRest);
+          const o = gazeOffset(v);
+          aim.set(o.x * 0.075, -o.y * 0.06);
+        }
+        aim.x += Math.sin(time * 1.7) * 0.0012;
+        gaze.value.lerp(aim, 1 - Math.exp(-dt * 20));
+      },
     },
   };
 }

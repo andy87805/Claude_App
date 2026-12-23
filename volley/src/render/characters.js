@@ -5,7 +5,7 @@ import { loadPlayerModel, cloneSkeleton, toned } from './player-model.js';
 import { createAnimator } from './animator.js';
 import { toonTextured, toonPalette, toonHair, outlineMaterial } from './toon.js';
 import { createHeroBody } from './hero.js';
-import { createArtBody } from './hero-art.js';
+import { createArtLook } from './hero-art.js';
 import { nearDetail } from './hero-logic.js';
 import { SHADOW_LAYER, DETAIL_LAYER, REFLECT_LAYER } from './layers.js';
 import { faceTexture, jerseyTexture, shortsTexture, MOODS } from './outfit.js';
@@ -24,18 +24,11 @@ const TAIL_OF = { pony: ['Pony'], side: ['Side'], twin: ['TwinL', 'TwinR'], wave
 export function createCharacter(model, { style, info, hero = null }) {
   const root = new THREE.Group();
   root.name = info.name;
-  const { root: hips, skeleton, bones } = cloneSkeleton(model.skeleton);
+  const { root: hips, skeleton, bones } = cloneSkeleton(hero?.art ? hero.skeleton : model.skeleton); // 穿自己衣服的角色有自己的身材，骨頭名稱與方向相同
   root.add(hips);
   root.scale.setScalar(info.height * 1.03);
-  const parts = model.styles[info.hair];
-  const colors = {
-    Head: info.skin, Arms: info.skin, Legs: info.skin, Face: info.skin, Collar: style.trim, Kneepad: style.pad, Socks: style.socks,
-    Shoe: style.shoe, Sole: style.sole, Jersey: style.jersey, Shorts: style.shorts, Hair: info.hairColor, Tie: style.accent,
-  };
   const owned = []; // 這個角色專屬、dispose 時要釋放的資源
   const own = (x) => { owned.push(x); return x; };
-  const faceMaps = MOODS.map((m) => own(faceTexture(info, m, hero?.art)));
-  const faces = Object.fromEntries(MOODS.map((m, i) => [m, own(toonTextured(faceMaps[i], { edge: -0.5, rim: 0.2 }))]));
   const solid = []; // 會出現在地板倒影裡的網格
   const add = (geo, mat) => {
     const m = new THREE.SkinnedMesh(geo, mat);
@@ -44,20 +37,14 @@ export function createCharacter(model, { style, info, hero = null }) {
     root.add(m);
     return m;
   };
-  const face = add(model.face, faces.normal);
-  solid.push(
-    face,
-    add(own(toned(parts.flat, colors)), toonPalette()),
-    add(model.jersey, own(toonTextured(own(jerseyTexture(style, info))))),
-    add(model.shorts, own(toonTextured(own(shortsTexture(style, info))))),
-    add(parts.hair, own(toonHair(info.hairColor, info.hairTip))),
-  );
-  const outline = add(own(toned(parts.shell, colors)), outlineMaterial(0.0036, true));
+  const ctx = { style, info, bones, skeleton, add, own };
+  const look = hero?.art ? createArtLook(hero, ctx) : createPlainLook(model, ctx, hero);
+  const { outline, fine } = look;
+  solid.push(...look.solid);
   outline.layers.set(DETAIL_LAYER);
-  const fine = hero && (hero.art ? createArtBody : createHeroBody)(hero, { style, info, bones, skeleton, add, own });
   let near = false;
   // 影子用低面數替身，只有燈光的攝影機看得到
-  const shadow = add(parts.shadow, SHADOW_MATERIAL);
+  const shadow = add(look.shadow, SHADOW_MATERIAL);
   shadow.castShadow = true;
   shadow.layers.set(SHADOW_LAYER);
 
@@ -67,7 +54,7 @@ export function createCharacter(model, { style, info, hero = null }) {
   let blink = 1 + (seed % 5) * 0.7;
 
   return {
-    root, bones, face, faceMaps: [...faceMaps, ...(fine?.maps ?? [])], animator: anim,
+    root, bones, faceMaps: [...(look.maps ?? []), ...(fine?.maps ?? [])], animator: anim,
     hasDetail: !!fine,
     get near() { return near; },
     /** 依鏡頭距離切換精細模型；limit 公尺內使用 */
@@ -75,7 +62,6 @@ export function createCharacter(model, { style, info, hero = null }) {
       outline.visible = lined;
       if (!fine) return;
       near = nearDetail(d, near, limit);
-      bones.Head.scale.setScalar(hero.art && !near ? 1.08 : 1); // 她的精細版頭比較大，遠處的模型跟著放大，切換才不明顯
       fine.visible = near;
       outline.visible = lined && !near;
     },
@@ -92,8 +78,8 @@ export function createCharacter(model, { style, info, hero = null }) {
       if (blink < -0.12) blink = 1.6 + ((seed * 7 + Math.floor(time * 3)) % 9) * 0.35;
       let mood = extra.mood === 'cheer' ? 'happy' : extra.mood === 'sad' ? 'sad' : extra.attacking || extra.anticipate || p.state === 'dive' ? 'focus' : 'normal';
       if (blink < 0 && mood !== 'happy') mood = 'blink';
-      face.material = faces[mood];
-      if (near) fine.update(dt, time, mood, extra.lookAt);
+      look.setMood?.(mood);
+      if (near || hero?.art) fine.update(dt, time, mood, extra.lookAt);
     },
     dispose() {
       anim.dispose();
@@ -102,5 +88,31 @@ export function createCharacter(model, { style, info, hero = null }) {
       for (const o of owned) o.dispose();
       owned.length = 0;
     },
+  };
+}
+
+/** 一般球員：共用的身體與球衣，臉是畫在貼圖上的表情 */
+function createPlainLook(model, ctx, hero) {
+  const { style, info, add, own } = ctx;
+  const parts = model.styles[info.hair];
+  const colors = {
+    Head: info.skin, Arms: info.skin, Legs: info.skin, Face: info.skin, Collar: style.trim, Kneepad: style.pad, Socks: style.socks,
+    Shoe: style.shoe, Sole: style.sole, Jersey: style.jersey, Shorts: style.shorts, Hair: info.hairColor, Tie: style.accent,
+  };
+  const maps = MOODS.map((m) => own(faceTexture(info, m)));
+  const faces = Object.fromEntries(MOODS.map((m, i) => [m, own(toonTextured(maps[i], { edge: -0.5, rim: 0.2 }))]));
+  const face = add(model.face, faces.normal);
+  const solid = [
+    face,
+    add(own(toned(parts.flat, colors)), toonPalette()),
+    add(model.jersey, own(toonTextured(own(jerseyTexture(style, info))))),
+    add(model.shorts, own(toonTextured(own(shortsTexture(style, info))))),
+    add(parts.hair, own(toonHair(info.hairColor, info.hairTip))),
+  ];
+  return {
+    solid, maps, shadow: parts.shadow,
+    outline: add(own(toned(parts.shell, colors)), outlineMaterial(0.0036, true)),
+    fine: hero && createHeroBody(hero, ctx),
+    setMood(mood) { face.material = faces[mood]; },
   };
 }

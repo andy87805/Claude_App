@@ -13,15 +13,8 @@ const cache = new Map();
 const asset = (p) => new URL(`../../assets/${p}`, import.meta.url).href;
 const image = async (p) => { const im = new Image(); im.src = asset(p); await im.decode(); return im; };
 
-async function loadParts(id) {
-  const gltf = await new GLTFLoader().loadAsync(asset(`models/hero_${id}.glb`));
-  const parts = {};
-  gltf.scene.traverse((o) => { if (o.isSkinnedMesh) parts[o.material.name] = o.geometry; });
-  return parts;
-}
-
-// 手繪五官的角色：自己的頭，身體與球衣共用 body 指的模型
-const ART = { mione: { body: 'aoi', own: ['Head', 'Lid', 'Lash', 'Brow', 'Teeth', 'Tongue', 'Eyes', 'Hair', 'Tie'] } };
+// 穿自己衣服的角色（見 hero-art.js）要另外讀的貼圖
+const ART = { mione: ['face', 'mask', 'body', 'hair'] };
 
 /** 讀取 assets/models/hero_<id>.glb，只載入一次 */
 export function loadHero(id) {
@@ -29,11 +22,12 @@ export function loadHero(id) {
   return cache.get(id);
 }
 async function load(id) {
-  const a = ART[id];
-  if (!a) return { id, parts: await loadParts(id) };
-  const [parts, body, face, mask] = await Promise.all([loadParts(id), loadHero(a.body), image(`textures/${id}_face.webp`), image(`textures/${id}_mask.webp`)]);
-  const shared = Object.fromEntries(Object.entries(body.parts).filter(([k]) => !a.own.includes(k)));
-  return { id, parts: { ...shared, ...parts }, art: { face, mask } };
+  const names = ART[id] ?? [];
+  const [gltf, ...images] = await Promise.all([new GLTFLoader().loadAsync(asset(`models/hero_${id}.glb`)), ...names.map((n) => image(`textures/${id}_${n}.webp`))]);
+  const hero = { id, parts: {} };
+  gltf.scene.traverse((o) => { if (o.isSkinnedMesh) { hero.parts[o.material.name] = o.geometry; hero.skeleton ??= o.skeleton; } });
+  if (names.length) hero.art = Object.fromEntries(names.map((n, i) => [n, images[i]]));
+  return hero;
 }
 
 const FACE_BITS = ['Lid', 'Lash', 'Brow', 'Teeth', 'Tongue'];

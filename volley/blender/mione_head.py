@@ -36,16 +36,6 @@ def skull(q):
     return smin(d, ellipsoid(q, (0, 146.35, 8.55), (0.42, 0.40, 0.52)), 0.9)  # 小小的鼻尖
 
 
-def head(p):
-    q = B.mirror(p)
-    d = skull(q)
-    d = smin(d, cone(q, (0, 143.5, -2.2), (0, 130, -3.8), 2.75, 3.2), 0.9)  # 脖子
-    d = smin(d, cone(q, (0, 129.5, -3.6), (9, 126.5, -4.6), 4.0, 3.6), 3.6)
-    r = np.linalg.norm((q - np.array([0, 132.6, -2.4])) / np.array([1, 0.72, 1]), axis=-1)
-    hide = np.where(q[..., 1] < 134, B.jersey_solid(q, False) + 0.25 + 1.0 * sstep(5.2, 6.6, r), -9.0)
-    return smax(smax(d, hide, 0.3), -(q[..., 1] - 126.5), 0.3)
-
-
 def _front():
     xs, ys, zs = np.arange(0, 9.01, 0.15), np.arange(138, 162.01, 0.15), np.arange(12, -4, -0.1)
     d = skull(np.stack(np.meshgrid(xs, ys, zs, indexing="ij"), -1)) < 0
@@ -54,23 +44,6 @@ def _front():
 
 _F = _front()
 front = lambda x, y: float(_F([[min(abs(x), 9), np.clip(y, 138, 162)]])[0])
-
-
-def face(tris=9000, step=0.17):
-    """回傳 dict(v, n, f, uv, mask)；mask：1＝貼五官的正面"""
-    v, f = mesh(head, (-9, 125.5, -10), (9, 161.5, 10.5), step)
-    v, f = decimate(v, f, tris)
-    n = grad_normals(head, v, 0.35)
-    # 臉的明暗要乾淨：正面混入平滑的蛋形法線
-    p = (v - np.array([0, 149.2, -1.5])) / np.array([7.4, 11.0, 9.0]) ** 2
-    p /= np.linalg.norm(p, axis=1, keepdims=True)
-    k = (sstep(0.5, 4.5, v[:, 2]) * sstep(140.9, 142.4, v[:, 1]))[:, None] * 0.85
-    n = n * (1 - k) + p * k
-    n /= np.linalg.norm(n, axis=1, keepdims=True)
-    px = 431.3 + v[:, 0] / (U * FEAT)
-    py = EYE_PX + 6 - (v[:, 1] - (EYE_Y - 6 * U)) / (U * FEAT)
-    uv = np.stack([(px - BOX[0]) / BOX[2], (py - BOX[1]) / BOX[2]], 1)
-    return dict(v=v, n=n, f=f, uv=uv, mask=sstep(1.0, 3.0, v[:, 2]))
 
 
 # ── 頭髮 ──
