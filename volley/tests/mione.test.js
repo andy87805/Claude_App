@@ -90,3 +90,14 @@ test('五官比例：以立繪圖層量到的位置為準，側面也要對', ()
   const bangs = Math.max(...points('Hair').filter((p) => Math.abs(p[0]) < 6 && p[1] > 144 && p[1] < 151).map((p) => p[2]));
   assert.ok(bangs < tip[2] + 0.6, `瀏海凸出鼻尖 ${(bangs - tip[2]).toFixed(2)}`);
 });
+
+test('長髮照四視圖的輪廓：兩側捲髮張開、後髮及腰、遠近兩版一致', () => {
+  const b = readFileSync(url('models/hero_mione.glb')), len = b.readUInt32LE(12), doc = JSON.parse(b.toString('utf8', 20, 20 + len));
+  for (const name of ['Hair', 'HairFar']) {
+    const mesh = doc.nodes.find((n) => n.name === name).mesh, acc = doc.accessors[doc.meshes[mesh].primitives[0].attributes.POSITION];
+    const [x0, y0, z0] = acc.min.map((v) => v * 100), [x1, y1] = acc.max.map((v) => v * 100);
+    assert.ok(x1 > 24 && x0 < -24 && x1 < 32 && x0 > -32, `${name} 左右 ${x0.toFixed(1)}～${x1.toFixed(1)}`);
+    assert.ok(y0 > 90 && y0 < 102 && y1 > 162 && y1 < 165.5, `${name} 上下 ${y0.toFixed(1)}～${y1.toFixed(1)}`);
+    assert.ok(z0 < -20 && z0 > -32, `${name} 後面 ${z0.toFixed(1)}`);
+  }
+});

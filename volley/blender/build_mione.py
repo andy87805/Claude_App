@@ -18,6 +18,7 @@ from scipy.sparse.linalg import spsolve
 from scipy.spatial import cKDTree
 
 import body as B
+import mione_tress
 from glb import Glb
 from sdf import decimate, sstep
 from skeleton import J, NAMES, PARENT, POS, ROT, quat
@@ -238,7 +239,7 @@ def body(tris):
     px, py = (v[:, 0] + 0.9) / C + 432, 1114 - v[:, 1] / C
     col = skin[np.clip((py - BB[1]) * 1.5, 0, 1379).astype(int), np.clip((px - BB[0]) * 1.5, 0, 959).astype(int)]
     t = (np.abs(v[:, 0]) - 13) * np.cos(ARM) - (v[:, 1] - 120) * np.sin(ARM)
-    hand = (t > 43.6) | ((t > 38) & (col[:, 0] - col[:, 2] > 38) & (col[:, 0] > 200))
+    hand = t > 34.6  # 雕刻的袖口很碎，換成 cuffs()
     hand &= (np.abs(v[:, 0]) > 30) & (v[:, 1] > 70)
     # 雕刻把兩隻鞋底連成一片，中間剪開
     nape = (v[:, 1] > np.where(np.hypot(v[:, 0], v[:, 2] + 1) < 5.0, 134.4, 135.6)) & (np.hypot(v[:, 0], v[:, 2] + 1) < 7.6)  # 雕刻的脖子很碎，換成 neck()
@@ -262,7 +263,7 @@ def body(tris):
     c = v[f].mean(1)
     zf, zb = depth(c, 1, 0.6), depth(c, -1, 0.6)
     lapel = (np.abs(c[:, 0]) < 13.5) & (c[:, 2] > 3.5) & (c[:, 1] > 88) & (c[:, 1] < 131)  # 帽子內裡與領片翻得很側，仍取正面的顏色
-    front = smooth_faces(lapel | (fn[:, 2] > np.where(c[:, 1] < 16, 0.0, 0.28)), f, len(v), 3) > 0.5
+    front = smooth_faces(lapel | (fn[:, 2] > np.where(c[:, 1] < 16, 0.0, np.where((c[:, 1] > 54) & (c[:, 1] < 78) & (np.abs(c[:, 0]) > 13), 0.62, 0.28))), f, len(v), 3) > 0.5
     outward = c[:, 0] * fn[:, 0] + c[:, 2] * fn[:, 2] > 0
     gap = np.where(c[:, 1] < 74, 1.0, 2.2)
     hidden = np.where(front, c[:, 2] < zf - gap, c[:, 2] > zb + gap) & outward & (np.abs(c[:, 0]) < np.where(c[:, 1] < 74, 17, 10.5)) & (c[:, 1] > 54) & (c[:, 1] < 124)
@@ -280,14 +281,14 @@ def body(tris):
     far = np.zeros((52, 60))
     np.maximum.at(far, (i[low], j[low]), rad[low])
     under = rad < far[i, j] - 1.0
-    pick = np.where(low & outward & under, 2, pick)
+    pick = np.where(low & outward & under, np.where(front | (c[:, 1] > 68), 2, 1), pick)   # 背面的裙子就畫在背面那一格
     thigh = leg[f].all(1) & (c[:, 1] > 53)
     pick = np.where((low & ~outward & ((c[:, 1] < 64) | under)) | thigh, 3, pick)
     spot = lambda x, y: np.array([((x + 0.9) / C + 432 - BB[0]) / BB[2], (1114 - y / C - BB[1]) / BB[3]])
     ring = np.hypot(c[:, 0], c[:, 2] + 2)
     pick = np.where((c[:, 1] > 126) & (ring < 7.2), 0, pick)                                   # 高領一圈都是毛衣的顏色
     pick = np.where((c[:, 1] > 129) & (ring > 8) & (np.abs(c[:, 0]) < 12) & ~outward & (pick == 1), 3, pick)  # 帽子內裡
-    plain = np.where(leg[:, None], spot(7.0, 36), np.where(v[:, 1:2] > 110, spot(-9.0, 126), spot(-9.0, 60)))  # 褲襪的顏色／裙子暗處的顏色
+    plain = np.where(leg[:, None], spot(7.0, 51), np.where(v[:, 1:2] > 110, spot(-9.0, 126), spot(-9.0, 60)))  # 褲襪的顏色／裙子暗處的顏色
     src, f, uv = corner_uv(r, f, [(q + [k, 0]) / [3, 1] for q, k in ((uv, 0), (uv, 1), (uv, 2), (plain, 0))], pick)
     shade = 1 - sstep(0.52, 0.86, ao)
     return dict(v=r[src], n=rn[src], f=f, uv=uv, w=w[src], ao=0.35 + 0.65 * shade[src])
@@ -375,7 +376,7 @@ def bangs(fc, step=0.3):
     Z = Z * (1 - hug) + (gaussian_filter(skin, 1.5) + 0.3 + 0.35 * np.clip(S / 1.0, 0, 1)) * hug
     saw = 140.2 + 3.4 * np.abs(((np.abs(X) - 6.1) / 1.7) % 1 - 0.5)  # 髮尾分成一撮一撮的尖端
     edge = np.minimum(S, (Y - saw) * 0.5)
-    limit = lambda y: 11.9 - 2.1 * sstep(146.0, 147.5, y)  # 太陽穴以上交給往後梳的髮束
+    limit = lambda y: 11.2 + 0 * y  # 太陽穴以上交給往後梳的髮束
     rim = np.minimum(158 - Y, limit(Y) - np.abs(X)) - 0.05               # 和頭頂、側髮的接縫：沉進去
     Z = Z + 0.15 - 0.6 * (1 - sstep(0.0, 1.2, rim))
     field = np.minimum(edge, rim)
@@ -434,7 +435,7 @@ def bangs(fc, step=0.3):
     uv[len(verts):] = np.tile(np.stack([np.full(m, (2 + 0.375) / 3), (163.5 - verts[u, 1]) / 66], 1), (2, 1))  # 邊緣用髮束的漸層色，不沾到描線
     ao = np.concatenate([np.ones(len(verts) + m), np.full(m, 0.5)])
     # 太陽穴一帶是側面，正面的線條投影過去會拉長成色塊：改用去掉描線的那一格
-    far = (np.abs(v[f][:, :, 0]).mean(1) > 7.6) & (v[f][:, :, 1].mean(1) > 146) & (f.max(1) < len(verts))
+    far = (np.abs(v[f][:, :, 0]).mean(1) > 7.6) & (f.max(1) < len(verts))
     pick, inv = np.unique(f[far], return_inverse=True)
     f[far] = inv.reshape(-1, 3) + len(v)
     v, n, uv, ao = np.concatenate([v, v[pick]]), np.concatenate([n, n[pick]]), np.concatenate([uv, uv[pick] + [1 / 3, 0]]), np.concatenate([ao, ao[pick]])
@@ -474,12 +475,14 @@ def front_hair(tris):
     skin = look(xy) & (sink > 0.97) & front
     skin |= (v[:, 1] < 141) & (np.abs(v[:, 0]) < 6.0) & (v[:, 2] < 8.6) & (v[:, 2] > -7)
     # 瀏海由 bangs() 接手、側面往下由 side_hair() 接手，雕刻只留頭頂
-    skin |= (v[:, 1] < 147) | ((np.abs(v[:, 0]) < 11.0) & (v[:, 1] < 157) & (v[:, 2] > 2))
+    skin |= (v[:, 2] < -1.5) | (v[:, 1] < 147) | ((np.abs(v[:, 0]) > 7.5) & (v[:, 1] < 154.5)) | ((np.abs(v[:, 0]) < 11.0) & (v[:, 1] < 157) & (v[:, 2] > 2))
     f = drop_islets(f[~skin[f].any(1)], len(v), 260)
     f, v, xy, ao = compact(f, v, xy, ao)
     v = smooth_border(v, f)
     v, f, xy, ao = reduce_to(v, f, tris, xy, ao)
     v[:, 0] *= 1 - 0.09 * (1 - sstep(2.0, 4.5, v[:, 2])) * (1 - sstep(150, 156, v[:, 1]))  # 太陽穴收進側髮底下
+    tuck = (np.abs(v[:, 0]) > 7) & (v[:, 1] < 157.5)   # 切口往裡收，不露出碎邊
+    v[tuck, 0] *= 1 - 0.2 * (1 - sstep(154, 157.5, v[tuck, 1]))
     beam = (v[:, 1] > 149.5) & (v[:, 1] < 156) & (v[:, 0] > 9.6)  # 髮夾的光束被雕成小突起，壓回去
     v[beam, 0] = 9.6 + (v[beam, 0] - 9.6) * 0.35
     lock = sstep(8.5, 11.5, v[:, 2] + (138 - v[:, 1]) * 0.12) * (np.abs(v[:, 0]) < 15.5) * (v[:, 1] < 141)
@@ -491,162 +494,6 @@ def front_hair(tris):
     n = normals(v, f)
     src, f, uv = corner_uv(v, f, [base / [3, 1], (base + [1, 0]) / [3, 1]], np.where(seen, 0, 1))
     return dict(v=v[src], n=n[src], f=f, uv=uv, w=hair_weights(v, lock)[src], ao=0.55 + 0.45 * (1 - sstep(0.55, 0.92, ao[src])))
-
-
-def outline_radius(solid):
-    """後髮外形（極座標半徑），推到外套與連帽外面。回傳函式 r(y, 角度)"""
-    env = np.load(os.path.join(SCULPT, "mione_hair.npz"))["env"].astype(float)
-    ys, th = np.arange(98, 98 + len(env)), np.linspace(-2.3, 2.3, env.shape[1])
-    flare = env[112 - 98].copy()
-    for i, y in enumerate(ys):
-        if y < 112:
-            env[i] = flare * (1 + 0.004 * (112 - y))
-    env = np.where(np.abs(th)[None] > 1.45, env[:, [np.argmin(np.abs(np.abs(th) - 1.45))]], env)
-    q = solid[(np.abs(solid[:, 0]) < 17) & (solid[:, 1] > 96) & (solid[:, 1] < 137)]
-    a = np.arctan2(q[:, 0], -(q[:, 2] - 1.0))
-    need = np.zeros_like(env)
-    i, j = np.rint(q[:, 1] - 98).astype(int), np.rint((a + 2.3) / (th[1] - th[0])).astype(int)
-    ok = (i >= 0) & (i < len(ys)) & (np.abs(a) < 1.5)
-    np.maximum.at(need, (i[ok], j[ok]), np.hypot(q[ok, 0], q[ok, 2] - 1.0) + 1.5)
-    env = gaussian_filter(np.maximum(env, gaussian_filter(need, 1.0)), (2.2, 2.0))
-    env = np.minimum(env, np.sqrt(np.maximum(139 - np.maximum(ys - 151.8, 0) ** 2, 1))[:, None] + 60 * (ys < 154)[:, None])  # 頭頂是圓的
-    keep = ys <= 162
-    ys, env = np.append(ys[keep], 163.6), np.vstack([env[keep], np.full(env.shape[1], 1.0)])
-    return RegularGridInterpolator((ys, th), env, bounds_error=False, fill_value=None)
-
-
-def back_hair(radius, rows=30, cols=6, under=True):
-    """背後的長捲髮：底層一片＋三層髮束，沿著外形走，髮尾收尖上翹"""
-    rng = np.random.default_rng(21)
-    V, F, UV, AO = [], [], [], []
-    total = 0
-    R = lambda y, a: radius(np.stack([np.broadcast_to(y, np.shape(a)), a], -1))
-
-    def add(v, uv, ao, nr, nc):
-        nonlocal total
-        g = np.arange(nr * nc).reshape(nr, nc)
-        a, b, c, d = g[:-1, :-1].ravel(), g[:-1, 1:].ravel(), g[1:, :-1].ravel(), g[1:, 1:].ravel()
-        F.append(np.concatenate([np.stack([a, c, b], 1), np.stack([b, c, d], 1)]) + total)
-        V.append(v), UV.append(uv), AO.append(ao)
-        total += nr * nc
-
-    if under:
-        ys, a = np.concatenate([np.linspace(163.2, 150, 7), np.linspace(147, 110, 14)]), np.linspace(-1.3, 1.3, 19)
-        Y, A = np.meshgrid(ys, a, indexing="ij")
-        Y = Y + (1 - sstep(110, 125, Y)) * (3.2 * (np.arange(len(a)) % 2) + 5 * np.abs(a) ** 3 / 2.2)  # 下緣不要平切
-        r = R(Y, A) - 1.0
-        add(np.stack([r * np.sin(A), Y, 1.0 - r * np.cos(A)], -1).reshape(-1, 3), np.stack([np.broadcast_to((a * 2.2) % 1 * 0.2 + 0.4, Y.shape), (163.5 - Y) / 66], -1).reshape(-1, 2), np.full(Y.size, 0.5), len(ys), len(a))
-    #         束數 起點   髮尾範圍        浮起  厚   寬
-    layers = [(13, 162.6, (99.5, 103.5), -0.35, 0.9, 0.86), (14, 163.0, (103.5, 109.5), 0.25, 1.0, 0.80), (9, 163.1, (114, 122), 0.85, 0.9, 0.62)]
-    for li, (count, y0, ends, off, thick, wide) in enumerate(layers):
-        span = 1.36 if li < 2 else 1.12
-        for i in range(count):
-            a0 = -span + 2 * span * (i + 0.5) / count + rng.uniform(-0.02, 0.02)
-            y1 = rng.uniform(*ends)
-            t = np.linspace(0, 1, rows) ** 1.35  # 頭頂彎得急，多放幾段
-            y = y0 + (y1 - y0) * t
-            free = 1 - sstep(118, 140, y)
-            phase = a0 * 2.1 + li * 1.3 + rng.uniform(-0.35, 0.35)
-            r0 = R(y, np.full(rows, a0))
-            sway = 1.9 * free * np.sin(phase + (140 - y) * 0.235)
-            curl = np.sign(np.sin(phase * 3 + i)) * 2.6 * np.clip((t - 0.84) / 0.16, 0, 1) ** 1.6
-            a = a0 + (sway + curl) / np.maximum(r0, 4)
-            half = wide * span / count * r0 * (1.25 - 0.25 * free) * (1 - np.clip((t - 0.66) / 0.34, 0, 1) ** 1.7 * 0.96)
-            lift = off + 0.55 * free * np.cos(phase + (140 - y) * 0.235) + 1.6 * np.clip((t - 0.86) / 0.14, 0, 1) ** 2
-            u = np.linspace(-1, 1, cols)
-            A = a[:, None] + u[None] * (half / np.maximum(r0, 1))[:, None]
-            Y = np.broadcast_to(y[:, None], A.shape) - 0.0
-            r = R(Y, A) + lift[:, None] + thick * (1 - u[None] ** 2) * np.minimum(1, half / 1.2)[:, None] - 0.45 * u[None] ** 4
-            r = np.maximum(r, 0.4)
-            var = rng.integers(0, 4)
-            uv = np.stack([np.broadcast_to((var + 0.5 + u * 0.47) / 4, Y.shape), (163.5 - Y) / 66], -1)
-            ao = np.clip(0.72 + 0.14 * li + 0.12 * (1 - u ** 2), 0, 1)
-            add(np.stack([r * np.sin(A), Y, 1.0 - r * np.cos(A)], -1).reshape(-1, 3), uv.reshape(-1, 2), np.broadcast_to(ao, Y.shape).ravel(), rows, cols)
-    v, f, uv, ao = np.concatenate(V), np.concatenate(F), np.concatenate(UV), np.concatenate(AO)
-    n = normals(v, f)
-    out = v - np.array([0, 0, 1.0])
-    out[:, 1] = np.maximum(v[:, 1] - 148, 0) * 0.9
-    flip = np.sum(n * out, 1).mean() < 0
-    if flip:
-        f, n = f[:, ::-1], -n
-    # 頭頂的光影照著整顆頭走，髮束的起伏只留一部分
-    out /= np.maximum(np.linalg.norm(out, axis=1, keepdims=True), 1e-6)
-    k = (0.35 + 0.35 * sstep(138, 156, v[:, 1]))[:, None]
-    n = n * (1 - k) + out * k
-    n /= np.linalg.norm(n, axis=1, keepdims=True)
-    uv[:, 0] = (uv[:, 0] * 0.998 + 0.001 + 2) / 3
-    return dict(v=v, n=n, f=f, uv=np.clip(uv, 0, 1), w=hair_weights(v, np.zeros(len(v))), ao=ao)
-
-
-def side_hair(radius, rows=24, ring=6):
-    """太陽穴往下的側髮與臉旁兩束：每束是一條扁的管子，沿曲線走、髮尾收尖捲起"""
-    rng = np.random.default_rng(5)
-    V, N, F, UV, AO, LOCK = [], [], [], [], [], []
-    total = 0
-
-    def strand(ctrl, w0, out, curl, lock, var):
-        nonlocal total
-        ctrl = np.array(ctrl, float)
-        s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(ctrl, axis=0), axis=1))]
-        t = np.linspace(0, 1, rows)
-        c = CubicSpline(s, ctrl)
-        p, T = c(t * s[-1]), c(t * s[-1], 1)
-        T /= np.linalg.norm(T, axis=1, keepdims=True)
-        n = np.stack([p[:, 0], np.zeros(rows), p[:, 2] + 1.0], 1) * (1 - lock) + np.array([np.sign(p[0, 0]) * 0.35, 0, 1.0]) * lock
-        n -= T * np.sum(n * T, 1, keepdims=True)
-        n /= np.linalg.norm(n, axis=1, keepdims=True)
-        w = np.cross(T, n)
-        tip = np.clip((t - 0.80) / 0.20, 0, 1) ** 1.6
-        roll = (138 - p[:, 1]) * 0.27 + var * 1.7  # 往下越來越明顯的波浪
-        free = 1 - sstep(116, 141, p[:, 1])
-        p = p + w * (1.05 * free * np.sin(roll))[:, None] + n * (0.55 * free * np.cos(roll))[:, None]
-        p = p + w * (curl * tip)[:, None] + n * (0.7 * tip * out)[:, None]
-        half = w0 * (0.55 + 0.45 * sstep(0, 0.3, t)) * (1 - np.clip((t - 0.55) / 0.45, 0, 1) ** 1.6 * 0.97)
-        a = np.linspace(0, 2 * np.pi, ring + 1)
-        ca, sa = np.cos(a), np.sin(a)
-        thick = np.minimum(half * 0.42, 0.75)
-        q = p[:, None] + w[:, None] * (half[:, None] * ca[None])[..., None] + n[:, None] * (thick[:, None] * sa[None])[..., None]
-        m = w[:, None] * (ca[None] / half[:, None])[..., None] + n[:, None] * (sa[None] / thick[:, None])[..., None]
-        m /= np.linalg.norm(m, axis=2, keepdims=True)
-        m = 0.7 * m + 0.5 * n[:, None] * np.sign(sa + 0.3)[None, :, None]
-        m /= np.linalg.norm(m, axis=2, keepdims=True)
-        g = np.arange(rows * (ring + 1)).reshape(rows, ring + 1)
-        A, B_, C_, D = g[:-1, :-1].ravel(), g[:-1, 1:].ravel(), g[1:, :-1].ravel(), g[1:, 1:].ravel()
-        f = np.concatenate([np.stack([A, B_, C_], 1), np.stack([B_, D, C_], 1)])
-        v = q.reshape(-1, 3)
-        if np.sum(normals(v, f) * m.reshape(-1, 3)) < 0:
-            f = f[:, ::-1]
-        V.append(v), N.append(m.reshape(-1, 3)), F.append(f + total)
-        UV.append(np.stack([np.broadcast_to((var + 0.5 + ca * 0.46) / 4, q.shape[:2]), (163.5 - q[..., 1]) / 66], -1).reshape(-1, 2))
-        AO.append(np.broadcast_to(0.80 + 0.2 * np.clip(sa, -1, 1), q.shape[:2]).ravel())
-        LOCK.append(np.full(len(v), lock))
-        total += len(v)
-
-    R = lambda y, a: float(radius(np.array([[y, a]]))[0])
-    for s in (1, -1):
-        # 側髮：角度 90 度是正側面，越大越靠前
-        for k, a in enumerate((1.56, 1.46, 1.36, 1.26, 1.16, 1.42, 1.22)):
-            up = 0.25 if k < 5 else 0.95
-            top = [(r * np.sin(a), y, 1.0 - r * np.cos(a)) for y, d in ((161.5, -1.3), (157, 0), (151, 0), (145, 0)) for r in [R(y, a) + up + d]]
-            j = rng.uniform(-1, 1, 6)
-            z = -0.9 * (k if k < 5 else (1.4, 3.4)[k - 5])
-            low = [(14.4 + 0.3 * j[0], 137, z - 0.5), (16.4 + 0.6 * j[1], 129, z - 5.4), (18.8 + 1.0 * j[2], 119, z - 8.6), (22.6 + 1.2 * j[3], 110.5, z - 8.8), (23.4 + 1.6 * j[4], 101.5 + 2.5 * abs(j[5]) + (7 if k > 4 else 0), z - 8.4)]
-            if k in (0, 5):  # 最前面兩束落在肩膀前方
-                low = [(13.2, 137, 4.6), (12.8 + k * 0.2, 129, 8.6), (13.6 + k * 0.2, 120, 11.6), (15.4 + k * 0.2, 111, 11.8), (14.8, 105 + k, 11.6)]
-            strand([(s * x, y, zz) for x, y, zz in top + low], (1.75, 1.8, 1.8, 1.8, 1.8, 1.25, 1.25)[k], 1, s * (2.6 if k % 2 else -2.2), 0.0, k % 4)
-        # 太陽穴：從頭頂往後梳，蓋住瀏海和側髮的接縫（正面的圖在這裡會被拉長），往後走才不會擋到眼睛
-        for k, (a0, a1, w0, up) in enumerate(((1.80, 1.62, 1.5, 0.45), (1.98, 1.70, 1.4, 0.35), (2.12, 1.80, 1.1, 0.25))):
-            path = [(r * np.sin(a), y, 1.0 - r * np.cos(a)) for y, t, d in ((161, 0, -1.2), (157, 0.2, 0), (152.5, 0.55, 0), (148, 0.95, 0), (143, 1.4, -0.1), (137, 1.9, -0.5)) for a in [a0 + (a1 - a0) * t] for r in [R(y, a) + up + d]]
-            strand([(s * x, y, z) for x, y, z in path], w0, 0, s * -0.6, 0.0, (k + 2) % 4)
-        for k, (path, w0) in enumerate((([(10.6, 153, 3.4), (10.5, 147, 1.4), (10.1, 141, 0.6), (9.5, 134.5, 0.8)], 1.5), ([(11.2, 153, 3.0), (11.3, 146, 0.2), (11.0, 139, -0.8), (10.6, 132, -0.8)], 1.9), ([(11.6, 152, 0.4), (11.6, 145, -1.0), (11.2, 138, -2.0), (10.8, 130, -3.0)], 1.9))):
-            strand([(s * x, y, z) for x, y, z in path], w0, 0, s * -0.8, 0.0, k)
-        # 臉旁兩束：從鬢角垂到外套前面
-        for k, (dx, w0, y1, c) in enumerate(((0, 1.55, 111.5, 1.9), (1.7, 1.05, 114.5, -1.8), (-1.3, 0.8, 118, -1.3))):
-            path = [(11.9 + dx * 0.2, 151, 1.0), (11.8 + dx * 0.3, 144, 0.2), (11.2 + dx * 0.6, 137, 1.4), (9.6 + dx, 129, 9.0), (9.7 + dx, 121, 15.4), (8.7 + dx * 1.2, y1, 16.3)]
-            strand([(s * x, y, z + 0.25 * k) for x, y, z in path], w0, 1, s * c, 1.0, (k + 1) % 4)
-    v, uv = np.concatenate(V), np.concatenate(UV)
-    uv[:, 0] = (uv[:, 0] * 0.998 + 0.001 + 2) / 3
-    return dict(v=v, n=np.concatenate(N), f=np.concatenate(F), uv=np.clip(uv, 0, 1), w=hair_weights(v, np.concatenate(LOCK)), ao=np.concatenate(AO))
 
 
 def face(step=0.42, cols=51):
@@ -734,6 +581,48 @@ def lower_face(fc):
     return dict(name="Skin", v=p, n=nn, f=f, w=w, ao=np.full(len(p), 0.8))
 
 
+def cuffs():
+    """大衣的白色反折袖口：外翻的一圈＋裡面看得到的厚度，加一顆銅釦"""
+    white, gold = np.array([902, 438]) / [2880, 1380], np.array([549, 317]) / [2880, 1380]
+    #         沿手臂  半徑
+    ring = [(46.6, 4.3), (46.1, 5.4), (46.5, 5.8), (49.5, 5.9), (52.5, 5.95), (54.6, 6.0), (55.1, 5.75), (55.0, 5.2), (53.5, 4.7), (50.0, 4.3)]
+    k, m = len(ring), 29
+    a = np.linspace(0, 2 * np.pi, m)
+    R, A = np.meshgrid(np.arange(k), a, indexing="ij")
+    x, r = np.array(ring)[R, 0], np.array(ring)[R, 1] * (1 + 0.012 * np.sin(3 * A + 1))
+    v = np.stack([x, 119.0 + r * 0.95 * np.cos(A), -0.2 + r * 0.92 * np.sin(A)], -1).reshape(-1, 3)
+    g = np.arange(k * m).reshape(k, m)
+    q, b, c, d = g[:-1, :-1].ravel(), g[:-1, 1:].ravel(), g[1:, :-1].ravel(), g[1:, 1:].ravel()
+    f = np.concatenate([np.stack([q, b, c], 1), np.stack([b, d, c], 1)])
+    n = normals(v, f)
+    n = n.reshape(k, m, 3)
+    n[:, 0] = n[:, -1] = n[:, 0] + n[:, -1]
+    n = (n / np.linalg.norm(n, axis=-1, keepdims=True)).reshape(-1, 3)
+    if np.sum(n[3 * m:4 * m, 1:] * (v[3 * m:4 * m, 1:] - [119.0, -0.2])) < 0:
+        f, n = f[:, ::-1], -n
+    ao = np.where(R < 7, 1.0, 0.55).ravel()
+    ao[:m] = 0.6
+    # 釦子：朝前的小圓餅
+    t = np.linspace(0, 2 * np.pi, 13)[:-1]
+    o = np.array([51.4, 119.6, 5.25])
+    rim = np.stack([0.85 * np.cos(t), 0.85 * np.sin(t), np.zeros(12)], 1)
+    bv = np.concatenate([o + rim, o + rim * 0.85 + [0, 0, 0.35], [o + [0, 0, 0.3]]])
+    i = np.arange(12)
+    j = (i + 1) % 12
+    bf = np.concatenate([np.stack([i, j, i + 12], 1), np.stack([j, j + 12, i + 12], 1), np.stack([i + 12, j + 12, np.full(12, 24)], 1)])
+    bn = np.concatenate([rim / 0.85 * 0.9 + [0, 0, 0.4], rim * 0.4 + [0, 0, 1], [[0, 0, 1.0]]])
+    bn /= np.linalg.norm(bn, axis=1, keepdims=True)
+    out = []
+    for s, S in ((1, "Left"), (-1, "Right")):
+        vv, nn = np.concatenate([v, bv]) * [s, 1, 1], np.concatenate([n, bn]) * [s, 1, 1]
+        ff = np.concatenate([f, bf + len(v)])
+        w = np.zeros((len(vv), len(NAMES)))
+        w[:, J[S + "ForeArm"]] = 1
+        uv = np.concatenate([np.tile(white, (len(v), 1)), np.tile(gold, (len(bv), 1))])
+        out.append(dict(v=vv, n=nn, f=ff if s > 0 else ff[:, ::-1], uv=uv, w=w, ao=np.concatenate([ao, np.ones(len(bv))])))
+    return join(out)
+
+
 def neck():
     """脖子：從高領裡面到下顎後面的一段圓柱，蓋掉雕刻在這裡的碎面"""
     a, ys = np.linspace(0, 2 * np.pi, 25), np.array([131.0, 133, 135, 137.5, 140.5])
@@ -780,12 +669,18 @@ def lock_texture(n=1100):
     return src, out
 
 
-def textures():
+def textures(tress):
     body_png = Image.open(os.path.join(SCULPT, "mione_body.png")).convert("RGB")
     body_png.save(os.path.join(ASSETS, "textures", "mione_body.webp"), quality=90, method=6)
     hair = np.array(Image.open(os.path.join(SCULPT, "mione_hair.png")).convert("RGB")).astype(float)
     _, locks = lock_texture(hair.shape[0])
-    Image.fromarray(np.hstack([hair, locks]).clip(0, 255).astype(np.uint8)).save(os.path.join(ASSETS, "textures", "mione_hair.webp"), quality=90, method=6)
+    # 太陽穴的底色：瀏海和頭頂兩片在這裡交接，用同一個漸層才看不出接縫
+    y = 163.5 - np.arange(hair.shape[0]) / hair.shape[0] * 66
+    k = (0.85 * sstep(136, 140, y) * (1 - sstep(153, 158, y)))[:, None] * sstep(6.8, 9.2, np.abs(((np.arange(1100) / 1100) * HB[2] + HB[0] - 432) * C))[None]
+    k = k[..., None]
+    tone = gaussian_filter1d(np.median(locks[:, 60:220], 1), 20, axis=0)[:, None]
+    hair[:, 1100:2200] = hair[:, 1100:2200] * (1 - k) + tone * k
+    Image.fromarray(np.vstack([np.hstack([hair, locks]), tress]).clip(0, 255).astype(np.uint8)).save(os.path.join(ASSETS, "textures", "mione_hair.webp"), quality=90, method=6)
 
 
 def join(parts):
@@ -822,14 +717,24 @@ def main():
         g.doc["nodes"][root]["children"].append(g.node(name=mat, mesh=g.mesh(mat, [g.primitive(g.material(mat), p["v"] / 100, p["n"], p["f"], uv=uv, joints=j, weights=q, color=c)]), skin=0))
 
     solid = np.load(os.path.join(SCULPT, "mione_body.npz"))["v"].astype(float)
-    radius = outline_radius(solid)
+
+    def mane(far, *others):
+        """整頭頭髮：貼圖上半是瀏海與頭頂，下半是長髮"""
+        parts, atlas = mione_tress.build(solid, np.concatenate([q["v"] for q in others]), far)
+        for q in others:
+            q["uv"] = q["uv"] * [1, 0.5]
+        for q in parts:
+            q["uv"] = q["uv"] * [1, 0.5] + [0, 0.5]
+            q["w"] = hair_weights(q["v"], q["lock"])
+        return join([*others, *parts]), atlas
     fc = face()
     add("Face", fc)
     sheet = bangs(fc)
     for name, p in hairpin(sheet):
         add(name, p)
-    add("Outfit", body(24000))
-    add("Hair", join([front_hair(4000), sheet, side_hair(radius), back_hair(radius)]))
+    add("Outfit", join([body(23000), cuffs()]))
+    hair, tress = mane(False, front_hair(4000), sheet)
+    add("Hair", hair)
     skin = {p["name"]: p for p in hands()}
     for p in skin.values():
         p["uv"] = np.zeros((len(p["v"]), 2))
@@ -838,13 +743,13 @@ def main():
     add("Arms", join([skin["Arms"], chin, neck()]))
     add("Nails", skin["Nails"])
     # 遠看用的低面數版（影子與倒影也用它）
-    add("OutfitFar", body(5200))
-    add("HairFar", join([front_hair(1400), bangs(fc, 0.6), side_hair(radius, 9, 3), back_hair(radius, rows=10, cols=3)]))
+    add("OutfitFar", join([body(4600), cuffs()]))
+    add("HairFar", mane(True, front_hair(1400), bangs(fc, 0.6))[0])
     add("FaceFar", face(1.3, 13))
     a = skin["Arms"]
     v, f, w = reduce_to(a["v"], a["f"], 1100, a["w"])
     add("ArmsFar", join([dict(v=v, n=normals(v, f), f=f, uv=np.zeros((len(v), 2)), w=w, ao=np.ones(len(v))), chin, neck()]))
-    textures()
+    textures(tress)
     out = os.path.join(ASSETS, "models", "hero_mione.glb")
     g.save(out)
     print(f"輸出 {os.path.normpath(out)} {os.path.getsize(out) / 1e6:.2f} MB，{count}，{time.time() - t0:.0f} 秒")

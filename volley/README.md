@@ -71,7 +71,7 @@ cd volley/blender
 python sample_mixamo.py   # 只有 Mixamo 動作檔有變時才需要
 python build_player.py    # → assets/models/player.glb
 python build_hero.py      # → assets/models/hero_aoi.glb（森澤 葵衣的精細版，約 30 秒）
-python build_mione.py     # → assets/models/hero_mione.glb與 mione_body/hair.webp（汐暮 澪音全身，約 10 秒；手取自 hero_aoi.glb，要先產生它）
+python build_mione.py     # → assets/models/hero_mione.glb與 mione_body/hair.webp（汐暮 澪音全身，約 15 秒；手取自 hero_aoi.glb，要先產生它）
 python build_arena.py     # → assets/models/arena.glb 與光照貼圖（約 5～10 分鐘；--quick 為試看品質）
 ```
 
@@ -83,8 +83,9 @@ python build_arena.py     # → assets/models/arena.glb 與光照貼圖（約 5�
 - `blender/`：產生球員與體育館的腳本。
 - 精細角色：`src/render/hero*.js` 與 `blender/hero_*.py`。靠近鏡頭時自動換上，遠處與地板倒影用一般模型；目前 7 號與 21 號有（`roster.js` 的 `hero` 欄位）。骨架改動後，`build_player.py`、`build_hero.py`、`build_mione.py` 要一起重跑。
 - 21 號汐暮 澪音穿自己的衣服，不用共用的球衣身體：近看、遠看、影子與倒影都來自 `hero_mione.glb`（`…Far` 是遠看版），有自己的身材，骨頭名稱與方向和大家相同所以動作通用。上色在 `src/render/hero-art.js`。
-  - 身體、頭頂的形狀來自 `blender/sculpt/`，由 `角色模型` 分支的 `live2d-mione/model3d/` 從她的立繪算出；臉、瀏海、側髮、後髮與髮夾由 `blender/build_mione.py` 產生。
-  - 五官是手繪貼圖（`mione_face.webp`、`mione_mask.webp`），由同一分支的 `live2d-mione/tools/face-atlas.mjs` 輸出，所以表情和視線都會動。
+  - 身體、頭頂的形狀來自 `blender/sculpt/`，由 `角色模型` 分支的 `live2d-mione/model3d/` 從她的立繪算出；臉、瀏海、袖口與髮夾由 `blender/build_mione.py` 產生。
+  - 長髮是 `blender/mione_tress.py`：照四視圖的輪廓彎出曲面，貼上四視圖與立繪畫的髮絲（`sculpt/mione_tress_*.png`），髮尾沿畫好的捲度裁切。大衣、裙子、褲襪與靴子的背面也取自四視圖。這些素材由 `角色模型` 分支的 `model3d/game/sheet_*.py` 切出來。
+  - 五官是程式畫的貼圖（`mione_face.webp`、`mione_mask.webp`）：`node tools/face-paint.mjs`，所以表情和視線都會動。
 - `src/ui/`、`src/input/`：選單、HUD、鍵盤滑鼠。
 - `vendor/three/`：three.js 0.186.1（用 `tools/vendor.sh` 更新）。
 
