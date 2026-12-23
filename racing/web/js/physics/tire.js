@@ -41,7 +41,7 @@ export class TireModel {
 
     const sx = this.slipRatio / p.peakSlipRatio;
     const sy = Math.tan(this.slipAngle) / Math.tan(p.peakSlipAngle);
-    const s = Math.hypot(sx, sy);
+    const s = Math.sqrt(sx * sx + sy * sy);
     this.combinedSlip = s;
     if (s < 1e-6) { this.fx = this.fy = 0; return; }
 

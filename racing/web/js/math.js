@@ -16,12 +16,27 @@ export class V3 {
   cross(v) {
     return new V3(this.y * v.z - this.z * v.y, this.z * v.x - this.x * v.z, this.x * v.y - this.y * v.x);
   }
-  len() { return Math.hypot(this.x, this.y, this.z); }
+  // 以下幾個把結果寫進自己（不產生新物件）：物理每秒跑 240 步，暫存向量太多會讓瀏覽器頻繁回收記憶體而卡頓
+  setSub(a, b) { this.x = a.x - b.x; this.y = a.y - b.y; this.z = a.z - b.z; return this; }
+  setMul(a, s) { this.x = a.x * s; this.y = a.y * s; this.z = a.z * s; return this; }
+  setCross(a, b) {
+    const x = a.y * b.z - a.z * b.y, y = a.z * b.x - a.x * b.z, z = a.x * b.y - a.y * b.x;
+    this.x = x; this.y = y; this.z = z; return this;
+  }
+  inorm() { const l = this.len(); return l > 1e-9 ? this.imul(1 / l) : this.set(0, 0, 0); }
+  len() { return Math.sqrt(this.x * this.x + this.y * this.y + this.z * this.z); } // Math.hypot 每次呼叫都會產生垃圾
   len2() { return this.x * this.x + this.y * this.y + this.z * this.z; }
   norm() { const l = this.len(); return l > 1e-9 ? this.mul(1 / l) : new V3(); }
   lerp(v, t) { return new V3(this.x + (v.x - this.x) * t, this.y + (v.y - this.y) * t, this.z + (v.z - this.z) * t); }
   /** 去掉沿 n（單位向量）的分量 */
   projPlane(n) { return this.addS(n, -this.dot(n)); }
+}
+
+function turn(x, y, z, w, v, out) {
+  const vx = v.x, vy = v.y, vz = v.z;
+  const tx = 2 * (y * vz - z * vy), ty = 2 * (z * vx - x * vz), tz = 2 * (x * vy - y * vx);
+  out.x = vx + w * tx + y * tz - z * ty; out.y = vy + w * ty + z * tx - x * tz; out.z = vz + w * tz + x * ty - y * tx;
+  return out;
 }
 
 export class Quat {
@@ -71,7 +86,7 @@ export class Quat {
   }
   conj() { return new Quat(-this.x, -this.y, -this.z, this.w); }
   normalize() {
-    const l = Math.hypot(this.x, this.y, this.z, this.w) || 1;
+    const l = Math.sqrt(this.x * this.x + this.y * this.y + this.z * this.z + this.w * this.w) || 1;
     this.x /= l; this.y /= l; this.z /= l; this.w /= l;
     return this;
   }
@@ -81,6 +96,9 @@ export class Quat {
     return new V3(v.x + w * tx + y * tz - z * ty, v.y + w * ty + z * tx - x * tz, v.z + w * tz + x * ty - y * tx);
   }
   invRotate(v) { return this.conj().rotate(v); }
+  /** rotate／invRotate 的「寫進 out」版本 */
+  rotateTo(v, out) { return turn(this.x, this.y, this.z, this.w, v, out); }
+  invRotateTo(v, out) { return turn(-this.x, -this.y, -this.z, this.w, v, out); }
   slerp(b, t) {
     let cos = this.x * b.x + this.y * b.y + this.z * b.z + this.w * b.w;
     let bx = b.x, by = b.y, bz = b.z, bw = b.w;

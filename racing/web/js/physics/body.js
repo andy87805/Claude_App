@@ -3,6 +3,7 @@
 import { V3, Quat } from '../math.js';
 
 const GRAVITY = new V3(0, -9.81, 0);
+const _b = new V3(), _r = new V3(), _j = new V3(), _wb = new V3(), _tb = new V3(), _L = new V3(); // 暫存，避免每步產生新物件
 
 export class RigidBody {
   constructor(mass, inertia /* {x,y,z} 車身座標對角慣量 */) {
@@ -24,26 +25,31 @@ export class RigidBody {
 
   addForceAtPosition(f, p) {
     this.force.iadd(f);
-    this.torque.iadd(p.sub(this.pos).cross(f));
+    const x = p.x - this.pos.x, y = p.y - this.pos.y, z = p.z - this.pos.z, t = this.torque;
+    t.x += y * f.z - z * f.y; t.y += z * f.x - x * f.z; t.z += x * f.y - y * f.x;
   }
 
-  pointVelocity(p) { return this.v.add(this.w.cross(p.sub(this.pos))); }
+  pointVelocity(p, out = new V3()) {
+    const x = p.x - this.pos.x, y = p.y - this.pos.y, z = p.z - this.pos.z, v = this.v, w = this.w;
+    return out.set(v.x + (w.y * z - w.z * y), v.y + (w.z * x - w.x * z), v.z + (w.x * y - w.y * x));
+  }
 
   /** 世界座標的反慣量張量乘上向量 */
-  invInertiaMul(t) {
-    const b = this.q.invRotate(t);
-    return this.q.rotate(new V3(b.x * this.invI.x, b.y * this.invI.y, b.z * this.invI.z));
+  invInertiaMul(t, out = new V3()) {
+    const b = this.q.invRotateTo(t, _b);
+    b.x *= this.invI.x; b.y *= this.invI.y; b.z *= this.invI.z;
+    return this.q.rotateTo(b, out);
   }
 
   applyImpulse(j, p) {
     this.v.iaddS(j, this.invMass);
-    this.w.iadd(this.invInertiaMul(p.sub(this.pos).cross(j)));
+    this.w.iadd(this.invInertiaMul(_j.setCross(_r.setSub(p, this.pos), j), _j));
   }
 
   /** 沿法線 n 在 p 點施加單位衝量時，該點速度的改變量（有效質量的倒數） */
   impulseDenom(p, n) {
-    const r = p.sub(this.pos);
-    return this.invMass + n.dot(this.invInertiaMul(r.cross(n)).cross(r));
+    const r = _r.setSub(p, this.pos);
+    return this.invMass + n.dot(_j.setCross(this.invInertiaMul(_j.setCross(r, n), _j), r));
   }
 
   integrate(dt) {
@@ -51,23 +57,22 @@ export class RigidBody {
     this.v.iaddS(this.force, this.invMass * dt).iaddS(GRAVITY, dt);
     this.pos.iaddS(this.v, dt);
     // 轉動（在車身座標解尤拉方程，含陀螺項）
-    const wb = this.q.invRotate(this.w);
-    const tb = this.q.invRotate(this.torque);
-    const L = new V3(wb.x * this.I.x, wb.y * this.I.y, wb.z * this.I.z);
-    const g = tb.sub(wb.cross(L));
+    const wb = this.q.invRotateTo(this.w, _wb), tb = this.q.invRotateTo(this.torque, _tb);
+    const L = _L.set(wb.x * this.I.x, wb.y * this.I.y, wb.z * this.I.z);
+    const g = tb.setSub(tb, L.setCross(wb, L));
     wb.x += g.x * this.invI.x * dt;
     wb.y += g.y * this.invI.y * dt;
     wb.z += g.z * this.invI.z * dt;
-    this.w = this.q.rotate(wb).mul(1 / (1 + dt * this.angularDamping));
+    this.q.rotateTo(wb, this.w).imul(1 / (1 + dt * this.angularDamping));
     const wl = this.w.len();
     if (wl > this.maxAngularVelocity) this.w.imul(this.maxAngularVelocity / wl);
     // 姿態
-    const dq = new Quat(this.w.x, this.w.y, this.w.z, 0).mul(this.q);
-    this.q.x += 0.5 * dt * dq.x;
-    this.q.y += 0.5 * dt * dq.y;
-    this.q.z += 0.5 * dt * dq.z;
-    this.q.w += 0.5 * dt * dq.w;
-    this.q.normalize();
+    const { x: ax, y: ay, z: az } = this.w, b = this.q, bx = b.x, by = b.y, bz = b.z, bw = b.w; // (w, 0) × q
+    b.x += 0.5 * dt * (0 * bx + ax * bw + ay * bz - az * by);
+    b.y += 0.5 * dt * (0 * by - ax * bz + ay * bw + az * bx);
+    b.z += 0.5 * dt * (0 * bz + ax * by - ay * bx + az * bw);
+    b.w += 0.5 * dt * (0 * bw - ax * bx - ay * by - az * bz);
+    b.normalize();
     this.force.set(0, 0, 0);
     this.torque.set(0, 0, 0);
   }

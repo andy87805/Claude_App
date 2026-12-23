@@ -207,6 +207,19 @@ export function mergeStands(root, quality) {
 /** 影子專用圖層：主攝影機看不到，只有太陽的陰影攝影機會畫 */
 export const SHADOW_ONLY_LAYER = 1;
 
+const solidDepth = {};
+/**
+ * 不用鏤空的物件，影子各自用固定的材質畫。three.js 預設全場共用一個陰影材質，
+ * 「一般物件」和「大量複製的物件」交錯時會重新選 shader，比賽中還會不定時多編譯一次而卡頓。
+ */
+export function setSolidShadow(root) {
+  root.traverse((o) => {
+    if (!o.isMesh || o.customDepthMaterial || [].concat(o.material).some((m) => m.alphaTest > 0 || m.alphaToCoverage || m.alphaMap)) return;
+    const k = (o.isInstancedMesh ? 1 : 0) + (o.instanceColor ? 2 : 0);
+    o.customDepthMaterial = solidDepth[k] || (solidDepth[k] = new THREE.MeshDepthMaterial());
+  });
+}
+
 /**
  * 把賽道上會投影的靜態網格（看台、維修區、牆、計時塔…）合成一個只畫進陰影貼圖的網格。
  * 多材質網格在陰影那一輪每個材質都要一次 draw call；合起來只要一次。原本的網格改成不投影。
@@ -229,13 +242,24 @@ export function buildShadowProxy(root) {
     o.castShadow = false;
   });
   if (!geos.length) return null;
-  const proxy = new THREE.Mesh(mergeGeometries(geos), new THREE.MeshBasicMaterial());
+  // 依位置分格：頂點共用、每格各有自己的三角形清單，陰影範圍外的格子就不用畫
+  const all = mergeGeometries(geos), P = all.getAttribute('position'), I = all.index.array, cells = new Map(), CELL = 160;
+  for (let i = 0; i < I.length; i += 3) {
+    const k = Math.floor((P.getX(I[i]) + P.getX(I[i + 1]) + P.getX(I[i + 2])) / 3 / CELL) + ',' + Math.floor((P.getZ(I[i]) + P.getZ(I[i + 1]) + P.getZ(I[i + 2])) / 3 / CELL);
+    if (!cells.has(k)) cells.set(k, []);
+    cells.get(k).push(I[i], I[i + 1], I[i + 2]);
+  }
+  const proxy = new THREE.Group(), mat = new THREE.MeshBasicMaterial(), v = new THREE.Vector3();
   proxy.name = 'ShadowProxy';
-  proxy.castShadow = true;
-  proxy.receiveShadow = false;
-  proxy.frustumCulled = false;
-  proxy.matrixAutoUpdate = false;
-  proxy.layers.set(SHADOW_ONLY_LAYER);
+  for (const idx of cells.values()) {
+    const g = new THREE.BufferGeometry(), box = new THREE.Box3();
+    g.setAttribute('position', P); g.setIndex(idx);
+    for (const i of idx) box.expandByPoint(v.fromBufferAttribute(P, i));
+    g.boundingBox = box; g.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+    const m = new THREE.Mesh(g, mat);
+    m.castShadow = true; m.receiveShadow = false; m.matrixAutoUpdate = false; m.layers.set(SHADOW_ONLY_LAYER);
+    proxy.add(m);
+  }
   return proxy;
 }
 

@@ -10,6 +10,10 @@ import { TireModel } from './tire.js';
 import { Powertrain } from './powertrain.js';
 import { vehicleSpec, staticAxleLoad } from './spec.js';
 
+// 每步都要用的暫存向量（用完就丟的中間值），避免一秒產生幾十 MB 的垃圾
+const _a = new V3(), _b = new V3(), _c = new V3();
+const AXIS_R = new V3(1, 0, 0), AXIS_U = new V3(0, 1, 0), AXIS_F = new V3(0, 0, -1);
+
 const WHEEL_NAMES = ['FL', 'FR', 'RL', 'RR'];
 
 export const emptyInput = () => ({ throttle: 0, brake: 0, steer: 0, shiftUp: false, shiftDown: false, drs: false });
@@ -71,6 +75,7 @@ export class Car {
     this.longitudinalG = 0;
     this.steerInput = 0;
     this.lastVelocity = new V3();
+    this.right = new V3(); this.up = new V3(); this.fwd = new V3(); this.rootPos = new V3(); // 這四個每步就地更新，要留著舊值請 clone()
     this.updateBasis();
     // 畫面內插用
     this.prevPos = new V3();
@@ -80,16 +85,20 @@ export class Car {
   // ------------------------------------------------------------ 座標
   updateBasis() {
     const q = this.body.q;
-    this.right = q.rotate(new V3(1, 0, 0));
-    this.up = q.rotate(new V3(0, 1, 0));
-    this.fwd = q.rotate(new V3(0, 0, -1));
-    this.rootPos = this.body.pos.sub(this.localDir(this.com));
+    q.rotateTo(AXIS_R, this.right);
+    q.rotateTo(AXIS_U, this.up);
+    q.rotateTo(AXIS_F, this.fwd);
+    this.rootPos.setSub(this.body.pos, this.localDir(this.com, this.rootPos));
   }
-  localDir(u) { return this.right.mul(u.x).iaddS(this.up, u.y).iaddS(this.fwd, u.z); }
-  toWorld(u) { return this.rootPos.add(this.localDir(u)); }
-  toLocal(p) {
-    const d = p.sub(this.rootPos);
-    return new V3(d.dot(this.right), d.dot(this.up), d.dot(this.fwd));
+  /** out 可以省略（會產生新的向量）；每步都呼叫的地方請傳暫存向量進來 */
+  localDir(u, out = new V3()) { const { x, y, z } = u; return out.setMul(this.right, x).iaddS(this.up, y).iaddS(this.fwd, z); }
+  toWorld(u, out = new V3()) {
+    this.localDir(u, out); const r = this.rootPos;
+    out.x = r.x + out.x; out.y = r.y + out.y; out.z = r.z + out.z; return out;
+  }
+  toLocal(p, out = new V3()) {
+    const d = out.setSub(p, this.rootPos);
+    return out.set(d.dot(this.right), d.dot(this.up), d.dot(this.fwd));
   }
   get position() { return this.rootPos; }
   get speed() { return this.body.v.len(); }
@@ -143,12 +152,12 @@ export class Car {
     let throttle = input.throttle, brake = input.brake;
     if (pt.gear < 0) { throttle = input.brake; brake = input.throttle; }
     if (throttle < 0.02 && brake < 0.02 && speed < 0.4) brake = 0.3;
-    this.lastInput = { throttle, brake, steer: input.steer, drs: input.drs };
+    const li = this.lastInput; li.throttle = throttle; li.brake = brake; li.steer = input.steer; li.drs = input.drs;
 
     // ---- 轉向
     let steer = input.steer;
     let steerAngle;
-    const vr = this.body.pointVelocity(this.toWorld(this.rearAxle));
+    const vr = this.body.pointVelocity(this.toWorld(this.rearAxle, _a), _a);
     const rear = Math.atan2(vr.dot(this.right), Math.max(vr.dot(this.fwd), 1)) * 180 / Math.PI;
     const rate = clamp((rear - this.lastRearSlip) / dt, -120, 120);
     this.lastRearSlip = rear;
@@ -158,7 +167,7 @@ export class Car {
       steer *= lerp(1, 0.6, invLerp(15, 85, speed));
       steerAngle = steer * s.maxSteerAngle;
       if (this.forwardSpeed > 5) {
-        const vf = this.body.pointVelocity(this.toWorld(this.frontAxle));
+        const vf = this.body.pointVelocity(this.toWorld(this.frontAxle, _b), _b);
         const travel = Math.atan2(vf.dot(this.right), Math.max(vf.dot(this.fwd), 1)) * 180 / Math.PI;
         const win = s.tire.peakSlipAngle * 180 / Math.PI * 1.15 * lerp(1.6, 1, invLerp(5, 20, this.forwardSpeed));
         // 後輪滑移角（下一瞬間的）接近峰值時，前輪往「加劇甩尾」那一側的可用範圍跟著縮小，再滑就變成反打。
@@ -187,8 +196,8 @@ export class Car {
     this.antiRoll(this.wheels[2], this.wheels[3], s.antiRollRear);
     for (const w of this.wheels) {
       if (!w.grounded) continue;
-      const mount = this.toWorld(new V3(w.hub.x, w.hub.y + this.mountHeight, w.hub.z));
-      this.body.addForceAtPosition(up.mul(w.load), mount);
+      const mount = this.toWorld(_a.set(w.hub.x, w.hub.y + this.mountHeight, w.hub.z), _a);
+      this.body.addForceAtPosition(_b.setMul(up, w.load), mount);
     }
 
     // ---- 驅動與煞車
@@ -203,11 +212,11 @@ export class Car {
       w.fx = w.fy = 0;
       if (!w.grounded) continue;
       const a = w.steerAngle * Math.PI / 180;
-      const dir = this.fwd.mul(Math.cos(a)).iaddS(this.right, Math.sin(a));
+      const dir = w.fwd.setMul(this.fwd, Math.cos(a)).iaddS(this.right, Math.sin(a));
       const n = w.normal;
-      w.fwd = dir.projPlane(n).norm();
-      w.right = n.cross(w.fwd).mul(-1); // 右手座標：n × fwd 指向左邊，所以取負
-      const v = this.body.pointVelocity(w.contact);
+      dir.iaddS(n, -dir.dot(n)).inorm();
+      w.right.setCross(n, w.fwd).imul(-1); // 右手座標：n × fwd 指向左邊，所以取負
+      const v = this.body.pointVelocity(w.contact, _a);
       w.vx = v.dot(w.fwd);
       w.vy = v.dot(w.right);
     }
@@ -258,7 +267,7 @@ export class Car {
       const cool = (w.brakeTemp - 30) * (0.01 + 0.0012 * speed);
       w.brakeTemp = clamp(w.brakeTemp - cool * dt, 30, 1200);
       if (!w.grounded) { w.tire.updateThermal(0, 0, 0, 0, 0, 0, speed, dt); continue; }
-      const F = w.fwd.mul(w.fx).iaddS(w.right, w.fy);
+      const F = _a.setMul(w.fwd, w.fx).iaddS(w.right, w.fy);
       this.body.addForceAtPosition(F, w.contact);
       w.tire.updateThermal(w.fx, w.fy, w.vx, w.vy, w.omega * R, w.load, speed, dt);
       w.rumblePhase += Math.abs(w.vx) * dt * 2.2;
@@ -270,7 +279,7 @@ export class Car {
     this.body.integrate(dt);
     this.updateBasis();
 
-    const acc = this.body.v.sub(this.lastVelocity).mul(1 / dt);
+    const acc = _a.setSub(this.body.v, this.lastVelocity).imul(1 / dt);
     this.lastVelocity.copy(this.body.v);
     this.lateralG = lerp(this.lateralG, acc.dot(this.right) / 9.81, 0.1);
     this.longitudinalG = lerp(this.longitudinalG, acc.dot(this.fwd) / 9.81, 0.1);
@@ -286,17 +295,17 @@ export class Car {
   suspension(w, up, dt) {
     const s = this.spec;
     const rest = this.restLength(w);
-    const mount = this.toWorld(new V3(w.hub.x, w.hub.y + this.mountHeight, w.hub.z));
+    const mount = this.toWorld(_a.set(w.hub.x, w.hub.y + this.mountHeight, w.hub.z), _a);
     const castLen = rest + s.wheelRadius + 0.05;
     w.lastCompression = w.compression;
-    const hit = this.world.ground ? this.world.ground.raycast(mount, up.mul(-1), castLen) : null;
+    const hit = this.world.ground ? this.world.ground.raycast(mount, _b.setMul(up, -1), castLen) : null;
     if (hit) {
       const x = rest - (hit.dist - s.wheelRadius);
       w.grounded = x > 0;
       w.compression = Math.max(0, x);
       w.surface = hit.surface;
-      w.normal = hit.normal.clone();
-      w.contact = hit.point.clone();
+      w.normal.copy(hit.normal);
+      w.contact.copy(hit.point);
     } else {
       w.grounded = false;
       w.compression = 0;
@@ -350,7 +359,7 @@ export class Car {
 
   /** 穩定輔助（ESC）：車尾滑出超過抓地力峰值時，煞外側前輪把車頭拉回來，並收一點油門。跟轉向輔助一起開關。 */
   stability(dt) {
-    const [fl, fr, rl, rr] = this.wheels;
+    const fl = this.wheels[0], fr = this.wheels[1], rl = this.wheels[2], rr = this.wheels[3];
     fl.escTorque = fr.escTorque = 0;
     let target = 0;
     if (this.steeringAssist && this.forwardSpeed > 8 && (rl.grounded || rr.grounded)) {
@@ -365,10 +374,11 @@ export class Car {
     if (this.escLevel <= 0.001) return;
     // 哪一個前輪的煞車力矩會抵消目前的偏航方向，就煞那一個
     const yaw = this.body.w.dot(this.up);
-    for (const w of [fl, fr]) {
+    for (let i = 0; i < 2; i++) {
+      const w = this.wheels[i];
       if (!w.grounded) continue;
-      const arm = w.contact.sub(this.body.pos);
-      const tq = arm.cross(w.fwd.mul(-1)).dot(this.up);
+      const arm = _a.setSub(w.contact, this.body.pos);
+      const tq = arm.setCross(arm, _b.setMul(w.fwd, -1)).dot(this.up);
       if (tq * yaw < 0) w.escTorque = 2600 * this.escLevel;
     }
     this.tcCut = Math.max(this.tcCut, this.escLevel * 0.6);
@@ -391,9 +401,11 @@ export class Car {
 
     // 尾流
     let tow = 0;
-    for (const other of this.world.cars || []) {
+    const cars = this.world.cars;
+    for (let i = 0; cars && i < cars.length; i++) {
+      const other = cars[i];
       if (other === this) continue;
-      const d = other.rootPos.sub(this.rootPos);
+      const d = _a.setSub(other.rootPos, this.rootPos);
       const ahead = d.dot(this.fwd);
       if (ahead < 2 || ahead > 70) continue;
       const lateral = Math.abs(d.dot(this.right));
@@ -408,18 +420,17 @@ export class Car {
     const rear = cla * (1 - s.aeroBalance) * (1 - s.drsDownforceLoss * this.drsLerp);
     this.downforce = (front + rear) * q;
 
-    const down = this.up.mul(-1);
-    const fAxle = this.toWorld(new V3(0, 0.3, this.wheels[0].hub.z));
-    const rAxle = this.toWorld(new V3(0, 0.3, this.wheels[2].hub.z));
-    if (this.wheels[0].grounded || this.wheels[1].grounded) this.body.addForceAtPosition(down.mul(front * q), fAxle);
-    if (this.wheels[2].grounded || this.wheels[3].grounded) this.body.addForceAtPosition(down.mul(rear * q), rAxle);
+    const fAxle = this.toWorld(_a.set(0, 0.3, this.wheels[0].hub.z), _a);
+    const rAxle = this.toWorld(_b.set(0, 0.3, this.wheels[2].hub.z), _b);
+    if (this.wheels[0].grounded || this.wheels[1].grounded) this.body.addForceAtPosition(_c.setMul(this.up, -1).imul(front * q), fAxle);
+    if (this.wheels[2].grounded || this.wheels[3].grounded) this.body.addForceAtPosition(_c.setMul(this.up, -1).imul(rear * q), rAxle);
 
     const cda = s.dragCoefArea * (1 - s.drsDragReduction * this.drsLerp) * (1 - 0.35 * tow);
     const vel = this.body.v;
     const sp = vel.len();
     if (sp > 0.5) {
-      const drag = vel.mul(-(0.5 * s.airDensity * sp * cda));
-      this.body.addForceAtPosition(drag, this.toWorld(new V3(0, 0.45, 0)));
+      const drag = _a.setMul(vel, -(0.5 * s.airDensity * sp * cda));
+      this.body.addForceAtPosition(drag, this.toWorld(_b.set(0, 0.45, 0), _b));
     }
   }
 

@@ -55,6 +55,8 @@ jobs:
         run: node racing/web/test/tilt-test.mjs
       - name: 雨夜與導播機位測試
         run: node racing/web/test/rain-test.mjs
+      - name: 記憶體垃圾上限測試
+        run: node racing/web/test/garbage-test.mjs
 
   deploy:
     needs: test

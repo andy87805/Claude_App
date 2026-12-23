@@ -7,6 +7,8 @@ import { AIDriver } from './ai.js';
 import { vehicleSpec } from './physics/spec.js';
 import { GhostRecorder, ghostTrace } from './ghost.js';
 
+const byProgress = (a, b) => b.progress - a.progress;
+const PR = { index: 0, frac: 0, lateral: 0 };
 export const DT = 1 / 240;
 export const TRACE_STEP = 10; // 分段時間每 10 公尺一格：trace[b] = 第一次到達 b × 10 公尺的秒數
 
@@ -162,7 +164,7 @@ export class Race {
     const tr = this.track, L = tr.length, now = this.time;
     const s1 = tr.distanceFromStart(tr.sectors[1], 0), s2 = tr.distanceFromStart(tr.sectors[2], 0);
     for (const st of this.states) {
-      const pr = tr.project(st.car.rootPos, st.hint);
+      const pr = tr.project(st.car.rootPos, st.hint, PR);
       st.index = pr.index;
       st.lateral = pr.lateral;
       st.lastS = st.s;
@@ -191,8 +193,9 @@ export class Race {
       const zone = tr.inDrsZone(st.index);
       st.car.drsAvailable = zone && (this.mode === 'timetrial' || (st.lap >= 2 && this.gapAhead(st) < 1));
     }
-    this.states.sort((a, b) => b.progress - a.progress);
-    this.states.forEach((s, i) => { s.position = i + 1; });
+    const S = this.states;
+    for (let i = 1; i < S.length; i++) if (S[i].progress > S[i - 1].progress) { S.sort(byProgress); break; } // 名次有變才排序
+    for (let i = 0; i < S.length; i++) S[i].position = i + 1;
 
     const p = this.playerState, t = this.ghostTime;
     if (this.recorder && t >= 0) this.recorder.sample(now, p.car.rootPos, p.car.body.q);

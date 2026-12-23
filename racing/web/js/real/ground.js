@@ -175,6 +175,7 @@ export function photorealMaterials(mats, T) {
   if (RAIN) { mats.LinePaint.roughness = 0.2; mats.Road.envMapIntensity = 0.35; mats.Apron.envMapIntensity = 0.35; mats.Grass.envMapIntensity = mats.Terrain.envMapIntensity = 0.1; }
   // 圍網：遠處 alphaTest 會變成閃爍的黑點，改成半透明混合
   const f = mats.Fence;
+  f.forceSinglePass = true; // 不然引擎每格都把這個材質重設好幾次（先畫背面再畫正面）
   f.alphaTest = 0; f.transparent = true; f.depthWrite = false; f.color.setRGB(0.42, 0.43, 0.42); f.metalness = 0.2; f.roughness = 0.6; f.opacity = 0.6;
   mats.Tyre.color.setRGB(0.62, 0.61, 0.6); mats.Tyre.roughness = 1.25;
   mats.LinePaint.color.setRGB(0.55, 0.55, 0.52); mats.LinePaint.roughness = 0.75;

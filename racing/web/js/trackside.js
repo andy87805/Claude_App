@@ -238,6 +238,14 @@ diffuseColor *= sampledDiffuseColor;`);
   return m;
 }
 
+const CHUNK = 260; // 公尺
+/** 數量多的設施依「第幾段賽道」分組，回傳索引的集合；數量少的整批一組 */
+function chunks(list, track) {
+  if (list.length < 120) return [new Set(list.keys())];
+  const m = new Map(), n = Math.max(1, Math.round(track.length / CHUNK));
+  list.forEach((p, k) => { const c = Math.floor((track.wrap(Math.round(p.i)) / track.count) * n); if (!m.has(c)) m.set(c, new Set()); m.get(c).add(k); });
+  return [...m.values()];
+}
 const SHADOW_CASTERS = new Set(['Prop_MarshalPost', 'Prop_CameraTower']);
 
 /**
@@ -259,14 +267,21 @@ export function buildTrackside(track, props, quality, makeCanvas, mats = {}) {
       const mname = (mat.name || '').split('.')[0];
       if (mname === 'AdBoard') boards.push(mat = variantMaterial(mat, ads, 12));
       if (mname === 'DistanceBoard') mat = variantMaterial(mat, dist, 3);
-      part.geo.setAttribute('aVariant', new THREE.InstancedBufferAttribute(variants, 1));
-      const inst = new THREE.InstancedMesh(part.geo, mat, list.length);
-      list.forEach((p, k) => inst.setMatrixAt(k, placeMatrix(track, p)));
-      inst.name = name;
-      inst.castShadow = quality > 0 && SHADOW_CASTERS.has(name);
-      inst.receiveShadow = quality > 0;
-      inst.computeBoundingSphere();
-      group.add(inst);
+      // 依位置分段，鏡頭看不到的那幾段就不畫（圍網和輪胎牆整條賽道加起來有 30 萬面）
+      for (const ks of chunks(list, track)) {
+        const geo = new THREE.BufferGeometry(); // 頂點資料共用，只有每段的 aVariant 不同
+        geo.setIndex(part.geo.index);
+        for (const [k, a] of Object.entries(part.geo.attributes)) geo.setAttribute(k, a);
+        geo.setAttribute('aVariant', new THREE.InstancedBufferAttribute(variants.filter((_, k) => ks.has(k)), 1));
+        const inst = new THREE.InstancedMesh(geo, mat, ks.size);
+        let n = 0;
+        for (const k of ks) inst.setMatrixAt(n++, placeMatrix(track, list[k]));
+        inst.name = name;
+        inst.castShadow = quality > 0 && SHADOW_CASTERS.has(name);
+        inst.receiveShadow = quality > 0;
+        inst.computeBoundingSphere();
+        group.add(inst);
+      }
     }
   }
   // 固定建築上的貼圖：看台橫幅、拱門、計時塔

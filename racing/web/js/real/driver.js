@@ -1,5 +1,8 @@
 // 駕駛的手臂（跟著方向盤）與會動的後視鏡：只有玩家車
 import * as THREE from 'three';
+import { setSolidShadow } from '../scene.js';
+
+const cache = {}; // 手套與衣袖的材質：每場比賽重複使用，換場時才不用重新編譯
 
 export class DriverRig {
   constructor(scene, view, renderer) {
@@ -7,8 +10,9 @@ export class DriverRig {
     const M = { GloveBack: [0x14181f, 0.82], GlovePalm: [0x5b574f, 0.9], GloveTrim: [0xb8480a, 0.75], Suit: [0x0c1420, 0.95] };
     const mk = (n) => { const [c, r] = M[n.split('.')[0]] || M.Suit; const m = new THREE.MeshPhysicalMaterial({ color: c, roughness: r, sheen: 0.5, sheenRoughness: 0.6, sheenColor: new THREE.Color(0.12, 0.13, 0.15) });
       weave(m, n.startsWith('Suit') ? 700 : 900); return m; };
-    const cache = {}; const src = scene.clone(true);
-    src.traverse((o) => { if (o.isMesh) { const n = o.material.name.split('.')[0]; o.material = cache[n] || (cache[n] = mk(n)); o.castShadow = o.receiveShadow = true; } });
+    const src = scene.clone(true);
+    src.traverse((o) => { if (o.isMesh) { const n = o.material.name.split('.')[0]; o.material = cache[n] || (cache[n] = mk(n)); o.castShadow = false; o.receiveShadow = true; } });
+    setSolidShadow(src);
     for (const side of [1, -1]) {
       const g = src.getObjectByName(side > 0 ? 'Glove_R' : 'Glove_L'); g.removeFromParent(); wheel.add(g);
       const a = src.getObjectByName('Forearm').clone(true); view.root.add(a);
@@ -34,13 +38,21 @@ export class DriverRig {
     cam.up.set(0, 1, 0).applyQuaternion(root.quaternion);
     cam.lookAt(root.localToWorld(new THREE.Vector3(1.9 * sx, 0.9, 20)));
     const au = r.shadowMap.autoUpdate, old = r.getRenderTarget(); r.shadowMap.autoUpdate = false; m.visible = false;
+    if (!this.skip) { this.skip = []; scene.traverse((o) => { if (o.name === 'Prop_FencePanel') this.skip.push(o); }); } // 鏡子裡看不清楚的圍網不畫
+    for (const o of this.skip) o.visible = false;
     r.setRenderTarget(rt); r.clear(); r.render(scene, cam); r.setRenderTarget(old); r.shadowMap.autoUpdate = au; m.visible = true;
+    for (const o of this.skip) o.visible = true;
   }
 
   dispose() { for (const { rt } of this.mir) rt.dispose(); }
 
 
-  update() {
+  /** close：鏡頭近到看得出手指。不是的話換成簡單的手臂，少畫 10 萬面 */
+  update(close = true) {
+    if (this.low === undefined) this.low = this.view.root.getObjectByName('DriverArms') || null;
+    if (this.low) this.low.visible = !close;
+    for (const { a, g } of this.arms) a.visible = g.visible = close || !this.low;
+    if (!close && this.low) return;
     const v = this.w || (this.w = new THREE.Vector3()), r = this.view.root;
     r.updateMatrixWorld();
     for (const { side, a, elbow } of this.arms) {

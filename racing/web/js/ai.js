@@ -1,7 +1,8 @@
 // AI 車手：沿賽車線用「純追蹤」轉向，依速度曲線控制油門/煞車，
 // 遇到前車會偏移路線嘗試超車，卡住會自己回到賽道（Unity 版 AIDriver.cs 的移植）。
-import { clamp, clamp01, lerp, invLerp, moveTowards } from './math.js';
+import { V3, clamp, clamp01, lerp, invLerp, moveTowards } from './math.js';
 
+const _t = new V3(), PR = { index: 0, frac: 0, lateral: 0 };
 const rand = (a, b) => a + Math.random() * (b - a);
 
 export class AIDriver {
@@ -26,7 +27,7 @@ export class AIDriver {
 
   getInput(c, dt) {
     const tr = this.track;
-    const { index: idx, lateral } = tr.project(c.rootPos, this.hint);
+    const { index: idx, lateral } = tr.project(c.rootPos, this.hint, PR);
     const v = Math.max(c.forwardSpeed, 0);
     this.updateAvoidance(idx, lateral, dt);
 
@@ -34,8 +35,8 @@ export class AIDriver {
     const look = 7 + v * 0.42;
     const ti = tr.wrap(idx + Math.ceil(look / tr.step));
     const off = clamp(tr.lineOffset[ti] + this.avoidOffset, -tr.halfWidth + 1.4, tr.halfWidth - 1.4);
-    const target = tr.center[ti].addS(tr.left[ti], off);
-    const local = c.toLocal(target);
+    const target = _t.copy(tr.center[ti]).iaddS(tr.left[ti], off);
+    const local = c.toLocal(target, _t);
     const alpha = Math.atan2(local.x, Math.max(local.z, 0.5));
     const steerRad = Math.atan((2 * this.wheelbase * Math.sin(alpha)) / Math.max(local.len(), 1));
     let steer = clamp((steerRad * 180) / Math.PI / c.spec.maxSteerAngle, -1, 1);
@@ -90,7 +91,7 @@ export class AIDriver {
     const me = this.car;
     for (const other of this.race.cars) {
       if (other === me) continue;
-      const d = other.rootPos.sub(me.rootPos);
+      const d = _t.setSub(other.rootPos, me.rootPos);
       const ahead = d.dot(me.fwd);
       if (ahead < 0 || ahead > 25) continue;
       if (Math.abs(d.dot(me.right)) > 2.4) continue;

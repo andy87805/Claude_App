@@ -83,10 +83,12 @@ cd racing/web && python3 -m http.server 8000
 `node racing/web/test/real-test.mjs`（太陽角度一致、觀眾位置、自動解析度）、
 `node racing/web/test/track-test.mjs`（兩條賽道的長度、坡度、賽車線、選單輪廓）、
 `node racing/web/test/ghost-test.mjs`（幽靈車錄製、存檔、差距，以及倒車過線的計時規則）、
-`node racing/web/test/tilt-test.mjs`（傾斜角度、感應器權限與斷線）。
+`node racing/web/test/tilt-test.mjs`（傾斜角度、感應器權限與斷線）、
+`node racing/web/test/garbage-test.mjs`（物理每個畫面產生的記憶體垃圾上限，太多會不定時卡頓）。
 `physics-test`、`handling-test`、`trackside-test` 加 `--track=spielberg` 會改測第二條賽道。
 
 需要瀏覽器的檢查（先在 `racing/web` 開 `python3 -m http.server 8765`）：
+`node racing/web/test/hitch.cjs 1 rain apex 40 drive`（卡頓檢查：比賽中不可以臨時編譯著色器，單格三角形、上傳量、記憶體垃圾都有上限；最後一個參數可用 `watch`、`finish` 衝線、`trial` 幽靈車，後兩者要跑 86 秒）、
 `node racing/web/test/screenshots.cjs 1 <資料夾>`（固定機位截圖，改前／改後對照在 `docs/screens/before`、`docs/screens/after`）、
 `node racing/web/test/drawcalls.cjs 1 560`（發車格 draw calls 上限；第三個參數給網址，加 `#spielberg` 測第二條賽道）、
 `node racing/web/test/menu-ui.cjs`、`ghost-ui.cjs`、`tilt-ui.cjs`、`weather-ui.cjs`（選單與換賽道、幽靈車、手機傾斜轉向、雨夜與看轉播）、`cine.cjs`（固定時間步進拍轉播畫面）、`follow-view.cjs`（雨夜緊跟前車時賽道看不看得到）、`finish-shot.cjs`（衝線流程）、

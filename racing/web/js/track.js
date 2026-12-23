@@ -2,6 +2,11 @@
 // track.json 是 Blender 座標（Z 朝上），轉成 Three.js 座標：(x, y, z) → (x, z, -y)。
 import { V3, clamp } from './math.js';
 
+/** p 在 a→b 這一段上的位置（0 = a、1 = b） */
+function along(p, a, b) {
+  const x = b.x - a.x, y = b.y - a.y, z = b.z - a.z;
+  return ((p.x - a.x) * x + (p.y - a.y) * y + (p.z - a.z) * z) / (x * x + y * y + z * z);
+}
 const toWorld = (x, y, z) => new V3(x, z, -y);
 
 export class Track {
@@ -58,10 +63,10 @@ export class Track {
 
   /**
    * 投影到中心線。hint = { v: 上次索引（-1 = 全域搜尋）}。
-   * 回傳 { index, frac, lateral }（lateral 往左為正）
+   * 回傳 { index, frac, lateral }（lateral 往左為正）；每步都呼叫的地方傳 out 進來重複使用
    */
-  project(pos, hint) {
-    const C = this.center;
+  project(pos, hint, out = { index: 0, frac: 0, lateral: 0 }) {
+    const C = this.center, n = this.count, px = pos.x, py = pos.y, pz = pos.z;
     let best = 0, bestD = Infinity;
     if (hint.v < 0) {
       for (let i = 0; i < this.count; i++) {
@@ -70,27 +75,25 @@ export class Track {
         if (d < bestD) { bestD = d; best = i; }
       }
     } else {
-      for (let k = -40; k <= 60; k++) {
-        const i = this.wrap(hint.v + k);
-        const dx = C[i].x - pos.x, dy = C[i].y - pos.y, dz = C[i].z - pos.z;
+      for (let k = -40, i = this.wrap(hint.v - 40); k <= 60; k++, i = i + 1 === n ? 0 : i + 1) {
+        const c = C[i], dx = c.x - px, dy = c.y - py, dz = c.z - pz;
         const d = dx * dx + dy * dy + dz * dz;
         if (d < bestD) { bestD = d; best = i; }
       }
-      if (bestD > 60 * 60) { hint.v = -1; return this.project(pos, hint); }
+      if (bestD > 60 * 60) { hint.v = -1; return this.project(pos, hint, out); }
     }
     hint.v = best;
     let a = C[best], b = C[this.wrap(best + 1)];
-    let ab = b.sub(a);
-    let frac = clamp(pos.sub(a).dot(ab) / ab.len2(), 0, 1);
+    let frac = clamp(along(pos, a, b), 0, 1);
     if (frac <= 0) {
       const pi = this.wrap(best - 1);
-      const pa = C[pi], pab = a.sub(pa);
-      const pf = pos.sub(pa).dot(pab) / pab.len2();
+      const pf = along(pos, C[pi], a);
       if (pf < 1) { best = pi; frac = clamp(pf, 0, 1); hint.v = best; }
     }
-    const c = C[best].lerp(C[this.wrap(best + 1)], frac);
-    const lateral = pos.sub(c).dot(this.left[best]);
-    return { index: best, frac, lateral };
+    const c = C[best], e = C[this.wrap(best + 1)], l = this.left[best];
+    out.index = best; out.frac = frac;
+    out.lateral = (px - (c.x + (e.x - c.x) * frac)) * l.x + (py - (c.y + (e.y - c.y) * frac)) * l.y + (pz - (c.z + (e.z - c.z) * frac)) * l.z;
+    return out;
   }
 
   tangent(i) { return this.center[this.wrap(i + 1)].sub(this.center[this.wrap(i - 1)]).norm(); }

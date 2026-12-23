@@ -12,7 +12,7 @@ const [out = 'cine', q = '2', weather = 'rain', track = 'apex', times = '14,18,2
   page.on('console', (m) => { if (m.type() === 'error' || /THREE.*(Shader|Error)/.test(m.text())) errors.push(m.text().slice(0, 1500)); });
   await page.addInitScript(([quality, weather, track]) => {
     localStorage.setItem('apex-formula-settings', JSON.stringify({ quality, weather, track }));
-    let now = 0, cb = null; performance.now = () => now;
+    let now = 0, cb = null, sd = 777; window.__reseed = () => { sd = 777; }; performance.now = () => now; Math.random = () => { sd = (Math.imul(sd, 1664525) + 1013904223) >>> 0; return sd / 4294967296; }; // 亂數固定，改版前後的照片才能逐張比對
     window.requestAnimationFrame = (f) => { cb = f; return 1; };
     window.__tick = (n, ms, draw) => { const r = __apex.renderer, real = r.render;
       for (let i = 0; i < n; i++) { if (!draw || i < n - 1) r.render = () => {}; now += ms; const f = cb; cb = null; f(now); delete r.render; if (r.render !== real) r.render = real; } };
@@ -21,7 +21,7 @@ const [out = 'cine', q = '2', weather = 'rain', track = 'apex', times = '14,18,2
   await page.waitForFunction(() => window.__apex && document.querySelector('#menu.show'), null, { timeout: 400000, polling: 500 });
   await page.evaluate(() => window.__tick(2, 33, true));
   await page.screenshot({ path: path.join(out, 'menu.jpg'), type: 'jpeg', quality: 88 });
-  await page.click('#btn-watch');
+  await page.evaluate(() => { window.__reseed(); document.querySelector('#btn-watch').click(); });
   if (mode !== '') await page.evaluate((m) => { __apex.rig.mode = m; }, +mode); // 換成指定視角（0 追車、3 座艙…）
   let t = 0;
   for (const s of times.split(',').map(Number)) {

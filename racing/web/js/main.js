@@ -8,7 +8,7 @@ import { Ground } from './physics/ground.js';
 import { surfaceForMesh } from './physics/spec.js';
 import { Race, TEAMS, DT, formatTime } from './race.js';
 import { CarView, readCarLayout, optimizeCarTemplate } from './carview.js';
-import { createMaterials, assignMaterials, setupTrack, mergeStands, buildShadowProxy, SHADOW_ONLY_LAYER } from './scene.js';
+import { createMaterials, assignMaterials, setupTrack, mergeStands, buildShadowProxy, SHADOW_ONLY_LAYER, setSolidShadow } from './scene.js';
 import { CameraRig, CAMERA_MODES } from './camera.js';
 import { GameAudio } from './audio.js';
 import { FinishFlags } from './finish.js';
@@ -270,7 +270,7 @@ async function boot() {
   ground = new Ground(gm);
 
   sky = photorealSky(renderer, scene, settings.quality, real);
-  for (let i = 0; i < 2; i++) sky.sun.shadow.getCamera(i).layers.enable(SHADOW_ONLY_LAYER); // 陰影攝影機也畫 ShadowProxy
+  sky.sun.shadow.camera.layers.enable(SHADOW_ONLY_LAYER); // 陰影也畫「只投影子」的簡化網格（引擎只看 shadow.camera 的圖層，設在 getCamera() 上沒有用）
   // 材質各自的 envMapIntensity（柏油、車漆的反光強度）只有在明確指定 envMap 時才會生效
   for (const m of Object.values(mats)) if (m.isMeshStandardMaterial) m.envMap = scene.environment;
   buildStartLights();
@@ -457,8 +457,14 @@ function startRace() {
 // three.js 預設在物件「第一次出現在畫面上」時才編譯 shader、上傳貼圖，比賽中每遇到一個新東西就會卡一下。
 // 這裡在載入畫面時先把所有貼圖送上顯示卡、平行編譯所有 shader，再沿著賽道各畫幾張（陰影用的 shader 也會一起準備好）。
 async function prewarm(textures) {
+  setSolidShadow(scene);
+  driverRig(views.find((v) => v.car === race.player));
   for (const t of Object.values(textures)) renderer.initTexture(t);
+  // 編譯出來的 shader 跟「畫到哪裡」有關，要對著後製用的畫布編譯，不然比賽中還會再編一次
+  if (composer) renderer.setRenderTarget(composer.rt);
   try { await renderer.compileAsync(scene, camera); } catch { renderer.compile(scene, camera); }
+  renderer.setRenderTarget(null);
+  warmHidden();
   const saved = camera.position.clone(), savedQ = camera.quaternion.clone();
   const n = track.count;
   for (let k = 0; k < 6; k++) {
@@ -472,6 +478,26 @@ async function prewarm(textures) {
     await new Promise((r) => setTimeout(r, 0));
   }
   camera.position.copy(saved); camera.quaternion.copy(savedQ);
+}
+
+/** 駕駛的手與後照鏡，換車才重建 */
+function driverRig(pv) {
+  if (driver && driver.view === pv) return;
+  if (driver) driver.dispose();
+  driver = new DriverRig(handsScene, pv, renderer);
+}
+
+/** 還沒出場的東西（衝線的旗子、幽靈車、每台車的遠近版本）先真的畫一次，出場那一刻才不會卡 */
+function warmHidden() {
+  const hidden = [], culled = [];
+  scene.traverse((o) => {
+    if (!o.visible) { hidden.push(o); o.visible = true; }
+    if (o.isMesh && o.frustumCulled) { culled.push(o); o.frustumCulled = false; }
+  });
+  if (composer) composer.render(); else renderer.render(scene, camera);
+  if (settings.quality > 0) for (let i = 0; i < 2; i++) driver.mirrors(scene);
+  for (const o of hidden) o.visible = false;
+  for (const o of culled) o.frustumCulled = true;
 }
 
 // ------------------------------------------------------------ 畫質
@@ -611,13 +637,13 @@ function loop(now) {
   const t2 = performance.now();
 
   const cockpit = rig.mode === 3 && race.phase !== 'menu' && !finish;
-  if (!driver || driver.view !== pv) { if (driver) driver.dispose(); driver = new DriverRig(handsScene, pv, renderer); }
-  driver.update();
+  driverRig(pv);
+  driver.update(cockpit || camera.position.distanceToSquared(pv.root.position) < 4.6 * 4.6);
   // 後照鏡：每格更新一面；電腦吃力時三格才更新一次
   if (cockpit && settings.quality > 0 && (adaptive.level < 2 || ++mirrorSkip % 3 === 0)) {
     // 鏡子裡的車很小，用簡化版畫就夠
-    const near = views.filter((v) => v !== pv && v.level < 2), levels = near.map((v) => v.level);
-    near.forEach((v) => v.setLevel(2));
+    const near = views.filter((v) => v.level < 2), levels = near.map((v) => v.level);
+    near.forEach((v) => v.setLevel(v === pv ? 1 : 2)); // 自己的車尾用中距離版
     driver.mirrors(scene);
     near.forEach((v, i) => v.setLevel(levels[i]));
   }
@@ -693,7 +719,7 @@ function setupUI() {
 
 function onSettingChanged(key) {
   if (key === 'touchSteer') { chooseSteer(); return; }
-  if (key === 'quality') { applyQuality(); renderer.compileAsync(scene, camera).catch(() => {}); return; }
+  if (key === 'quality') { applyQuality(); warmHidden(); return; } // 在選單就把新畫質要用的東西準備好
   buildRace();
 }
 

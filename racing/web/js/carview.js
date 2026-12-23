@@ -3,7 +3,7 @@ import { RAIN } from './real/sun.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { V3 } from './math.js';
-import { SHADOW_ONLY_LAYER } from './scene.js';
+import { SHADOW_ONLY_LAYER, setSolidShadow } from './scene.js';
 import { TEAMS } from './race.js';
 import { buildDecalAtlas, applyLivery, applySidewall } from './livery.js';
 import { detailPaint, detailCarbon, detailTyre, prepareAo } from './real/carpaint.js';
@@ -20,7 +20,7 @@ const PALETTE = ['Paint_Primary', 'Paint_Accent', 'Paint_White', 'Helmet', 'Blac
 const PAINT = new Set(['Paint_Primary', 'Paint_Accent', 'Paint_White', 'Helmet']); // 有透明漆層（clearcoat）
 const FLAT = new Set(['Black_Matte', 'Inlet_Dark', 'TCam', 'Metal', 'Visor', 'Rim', 'BrakeDisc', 'TyreBand', 'Suit', 'Belt', 'Foam', 'Glove']);
 // 三層 LOD（公尺）：完整 → 中距離在 18 m（回到 15 m 內換回）；中距離 → 遠距離在 60 m（回到 52 m 內換回）
-const LOD_UP = [18, 60], LOD_DOWN = [15, 52];
+const LOD_UP = [12, 60], LOD_DOWN = [10, 52];
 
 // 車底接觸陰影：陰影貼圖解析度不夠，車底與地面之間會「浮起來」；加一片柔和的暗影貼在地上（所有車共用）
 let blobAssets = null;
@@ -243,23 +243,37 @@ export class CarView {
     });
     this.lod = root.getObjectByName('CarLOD');
     this.mid = root.getObjectByName('CarMid');
-    // 18 m 外的對手車，影子改用簡化版畫（看不出差別），陰影那一輪每台從十幾萬面降到一萬面
+    // 對手車的影子一律用簡化版畫（輪廓一樣），每台從十幾萬面降到一萬面。只有近的車才用完整版的話，
+    // 車一靠近，陰影那兩輪就突然多出幾十萬面，顯示卡會掉格
     if (!car.isPlayer && this.lod && quality > 0) {
-      this.casters = [];
-      root.traverse((o) => { if (o.castShadow) this.casters.push(o); });
+      root.traverse((o) => { o.castShadow = false; });
       const src = this.lod.isMesh ? this.lod : this.lod.getObjectByProperty('isMesh', true);
       const sh = new THREE.Mesh(src.geometry, src.material);
       sh.position.copy(this.lod.position); sh.quaternion.copy(this.lod.quaternion); sh.scale.copy(this.lod.scale);
       sh.castShadow = true;
-      sh.visible = false;
       sh.layers.set(SHADOW_ONLY_LAYER);
       root.add(sh);
       this.shadow = sh;
     }
     this.body = root.getObjectByName('Body');
+    // 玩家的車離鏡頭最近，影子用減面車身加真的車輪：14 萬面 → 4 萬面
+    if (car.isPlayer && this.mid && this.body && quality > 0) {
+      const src = [];
+      this.mid.traverse((o) => { if (o.isMesh && o.castShadow) src.push(o); });
+      this.body.traverse((o) => { o.castShadow = false; });
+      this.near = new THREE.Group();
+      this.near.position.copy(this.mid.position); this.near.quaternion.copy(this.mid.quaternion); this.near.scale.copy(this.mid.scale);
+      for (const o of src) {
+        const m = new THREE.Mesh(o.geometry, o.material);
+        if (o !== this.mid) { m.position.copy(o.position); m.quaternion.copy(o.quaternion); m.scale.copy(o.scale); }
+        m.castShadow = true; m.layers.set(SHADOW_ONLY_LAYER); this.near.add(m);
+      }
+      root.add(this.near);
+    }
     // 只有玩家看得到方向盤（座艙視角）
     if (!car.isPlayer) { const sw = root.getObjectByName('SteeringWheel'); if (sw) sw.visible = false; }
     else { const a = root.getObjectByName('DriverArms'); if (a) a.visible = false; } // 玩家的手臂會動（real/driver.js）
+    setSolidShadow(root);
     this.level = 0;
     // 車輪：轉向樞軸（在輪轂）→ 轉動的車輪
     this.calipers = [];
@@ -314,13 +328,12 @@ export class CarView {
   /** 0 = 完整版、1 = 中距離版（減面車身＋完整車輪）、2 = 遠距離版（整台一個網格） */
   setLevel(level) {
     if (level === this.level) return;
-    if (!this.full) this.full = this.root.children.filter((o) => o !== this.lod && o !== this.mid && o !== this.blob && o !== this.shadow && o.name !== 'NoseLight' && o.visible); // 完整版的各個節點（不含隱藏的方向盤）
+    if (!this.full) this.full = this.root.children.filter((o) => o !== this.lod && o !== this.mid && o !== this.blob && o !== this.shadow && o !== this.near && o.name !== 'NoseLight' && o.visible); // 完整版的各個節點（不含隱藏的方向盤）
     this.level = level;
     for (const o of this.full) o.visible = level === 0 || (level === 1 && o !== this.body && o !== this.steering);
     if (this.mid) this.mid.visible = level === 1;
     for (const c of this.calipers) c.visible = level === 0; // 卡鉗在輪框裡面，25 m 外看不到
     if (this.lod) this.lod.visible = level === 2;
-    if (this.shadow) { this.shadow.visible = level > 0; for (const o of this.casters) o.castShadow = level === 0; }
   }
 
   /** alpha：物理步之間的內插比例；cam：攝影機位置（決定用不用簡化版） */
