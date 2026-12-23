@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>汐暮澪音</title>
+<meta name="claude:search" content="An interactive 2D anime character, a young lighthouse keeper with sunset-coloured hair, a navy coat and a small oil lamp. She follows the pointer, blinks, changes between eight expressions, speaks typed lines with moving lips, and each of her 47 drawn layers can be switched on or off. Harbour scene at dawn or night. Similar to a Live2D or VTuber model viewer.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=LXGW+WenKai+TC:wght@700&family=Noto+Sans+TC:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:light;--deep:#123b47;--deeper:#0c2a34;--cream:#fff4e0;--coral:#f2706a;--ink:#16323c}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--deep);color:var(--cream);font:16px/1.6 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;overflow-x:clip}
+h1,h2{font-family:"LXGW WenKai TC","Noto Sans TC",serif;line-height:1.1;margin:0;font-weight:700}
+button,input{font:inherit;color:inherit}
+button{min-height:44px;border:0;border-radius:12px;padding:8px 16px;background:#fff;color:var(--ink);cursor:pointer;font-weight:500}
+button:hover{background:#ffe3cf}button[aria-pressed=true]{background:var(--coral);color:#2b0b10}
+:focus-visible{outline:3px solid #ffc24b;outline-offset:2px}
+#stage{position:relative;height:100svh;min-height:560px;overflow:hidden;color:var(--ink);background:#bfe4e0}
+#stage>svg,#view,#dark,#lamp{position:absolute;inset:0;width:100%;height:100%;display:block}
+#view{touch-action:pan-y;cursor:pointer}
+#dark,#lamp{pointer-events:none;opacity:0;transition:opacity .8s}
+#dark{background:linear-gradient(#0b1c44d9,#142a5599 45%,#0a183a99)}
+.night #dark{opacity:1}.night #lamp{opacity:1}
+.night header{color:var(--cream)}
+header{position:absolute;left:max(4vw,16px);top:max(3.5vh,18px);max-width:15em}
+h1{font-size:clamp(34px,5vw,52px)}
+header p{margin:8px 0 0;font-weight:500}
+#say{position:absolute;left:calc(50% + 150px);top:27%;max-width:min(300px,calc(50vw - 166px));background:#fff;color:var(--ink);border-radius:18px 18px 18px 4px;padding:12px 18px;margin:0;font-size:17px;overflow-wrap:anywhere}
+#say[hidden]{display:none}
+#dock{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);width:min(980px,calc(100% - 24px));display:grid;gap:10px;background:#f3faf4;color:var(--ink);border-radius:20px;padding:12px}
+#faces{display:flex;gap:8px;overflow-x:auto;scrollbar-width:thin;padding-bottom:2px}#faces button{flex:1 0 auto}
+form{display:flex;gap:8px}form button{flex:none}form input{flex:1 1 0;min-height:44px;border:2px solid #9cc4c2;border-radius:12px;padding:6px 14px;background:#fff;font-size:16px}
+#talk{background:var(--deep);color:var(--cream)}#talk:hover{background:#1d5564}
+#load{position:absolute;inset:auto 0 45%;text-align:center;font-weight:500;margin:0}
+section{padding:clamp(32px,5vw,64px) max(5vw,16px)}section>*{max-width:1240px;margin-inline:auto}
+h2{font-size:clamp(28px,3.4vw,40px)}
+.lead{max-width:44em;margin:12px auto 22px 0}section .lead{margin-inline:auto;max-width:1240px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}
+#parts{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:10px}
+#parts button{background:#a8d0cb;display:grid;grid-template-rows:84px auto;gap:6px;justify-items:center;padding:10px 6px;color:var(--ink);font-size:14px;line-height:1.3}
+#parts img{max-width:92%;max-height:84px;align-self:center;object-fit:contain}
+#parts button[aria-pressed=false]{background:#1b4c5a;color:#b7d3d2}#parts button[aria-pressed=false] img{opacity:.22}
+#pose{background:var(--cream);color:var(--ink)}
+#rows{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px 32px}
+#rows label{display:grid;gap:2px;font-weight:500}input[type=range]{width:100%;height:44px;accent-color:var(--coral);margin:0}
+#pose .bar{margin:18px auto 0}#pose .bar button{background:var(--deep);color:var(--cream)}#pose .bar button[aria-pressed=true]{background:var(--coral);color:#2b0b10}
+footer{background:var(--deeper);padding:26px max(5vw,16px);font-size:14px}footer p{max-width:1240px;margin:0 auto 6px}footer a{color:#ffc9b0}
+@media(max-width:700px){header{top:12px;right:16px;max-width:none}h1{font-size:32px}header p{margin:4px 0 0;font-size:14px}header br{display:none}#say{left:auto;top:auto;bottom:150px;right:12px;max-width:62vw}form button{padding:8px 11px}form input{padding:6px 10px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<main id="stage">
+<svg viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+<defs>
+<linearGradient id="sky" x2="0" y2="1"><stop offset="0" stop-color="#8fcfd6"/><stop offset=".62" stop-color="#d9efdf"/><stop offset="1" stop-color="#ffe9bd"/></linearGradient>
+<linearGradient id="sea" x2="0" y2="1"><stop offset="0" stop-color="#6fbcc0"/><stop offset="1" stop-color="#1f6d7c"/></linearGradient>
+<linearGradient id="tower" x2="1"><stop offset="0" stop-color="#fffaf0"/><stop offset=".55" stop-color="#f3e3d0"/><stop offset="1" stop-color="#c9b7b6"/></linearGradient>
+</defs>
+<path fill="url(#sky)" d="M0 0h1600v660H0z"/>
+<circle cx="420" cy="560" r="86" fill="#fff6d8"/>
+<path fill="#fff" opacity=".75" d="M0 330c90-34 150-20 210 4 70-40 170-30 220 16 60-8 100 4 130 26H0zM1010 210c60-30 130-24 170 4 60-26 150-16 190 22 90-6 160 4 230 30v24H960c10-40 30-66 50-80z"/>
+<path fill="#a5cfca" d="M0 610c180-40 300-34 420 0s260 26 380 6 240-20 360 4 280 20 440-6v60H0z"/>
+<path fill="url(#sea)" d="M0 650h1600v350H0z"/>
+<path fill="#fff2c4" opacity=".8" d="M330 668h180l-22 8H352zm-30 28h250l-34 9H334zm-36 38h330l-44 11H308zm50 46h230l-30 11H344z"/>
+<path fill="none" stroke="#d6f1ea" stroke-width="4" stroke-linecap="round" opacity=".6" d="M60 740h120M720 716h90M940 760h160M120 830h170M620 850h140M1000 880h220"/>
+<path fill="#3f7f78" d="M1080 690c60-70 130-104 210-112 120-10 230 30 310 40v382h-420c-60-90-110-190-100-310z"/>
+<path fill="#2c6165" d="M1080 690c80-20 150 10 210 60 90 70 200 60 310 40v210h-420c-60-90-110-190-100-310z"/>
+<path fill="url(#tower)" d="M1262 590l22-330h92l22 330z"/>
+<path fill="#e4635f" d="M1269.500 480l5.300-80h110.400l5.300 80zM1279.500 330l3.300-50h94.400l3.300 50z"/>
+<path fill="#b9474f" opacity=".5" d="M1350 260h26l22 330h-32z"/>
+<path fill="#234a5a" d="M1268 246h124v16h-124zM1290 176h80v70h-80zM1330 128l52 48h-104z"/>
+<path fill="#ffe28a" d="M1298 184h64v54h-64z"/><path fill="#234a5a" d="M1326 184h7v54h-7z"/>
+<path fill="none" stroke="#2c5561" stroke-width="5" stroke-linecap="round" d="M640 250q18-16 32 2q14-18 34-4M760 190q14-12 24 2q10-14 26-4M560 170q11-10 20 2q8-12 22-4"/>
+</svg>
+<div id="dark"></div>
+<svg id="lamp" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+<defs><linearGradient id="ray"><stop offset="0" stop-color="#ffedb0" stop-opacity="0"/><stop offset="1" stop-color="#ffedb0" stop-opacity=".8"/></linearGradient></defs>
+<path fill="url(#ray)" d="M1330 200L0 20v330z"/><circle cx="1330" cy="211" r="40" fill="#fff3c4"/>
+<g fill="#fff8df"><circle cx="150" cy="90" r="3"/><circle cx="350" cy="50" r="4"/><circle cx="610" cy="110" r="3"/><circle cx="880" cy="60" r="4"/><circle cx="1090" cy="110" r="3"/><circle cx="1480" cy="90" r="4"/><circle cx="1540" cy="260" r="3"/><circle cx="720" cy="40" r="3"/></g>
+</svg>
+<canvas id="view" role="img" aria-label="汐暮澪音：杏桃色到暮紫色漸層長髮、海青色眼睛，穿深藍守燈外套，手上提著小油燈"></canvas>
+<p id="load" role="status">正在點燈…</p>
+<header><h1>汐暮澪音</h1><p>海邊燈塔的見習守燈人，21 歲。<br>摸摸她的頭，或點一下手上的燈。</p></header>
+<p id="say" hidden></p>
+<div id="dock">
+<div id="faces" role="group" aria-label="表情"></div>
+<form id="speak"><input id="line" aria-label="要她說的話" maxlength="60" value="歡迎來到燈塔，今晚的海很安靜。"><button id="talk">說出來</button><button type="button" id="night" aria-pressed="false">夜晚</button></form>
+</div>
+</main>
+<section id="pose"><h2>自己擺姿勢</h2><p class="lead">拉動滑桿時，她會停止看游標。頭髮、領結和提燈會自己晃動。</p><div id="rows"></div><div class="bar"><button id="show" aria-pressed="false">自動表演</button><button id="reset">恢復看游標</button></div></section>
+<section><h2>拆開來看</h2><p class="lead">她由 47 張透明圖層組成，每一張都是用程式畫的。點一下可以拿掉或放回，看看被遮住的地方也畫好了。</p><div class="bar" id="sets"></div><div id="parts"></div></section>
+<footer><p>角色、圖層與綁定資料為原創。</p><p>動畫引擎：<a href="https://github.com/banana-live2d/banana-live2d-player">banana-live2d-player 0.18.0</a>（未修改），AGPL-3.0，<a href="player/LICENSE.txt">授權全文</a>。製作流程參考 <a href="https://github.com/Misakago/langcore-live2d-studio">LangCore Live2D Studio</a>，沒有使用它的角色美術。</p></footer>
+<script type="module" src="app.js"></script>
+</body>
+</html>

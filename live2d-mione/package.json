@@ -1,0 +1,18 @@
+{
+  "name": "live2d-mione",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "license": "AGPL-3.0-only",
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "site": "node tools/site.mjs",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "banana-live2d-player": "0.18.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
+  }
+}
