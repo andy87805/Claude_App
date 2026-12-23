@@ -4,8 +4,6 @@
 
 Claude 內建的 Microsoft 365 連接器只接受公司或學校帳號，所以個人帳號需要自己架一個。這個資料夾就是那個連接器：一個跑在 Cloudflare Workers（免費方案即可）上的遠端 MCP 伺服器。架好之後，claude.ai 網頁、手機 App、Claude Code 都能用。
 
-> 這個資料夾是完全獨立的專案，和上層的 mediaconv 無關，可以整個搬到新的 repo。
-
 ## Claude 可以做什麼
 
 | 工具 | 用途 |
