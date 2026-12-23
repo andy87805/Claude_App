@@ -17,7 +17,7 @@ for i in range(1,n):
     if 790<cx<1010 and 2540<cy<2760:
         if np.median(f[cc==i].min(1))>250 and a<9000: hole|=cc==i
         continue
-    outer=(cy>480 and cy<1680 and (cx<1175 or cx>1897)) or (480<cy<720 and cx<1262) or (cy>2290 and cx<1040 and not(815<cx<985 and 2560<cy<2740)) or (cy>2650 and 1200<cx<1880)
+    outer=(cy>480 and cy<1680 and (cx<1175 or cx>1897)) or (480<cy<720 and cx<1262) or (cy>2290 and cx<1040 and not(815<cx<985 and 2560<cy<2740)) or (2650<cy<3450 and 1200<cx<1880)
     if cc[0,0]==i or (outer and f[cc==i].min()>236 and np.median(f[cc==i])>248): hole|=cc==i
 paint=lambda n,p:lab.__setitem__(mask(p),L[n])
 lab[:]=L['back']; lab[2560:]=L['legs']
