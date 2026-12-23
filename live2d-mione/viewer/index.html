@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>汐暮澪音</title>
-<meta name="claude:search" content="An interactive 2D anime character, a young lighthouse keeper with sunset-coloured hair, a navy coat and a small oil lamp. She follows the pointer, blinks, changes between eight expressions, speaks typed lines with moving lips, and each of her 47 drawn layers can be switched on or off. Harbour scene at dawn or night. Similar to a Live2D or VTuber model viewer.">
+<meta name="claude:search" content="An interactive 2D anime character, a young lighthouse keeper with sunset-coloured hair, a navy coat and a small oil lamp. She follows the pointer, blinks, changes between eight expressions, speaks typed lines with moving lips, and each of her 44 layers can be switched on or off. Harbour scene at dawn or night. Similar to a Live2D or VTuber model viewer.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=LXGW+WenKai+TC:wght@700&family=Noto+Sans+TC:wght@400;500;700&display=swap">
 <style>
@@ -23,6 +23,7 @@ button:hover{background:#ffe3cf}button[aria-pressed=true]{background:var(--coral
 #dark{background:linear-gradient(#0b1c44d9,#142a5599 45%,#0a183a99)}
 .night #dark{opacity:1}.night #lamp{opacity:1}
 .night header{color:var(--cream)}
+#near{position:absolute;right:max(4vw,16px);top:max(3.5vh,18px)}
 header{position:absolute;left:max(4vw,16px);top:max(3.5vh,18px);max-width:15em}
 h1{font-size:clamp(34px,5vw,52px)}
 header p{margin:8px 0 0;font-weight:500}
@@ -46,7 +47,7 @@ h2{font-size:clamp(28px,3.4vw,40px)}
 #rows label{display:grid;gap:2px;font-weight:500}input[type=range]{width:100%;height:44px;accent-color:var(--coral);margin:0}
 #pose .bar{margin:18px auto 0}#pose .bar button{background:var(--deep);color:var(--cream)}#pose .bar button[aria-pressed=true]{background:var(--coral);color:#2b0b10}
 footer{background:var(--deeper);padding:26px max(5vw,16px);font-size:14px}footer p{max-width:1240px;margin:0 auto 6px}footer a{color:#ffc9b0}
-@media(max-width:700px){header{top:12px;right:16px;max-width:none}h1{font-size:32px}header p{margin:4px 0 0;font-size:14px}header br{display:none}#say{left:auto;top:auto;bottom:150px;right:12px;max-width:62vw}form button{padding:8px 11px}form input{padding:6px 10px}}
+@media(max-width:700px){#near{top:12px;right:12px}header{top:12px;right:92px;max-width:none}h1{font-size:32px}header p{margin:4px 0 0;font-size:14px}header br{display:none}#say{left:auto;top:auto;bottom:150px;right:12px;max-width:62vw}form button{padding:8px 11px}form input{padding:6px 10px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
 </style>
 </head>
@@ -80,8 +81,9 @@ footer{background:var(--deeper);padding:26px max(5vw,16px);font-size:14px}footer
 <path fill="url(#ray)" d="M1330 200L0 20v330z"/><circle cx="1330" cy="211" r="40" fill="#fff3c4"/>
 <g fill="#fff8df"><circle cx="150" cy="90" r="3"/><circle cx="350" cy="50" r="4"/><circle cx="610" cy="110" r="3"/><circle cx="880" cy="60" r="4"/><circle cx="1090" cy="110" r="3"/><circle cx="1480" cy="90" r="4"/><circle cx="1540" cy="260" r="3"/><circle cx="720" cy="40" r="3"/></g>
 </svg>
-<canvas id="view" role="img" aria-label="汐暮澪音：杏桃色到暮紫色漸層長髮、海青色眼睛，穿深藍守燈外套，手上提著小油燈"></canvas>
+<canvas id="view" role="img" aria-label="汐暮澪音：杏桃色到暮紫色漸層長髮、海青色眼睛，穿深藍連帽外套和海青色長裙，手上提著小油燈"></canvas>
 <p id="load" role="status">正在點燈…</p>
+<button id="near" type="button">近看</button>
 <header><h1>汐暮澪音</h1><p>海邊燈塔的見習守燈人，21 歲。<br>摸摸她的頭，或點一下手上的燈。</p></header>
 <p id="say" hidden></p>
 <div id="dock">
@@ -90,7 +92,7 @@ footer{background:var(--deeper);padding:26px max(5vw,16px);font-size:14px}footer
 </div>
 </main>
 <section id="pose"><h2>自己擺姿勢</h2><p class="lead">拉動滑桿時，她會停止看游標。頭髮、領結和提燈會自己晃動。</p><div id="rows"></div><div class="bar"><button id="show" aria-pressed="false">自動表演</button><button id="reset">恢復看游標</button></div></section>
-<section><h2>拆開來看</h2><p class="lead">她由 47 張透明圖層組成，每一張都是用程式畫的。點一下可以拿掉或放回，看看被遮住的地方也畫好了。</p><div class="bar" id="sets"></div><div id="parts"></div></section>
+<section><h2>拆開來看</h2><p class="lead">她由 44 張透明圖層組成。頭髮、衣服和提燈從一張主圖拆下來，會動的五官照著原圖重描。點一下可以拿掉或放回，看看原本被遮住、後來補畫的地方。</p><div class="bar" id="sets"></div><div id="parts"></div></section>
 <footer><p>角色、圖層與綁定資料為原創。</p><p>動畫引擎：<a href="https://github.com/banana-live2d/banana-live2d-player">banana-live2d-player 0.18.0</a>（未修改），AGPL-3.0，<a href="player/LICENSE.txt">授權全文</a>。製作流程參考 <a href="https://github.com/Misakago/langcore-live2d-studio">LangCore Live2D Studio</a>，沒有使用它的角色美術。</p></footer>
 <script type="module" src="app.js"></script>
 </body>

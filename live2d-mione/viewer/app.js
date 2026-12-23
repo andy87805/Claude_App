@@ -13,15 +13,16 @@ await Promise.all(rig.parts.map(async (p) => {
 const player = await createPlayer(canvas, { manifest: parseRigManifest(rig, 'mione'), renderConfig: render, autoPlay: false, cursorFollow: true, renderOptions: { backgroundStyle: 'transparent' } });
 $('load').remove();
 
-/* 鏡頭：從頭頂到提燈都看得到，衣襬藏在控制列後面 */
-let view = { s: 1, x: 0, y: 0 };
+/* 鏡頭：平常從頭頂看到提燈，近看時只拍到胸口 */
+let view = { s: 1, x: 0, y: 0 }, near = false;
 const frame = () => {
-  const w = stage.clientWidth, h = stage.clientHeight, W = 864, H = 1152, HEAD = 106, FEET = 1150;
-  const top = w < 700 ? 84 : 22, floor = $('dock').offsetTop + 6, s = Math.min((floor - top) / (FEET - HEAD), w / 470);
+  const w = stage.clientWidth, h = stage.clientHeight, W = 864, H = 1152, [HEAD, FEET, wide] = near ? [66, 372, 300] : [66, 822, 452];
+  const top = w < 700 ? 108 : 22, floor = $('dock').offsetTop + 6, s = Math.min((floor - top) / (FEET - HEAD), w / wide);
   view = { s, x: w / 2 - W / 2 * s, y: floor - FEET * s };
   player.setView({ zoom: s / Math.min(w / W, h / H), panX: 0, panY: 1 - (2 * view.y + H * s) / h });
 };
 new ResizeObserver(frame).observe(stage); frame();
+$('near').onclick = () => { near = !near; $('near').textContent = near ? '看全身' : '近看'; frame(); };
 
 /* 表情 */
 let mood = 'calm';
@@ -56,8 +57,8 @@ $('speak').onsubmit = (e) => { e.preventDefault(); speak($('line').value); };
 /* 點角色：頭、提燈 */
 canvas.onclick = (e) => {
   const r = canvas.getBoundingClientRect(), x = (e.clientX - r.left - view.x) / view.s, y = (e.clientY - r.top - view.y) / view.s;
-  if (Math.abs(x - 228) < 70 && y > 930) { night(!stage.classList.contains('night')); return; }
-  if (Math.abs(x - 432) < 130 && y > 110 && y < 270) { pet = performance.now(); setMood('laugh'); speak('嘿嘿，好癢。', false); setTimeout(() => mood === 'laugh' && setMood('calm'), 2200); }
+  if (Math.abs(x - 252) < 46 && y > 636) { night(!stage.classList.contains('night')); return; }
+  if (Math.abs(x - 432) < 82 && y > 72 && y < 184) { pet = performance.now(); setMood('laugh'); speak('嘿嘿，好癢。', false); setTimeout(() => mood === 'laugh' && setMood('calm'), 2200); }
 };
 let pet = -1e9;
 
@@ -76,7 +77,7 @@ for (const p of rig.parts) {
   const b = Object.assign(document.createElement('button'), { id: 'p-' + p.id, type: 'button', onclick: () => layer(p.id, !shown[p.id]) }), img = Object.assign(new Image(), { src: urls[p.id], alt: '' });
   b.append(img, p.nameZh); b.setAttribute('aria-pressed', true); $('parts').append(b);
 }
-const sets = { 全部放回: () => true, 只看後髮: (p) => p.id === 'back_hair', 拿掉前髮: (p) => !/hair_side|bangs|ahoge|hairpin/.test(p.id), 只留身體: (p) => !['hair', 'head', 'face'].includes(p.group) && p.id !== 'hairpin' };
+const sets = { 全部放回: () => true, 只看後髮: (p) => p.id === 'back_hair', 拿掉前髮: (p) => !/hair_side|bangs|hairpin/.test(p.id), 只留身體: (p) => !['hair', 'head', 'face'].includes(p.group) && p.id !== 'hairpin' };
 $('sets').append(...Object.entries(sets).map(([name, keep]) => Object.assign(document.createElement('button'), { textContent: name, type: 'button', onclick: () => { for (const p of rig.parts) layer(p.id, keep(p)); stage.scrollIntoView(); } })));
 
 /* 每一格 */
@@ -105,4 +106,4 @@ const tick = (now) => {
   player.setParams({ ...out, ...manual }); player.step(dt, t);
 };
 requestAnimationFrame(tick);
-self.mione = { view: () => ({ head: view.y + 111 * view.s, lamp: view.y + 1136 * view.s, dock: $('dock').offsetTop }), player, setMood, speak, act, night };
+self.mione = { view: () => ({ scale: view.s, head: view.y + 72 * view.s, chin: view.y + 254 * view.s, lamp: view.y + 810 * view.s, dock: $('dock').offsetTop }), player, setMood, speak, act, night };

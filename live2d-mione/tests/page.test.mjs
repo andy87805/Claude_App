@@ -19,6 +19,8 @@ describe('展示頁', { concurrency: 2 }, () => { for (const [name, opt] of [['d
     const { page, errors } = await open(opt); await page.waitForTimeout(1200); await shot(page, name);
     const box = await page.evaluate(() => mione.view()); assert.ok(box.head >= 0 && box.lamp <= box.dock, '頭頂和提燈都在畫面裡：' + JSON.stringify(box));
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), '不能左右捲動');
+    await page.getByRole('button', { name: '近看' }).click(); await page.waitForTimeout(700); const near = await page.evaluate(() => mione.view());
+    assert.ok(near.scale > box.scale * 1.3 && near.head >= 0 && near.chin < near.dock, '近看時整張臉都在畫面裡：' + JSON.stringify(near)); await shot(page, name + '-near'); await page.getByRole('button', { name: '看全身' }).click();
     await page.getByRole('button', { name: '開心' }).click(); assert.equal(await page.evaluate(() => mione.player.getActiveExpression()), 'happy');
     await page.click('#talk'); assert.ok(await page.isVisible('#say'));
     await page.waitForFunction(() => mione.player.getParams().ParamMouthOpenY > 0.2, null, { timeout: 15000 }); await shot(page, name + '-talk');
