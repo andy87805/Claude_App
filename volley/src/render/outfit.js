@@ -241,10 +241,15 @@ function stitch(g, pts, u, tint = 'rgba(255,255,255,0.55)') {
 
 export const MOODS = ['normal', 'blink', 'happy', 'focus', 'sad'];
 
-export function faceTexture(info, mood) {
+export function faceTexture(info, mood, art = null) {
   const [c, g] = canvas(S, S);
   g.fillStyle = info.skin;
   g.fillRect(0, 0, S, S);
+  if (art) { // 有手繪五官的角色：直接貼上完整的臉
+    const n = art.face.height / 4, k = 0.122, w = cm(120 * k); // 每格取自主圖 120 像素，1 像素＝0.122 公分
+    g.drawImage(art.face, MOODS.indexOf(mood) * n, 2 * n, n, n, fx((372 - 431.3) * k), fy(149.25 + (187 - 138) * k), w, w);
+    return toTexture(c);
+  }
   for (const s of [-1, 1]) { // 腮紅
     const r = g.createRadialGradient(fx(s * 4.6), fy(146.6), 0, fx(s * 4.6), fy(146.6), cm(1.9));
     r.addColorStop(0, mood === 'happy' ? 'rgba(255,120,110,0.5)' : 'rgba(255,130,115,0.32)');

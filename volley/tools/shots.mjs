@@ -1,11 +1,11 @@
-// 固定機位截圖與繪圖量檢查。node tools/shots.mjs 輸出資料夾 [low|medium|high] [畫面名,畫面名…]
+// 固定機位截圖與繪圖量檢查。node tools/shots.mjs 輸出資料夾 [low|medium|high] [畫面名,畫面名…] [球員順位 0–3]
 import { createRequire } from 'node:module';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { serve } from './serve.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
-const [out, quality = 'high', only] = process.argv.slice(2);
+const [out, quality = 'high', only, who = '0'] = process.argv.slice(2);
 if (!out) { console.error('用法：node tools/shots.mjs 輸出資料夾 [畫質] [畫面名]'); process.exit(2); }
 const BUDGET = { calls: 250, tris: 800000 };
 
@@ -33,7 +33,8 @@ async function shoot(name) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   page.on('console', (m) => { if (m.type() === 'error') { failed = true; console.error(name, m.text()); } });
   page.on('pageerror', (e) => { failed = true; console.error(name, String(e)); });
-  await page.goto(`${srv.url}/index.html?debug&quality=${quality}&${s.query}`);
+  await page.addInitScript((c) => localStorage.setItem('aozora-volley:menu', JSON.stringify({ character: c })), Number(who));
+  await page.goto(`${srv.url}/index.html?debug&quality=${quality}&pick=${who}&${s.query}`);
   await page.waitForFunction(() => window.__volleyReady || document.querySelector('#boot.failed'), null, { timeout: 60000 });
   if (!await page.evaluate(() => window.__volleyReady)) { failed = true; console.error(`${name}：遊戲沒有啟動`); return page.close(); }
   if (s.hold) await page.evaluate((h) => window.__volleyDebug.hold(h), s.hold);

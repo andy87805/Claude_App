@@ -2,6 +2,15 @@
 /** 與 hero_*.glb 的變形目標同順序 */
 export const MORPHS = ['blink', 'happy', 'focus', 'sad'];
 
+/** 每個人的精細模型距離：最近的人用完整的 limit，其他人最多 5 公尺，免得一次畫太多面 */
+export function detailLimits(distances, limit) {
+  const nearest = distances.indexOf(Math.min(...distances));
+  return distances.map((_, i) => (i === nearest ? limit : Math.min(limit, 5)));
+}
+
+/** 離鏡頭 distance 公尺的人要不要畫描邊與地板倒影；side：坐在場邊或裁判台上的背景人物 */
+export const backdropCost = (distance, side) => ({ outline: !side || distance < 7, reflect: distance < (side ? 7 : 13) });
+
 /** 是否該用精細模型；limit 公尺內才用，已經在用就多撐 10% 以免來回閃 */
 export const nearDetail = (distance, current, limit) => limit > 0 && distance < limit * (current ? 1.1 : 1);
 

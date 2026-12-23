@@ -5,6 +5,7 @@ import { loadPlayerModel, cloneSkeleton, toned } from './player-model.js';
 import { createAnimator } from './animator.js';
 import { toonTextured, toonPalette, toonHair, outlineMaterial } from './toon.js';
 import { createHeroBody } from './hero.js';
+import { createArtBody } from './hero-art.js';
 import { nearDetail } from './hero-logic.js';
 import { SHADOW_LAYER, DETAIL_LAYER, REFLECT_LAYER } from './layers.js';
 import { faceTexture, jerseyTexture, shortsTexture, MOODS } from './outfit.js';
@@ -14,7 +15,7 @@ export { loadPlayerModel };
 
 const SHADOW_MATERIAL = new THREE.MeshBasicNodeMaterial();
 
-const TAIL_OF = { pony: ['Pony'], side: ['Side'], twin: ['TwinL', 'TwinR'] };
+const TAIL_OF = { pony: ['Pony'], side: ['Side'], twin: ['TwinL', 'TwinR'], wave: ['LooseB', 'LooseL', 'LooseR', 'LockL', 'LockR'] };
 
 /**
  * @param model loadPlayerModel() 的結果
@@ -33,7 +34,7 @@ export function createCharacter(model, { style, info, hero = null }) {
   };
   const owned = []; // 這個角色專屬、dispose 時要釋放的資源
   const own = (x) => { owned.push(x); return x; };
-  const faceMaps = MOODS.map((m) => own(faceTexture(info, m)));
+  const faceMaps = MOODS.map((m) => own(faceTexture(info, m, hero?.art)));
   const faces = Object.fromEntries(MOODS.map((m, i) => [m, own(toonTextured(faceMaps[i], { edge: -0.5, rim: 0.2 }))]));
   const solid = []; // 會出現在地板倒影裡的網格
   const add = (geo, mat) => {
@@ -53,7 +54,7 @@ export function createCharacter(model, { style, info, hero = null }) {
   );
   const outline = add(own(toned(parts.shell, colors)), outlineMaterial(0.0036, true));
   outline.layers.set(DETAIL_LAYER);
-  const fine = hero && createHeroBody(hero, { style, info, bones, skeleton, add, own });
+  const fine = hero && (hero.art ? createArtBody : createHeroBody)(hero, { style, info, bones, skeleton, add, own });
   let near = false;
   // 影子用低面數替身，只有燈光的攝影機看得到
   const shadow = add(parts.shadow, SHADOW_MATERIAL);
@@ -67,13 +68,16 @@ export function createCharacter(model, { style, info, hero = null }) {
 
   return {
     root, bones, face, faceMaps: [...faceMaps, ...(fine?.maps ?? [])], animator: anim,
+    hasDetail: !!fine,
     get near() { return near; },
     /** 依鏡頭距離切換精細模型；limit 公尺內使用 */
-    setDistance(d, limit) {
+    setDistance(d, limit, lined = true) {
+      outline.visible = lined;
       if (!fine) return;
       near = nearDetail(d, near, limit);
+      bones.Head.scale.setScalar(hero.art && !near ? 1.08 : 1); // 她的精細版頭比較大，遠處的模型跟著放大，切換才不明顯
       fine.visible = near;
-      outline.visible = !near;
+      outline.visible = lined && !near;
     },
     /** 遠處的人不必畫進地板倒影 */
     setReflected(on) { for (const m of solid) { m.visible = on || !near; m.layers.set(on ? (near ? REFLECT_LAYER : 0) : DETAIL_LAYER); } },

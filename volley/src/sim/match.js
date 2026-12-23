@@ -8,7 +8,7 @@ import { distXZ } from './vec.js';
 import { createRally, registerTouch, registerNetCross, judgeLanding, createScore, awardPoint } from './rules.js';
 
 const TEAM_SIZE = { '1v1': 1, '2v2': 2, '3v3': 3 };
-const NUMBERS = [[7, 4, 12], [3, 8, 15]]; // 與 src/data/roster.js 一致
+const NUMBERS = [[7, 4, 12, 21], [3, 8, 15]]; // 與 src/data/roster.js 一致
 // 己方半場的基本站位（x 為離網距離，之後乘上所在側的正負號）
 const HOMES = {
   1: [[4.5, 0]],

@@ -18,7 +18,8 @@ const scene = new THREE.Scene(); scene.background = new THREE.Color('#cfd8e6');
 const cam = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 0.05, 50);
 const model = await loadPlayerModel();
 const all = [];
-const make = (t, i, x, z = 0) => { const c = createCharacter(model, { style: TEAM_STYLE[t], info: ROSTER[t][i] }); scene.add(c.root); all.push({ c, x, z, t }); return c; };
+const heroes = { mione: await loadHero('mione') }; // 一般模型的臉也要用到她的貼圖
+const make = (t, i, x, z = 0) => { const c = createCharacter(model, { style: TEAM_STYLE[t], info: ROSTER[t][i], hero: heroes[ROSTER[t][i].hero] }); scene.add(c.root); all.push({ c, x, z, t }); return c; };
 const yaw = view === 'back' ? -Math.PI / 2 : Math.PI / 2;
 const P = (o, over = {}) => ({ team: 0, pos: { x: o.x, y: 0, z: o.z }, vel: { x: 0, y: 0, z: 0 }, facing: 0, onGround: true, state: 'idle', stateTime: 0, hitTime: -1, serveCharge: 0, ...over });
 if (view === 'lineup' || view === 'back') {
@@ -30,10 +31,10 @@ if (view === 'lineup' || view === 'back') {
   cam.position.set(0, 1.62, 2.1); cam.lookAt(0, 1.73, 0);
 }
 for (const o of all) { o.c.update(P(o), 0.016, 1, { yaw }); o.c.root.position.y = o.y ?? 0; }
-if (view === 'hero') { // &fine=0|1 &mood= &rot= 角色轉向（弧度） &at=高度 &dist= 距離 &fov= &clip=動作@秒 &look=x,y,z
+if (view === 'hero') { // &who=aoi|mione &fine=0|1 &mood= &rot= 角色轉向（弧度） &at=高度 &dist= 距離 &fov= &clip=動作@秒 &look=x,y,z
   const n = (k, d) => +(q.get(k) ?? d);
   cam.layers.enable(DETAIL_LAYER);
-  const c = createCharacter(model, { style: TEAM_STYLE[0], info: ROSTER[0][0], hero: await loadHero('aoi') });
+  const c = createCharacter(model, { style: TEAM_STYLE[0], info: ROSTER[0].find((p) => p.hero === (q.get('who') ?? 'aoi')), hero: await loadHero(q.get('who') ?? 'aoi') });
   scene.add(c.root); all.push({ c, x: 0, z: 0 });
   c.setDistance(1, n('fine', 1) ? 5 : 0); c.setReflected(false);
   const look = q.get('look')?.split(',').map(Number) ?? [0, n('at', 1.6), 6];

@@ -61,7 +61,7 @@ node tools/smoke.mjs out.png     # 瀏覽器煙霧測試（AI 對打、比分有
 node tools/smoke.mjs --play out.png   # 真人操作：移動、發球
 node tools/smoke.mjs --menu out.png   # 選單 → 比賽 → 結算
 node tools/shots.mjs 輸出資料夾 high   # 固定機位截圖，並檢查繪圖量（≤250 次、≤80 萬三角形）
-node tools/view.mjs out.png "view=lineup"   # 單看角色或動作
+node tools/view.mjs out.png "view=lineup"   # 單看角色或動作（view=hero&who=aoi|mione 看精細版）
 ```
 
 重新產生模型（需要 Python 3.13 與 `pip install bpy==5.3.1 numpy scipy scikit-image pillow`）：
@@ -71,6 +71,7 @@ cd volley/blender
 python sample_mixamo.py   # 只有 Mixamo 動作檔有變時才需要
 python build_player.py    # → assets/models/player.glb
 python build_hero.py      # → assets/models/hero_aoi.glb（森澤 葵衣的精細版，約 30 秒）
+python build_mione.py     # → assets/models/hero_mione.glb（汐暮 澪音的頭、長捲髮與髮夾，約 15 秒；身體共用 hero_aoi.glb）
 python build_arena.py     # → assets/models/arena.glb 與光照貼圖（約 5～10 分鐘；--quick 為試看品質）
 ```
 
@@ -80,7 +81,8 @@ python build_arena.py     # → assets/models/arena.glb 與光照貼圖（約 5�
 - `src/audio/`：音效合成（執行期用程式算出來，沒有錄音檔）。
 - `src/data/roster.js`：隊伍與球員資料。
 - `blender/`：產生球員與體育館的腳本。
-- 精細角色：`src/render/hero*.js` 與 `blender/hero_*.py`。靠近鏡頭時自動換上，遠處與地板倒影用一般模型；目前只有 7 號有（`roster.js` 的 `hero` 欄位）。
+- 精細角色：`src/render/hero*.js` 與 `blender/hero_*.py`。靠近鏡頭時自動換上，遠處與地板倒影用一般模型；目前 7 號與 21 號有（`roster.js` 的 `hero` 欄位）。骨架改動後，`build_player.py`、`build_hero.py`、`build_mione.py` 要一起重跑。
+- 21 號汐暮 澪音的五官是手繪貼圖（`assets/textures/mione_*.webp`），由 `claude/cool-feynman-odvhyr` 分支的 `live2d-mione/tools/face-atlas.mjs` 輸出；上色在 `src/render/hero-art.js`。
 - `src/ui/`、`src/input/`：選單、HUD、鍵盤滑鼠。
 - `vendor/three/`：three.js 0.186.1（用 `tools/vendor.sh` 更新）。
 

@@ -62,7 +62,7 @@ test('名單的背號與模擬一致，髮型與名字不重複', () => {
   const m = createMatch({ mode: '3v3', difficulty: 'normal', format: 'quick', humanTeam: null, seed: 1 });
   for (const p of m.players) assert.equal(p.number, ROSTER[p.team][Number(p.id.at(-1))].number, p.id);
   const all = ROSTER.flat();
-  assert.equal(new Set(all.map((p) => p.hair)).size, 6);
-  assert.equal(new Set(all.map((p) => p.name)).size, 6);
+  assert.equal(new Set(all.map((p) => p.hair)).size, all.length);
+  assert.equal(new Set(all.map((p) => p.name)).size, all.length);
   assert.equal(TEAM_STYLE.length, 2);
 });

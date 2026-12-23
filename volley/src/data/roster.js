@@ -16,6 +16,7 @@ export const ROSTER = [
     { number: 7, name: '森澤 葵衣', role: '主攻', roman: 'MORISAWA', hair: 'side', hero: 'aoi', hairColor: '#5b3a2a', hairTip: '#a8693f', eye: '#3f9c6a', skin: '#ffdcc6', height: 1.03, note: '出手乾脆，越關鍵的球越冷靜' },
     { number: 4, name: '白峰 澪音', role: '舉球', roman: 'SHIRAMINE', hair: 'bob', hairColor: '#8fa6c4', hairTip: '#d5e2f2', eye: '#4f7fc9', skin: '#ffe6d8', height: 1.0, note: '總是看得到全場的節拍器' },
     { number: 12, name: '橘內 小晴', role: '自由', roman: 'KITSUNAI', hair: 'twin', hairColor: '#e0a24a', hairTip: '#ffd98a', eye: '#c9722b', skin: '#ffdcc2', height: 0.96, note: '沒有她撲不到的球' },
+    { number: 21, name: '汐暮 澪音', role: '主攻', roman: 'SHIOGURE', hair: 'wave', hero: 'mione', hairColor: '#f9ac94', hairTip: '#b0aede', eye: '#418f9b', skin: '#fddccb', height: 1.02, note: '燈塔的見習守燈人，特別來助陣' },
   ],
   [
     { number: 3, name: '黑部 玲緒', role: '攔中', roman: 'KUROBE', hair: 'pony', hairColor: '#2d2740', hairTip: '#6b4fa0', eye: '#8a5fd6', skin: '#fbd6c0', height: 1.08, note: '網前的一道高牆' },

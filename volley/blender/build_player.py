@@ -11,6 +11,7 @@ from scipy.spatial import cKDTree
 
 import body
 import hair
+import mione_head
 import moves
 from glb import Glb
 from sdf import decimate
@@ -71,6 +72,7 @@ def main():
     low = shadow([p for k, p in parts.items() if k not in ("Collar", "Sole")], 3600)
     skinned("Body", [prim(k, p) for k, p in parts.items()] + [prim("Shadow", low)])
     st, ties = hair.styles()
+    st["wave"], ties["wave"] = mione_head.hair(False), []
     for k, h in st.items():
         prims = [prim("Hair", h)]
         if ties[k]:

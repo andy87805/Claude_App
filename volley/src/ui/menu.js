@@ -3,29 +3,7 @@ import { TEAM_STYLE, ROSTER } from '../data/roster.js';
 import { QUALITY } from '../render/quality.js';
 import { crestIcon } from './crest.js';
 import { h, button } from './dom.js';
-
-const STORE_KEY = 'aozora-volley:menu';
-export const DEFAULT_CONFIG = { mode: '2v2', difficulty: 'normal', format: 'quick', humanTeam: 0, character: 0 };
-
-const OPTIONS = [
-  { key: 'mode', label: '人數', items: [['1v1', '1 對 1'], ['2v2', '2 對 2'], ['3v3', '3 對 3']] },
-  { key: 'difficulty', label: '難度', items: [['easy', '簡單'], ['normal', '普通'], ['hard', '困難']] },
-  { key: 'format', label: '賽制', items: [['quick', '快速 15 分一局'], ['standard', '標準 25 分三戰兩勝']] },
-];
-const VALID = { ...Object.fromEntries(OPTIONS.map((o) => [o.key, o.items.map(([v]) => v)])), humanTeam: [0, 1], character: [0, 1, 2] };
-
-export function loadChoice() {
-  const out = { ...DEFAULT_CONFIG };
-  try {
-    const saved = JSON.parse(localStorage.getItem(STORE_KEY) ?? '{}');
-    for (const k in VALID) if (VALID[k].includes(saved[k])) out[k] = saved[k];
-  } catch { /* 存檔壞了就用預設 */ }
-  return out;
-}
-
-function saveChoice(c) {
-  try { localStorage.setItem(STORE_KEY, JSON.stringify(c)); } catch { /* 無痕模式等情況存不了就算了 */ }
-}
+import { OPTIONS, loadChoice, saveChoice, validCharacter } from './choice.js';
 
 function chips(items, current, onPick) {
   const group = h('div', 'chips');
@@ -78,7 +56,7 @@ export function showMenu(root, app) {
       app.onSelect(choice.humanTeam, choice.character);
     }
     const teams = h('div', 'teams', ...TEAM_STYLE.map((st, t) => {
-      const b = button('', 'team', () => { choice.humanTeam = t; app.click(); refresh(); });
+      const b = button('', 'team', () => { choice.humanTeam = t; choice.character = validCharacter(t, choice.character); app.click(); refresh(); });
       b.style.setProperty('--team', st.jersey);
       b.append(crestIcon(st, 34), h('span', '', st.full));
       return b;

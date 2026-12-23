@@ -10,16 +10,30 @@ import { blendMood, gazeOffset, mergeMorphing, MORPHS } from './hero-logic.js';
 
 const cache = new Map();
 
+const asset = (p) => new URL(`../../assets/${p}`, import.meta.url).href;
+const image = async (p) => { const im = new Image(); im.src = asset(p); await im.decode(); return im; };
+
+async function loadParts(id) {
+  const gltf = await new GLTFLoader().loadAsync(asset(`models/hero_${id}.glb`));
+  const parts = {};
+  gltf.scene.traverse((o) => { if (o.isSkinnedMesh) parts[o.material.name] = o.geometry; });
+  return parts;
+}
+
+// 手繪五官的角色：自己的頭，身體與球衣共用 body 指的模型
+const ART = { mione: { body: 'aoi', own: ['Head', 'Lid', 'Lash', 'Brow', 'Teeth', 'Tongue', 'Eyes', 'Hair', 'Tie'] } };
+
 /** 讀取 assets/models/hero_<id>.glb，只載入一次 */
 export function loadHero(id) {
-  if (!cache.has(id)) {
-    cache.set(id, new GLTFLoader().loadAsync(new URL(`../../assets/models/hero_${id}.glb`, import.meta.url).href).then((gltf) => {
-      const parts = {};
-      gltf.scene.traverse((o) => { if (o.isSkinnedMesh) parts[o.material.name] = o.geometry; });
-      return { id, parts };
-    }));
-  }
+  if (!cache.has(id)) cache.set(id, load(id));
   return cache.get(id);
+}
+async function load(id) {
+  const a = ART[id];
+  if (!a) return { id, parts: await loadParts(id) };
+  const [parts, body, face, mask] = await Promise.all([loadParts(id), loadHero(a.body), image(`textures/${id}_face.webp`), image(`textures/${id}_mask.webp`)]);
+  const shared = Object.fromEntries(Object.entries(body.parts).filter(([k]) => !a.own.includes(k)));
+  return { id, parts: { ...shared, ...parts }, art: { face, mask } };
 }
 
 const FACE_BITS = ['Lid', 'Lash', 'Brow', 'Teeth', 'Tongue'];
@@ -27,7 +41,7 @@ const FACE_BITS = ['Lid', 'Lash', 'Brow', 'Teeth', 'Tongue'];
 const SURFACE = { Lid: [1, 0.04], Arms: [1, 0.12], Legs: [1, 0.12], Nails: [0.6, 0.75], Shoe: [0, 0.2], ToeGuard: [0, 0.55], HeelGuard: [0, 0.55], Wave: [0, 0.6], Sole: [0, 0.35], Teeth: [0, 0.6], Tongue: [0.6, 0.5] };
 
 /** 複製幾何（頂點資料共用），再加上這名球員的顏色：tone＝底色＋遮蔽、surf＝表面性質 */
-function paint(src, hex, name) {
+export function paint(src, hex, name) {
   const g = new THREE.BufferGeometry();
   for (const [k, a] of Object.entries(src.attributes)) if (k !== 'color') g.setAttribute(k, a);
   g.setIndex(src.index);

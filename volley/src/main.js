@@ -1,5 +1,5 @@
 // 遊戲進入點：選單（體育館裡的選角）→ 比賽 → 結算
-// 網址參數：?demo 只看 AI 對打；?quickstart 直接用預設設定開打（真人先發）；?quality=low|medium|high；?debug 提供測試用掛鉤
+// 網址參數：?demo 只看 AI 對打；?quickstart 直接用預設設定開打（真人先發），&pick=0–3 指定球員；?quality=low|medium|high；?debug 提供測試用掛鉤
 import { createView, createBall3D } from './render/scene.js';
 import { buildArena } from './render/arena.js';
 import { QUALITY } from './render/quality.js';
@@ -13,12 +13,14 @@ import { createAudio } from './audio/audio.js';
 import { createInput } from './input/keyboard-mouse.js';
 import { createHud, rating } from './ui/hud.js';
 import { announce } from './ui/announce.js';
-import { showMenu, showResult, showPause, DEFAULT_CONFIG } from './ui/menu.js';
+import { showMenu, showResult, showPause } from './ui/menu.js';
+import { DEFAULT_CONFIG, validCharacter } from './ui/choice.js';
 import { loadSettings, saveSettings } from './settings.js';
 import { createMatch, stepMatch, takeEvents, advanceFixed } from './sim/match.js';
 import { predictLanding } from './sim/ball.js';
 import { createBrain, brainCommand } from './ai/ai.js';
 import { FIXED_DT } from './sim/constants.js';
+import { ROSTER } from './data/roster.js';
 
 const canvas = document.getElementById('game');
 const ui = document.getElementById('ui');
@@ -38,10 +40,10 @@ async function start() {
   ui.dataset.backend = view.backend;
   window.addEventListener('resize', () => view.resize());
   progress(0.3, '載入體育館與球員…');
-  const [arena, model, aoi] = await Promise.all([buildArena(view.scene, quality), loadPlayerModel(), loadHero('aoi')])
+  const [arena, model, aoi, mione] = await Promise.all([buildArena(view.scene, quality), loadPlayerModel(), loadHero('aoi'), loadHero('mione')])
     .catch((e) => { throw Object.assign(new Error('assets'), { cause: e }); });
   progress(0.7, '球員進場…');
-  const cast = createCast(view.scene, model, { aoi }, quality.detail);
+  const cast = createCast(view.scene, model, { aoi, mione }, quality.detail);
   const ball3D = createBall3D();
   view.scene.add(ball3D);
   const effects = createEffects(view.scene, document.getElementById('fx'), quality);
@@ -93,7 +95,7 @@ async function start() {
   /** 選單背景：選中的隊伍站在場上，被選的人往前一步 */
   function createLobby() {
     let team = 0, pick = 0, t = 0;
-    const ps = [0, 1].map((k) => [0, 1, 2].map((i) => prop(k, 0, 0, (i - 1) * 0.95)));
+    const ps = [0, 1].map((k) => ROSTER[k].map(() => prop(k, 0, 0, 0)));
     const extras = createExtras(new Set(cast.all));
     effects.reset();
     ball3D.visible = true;
@@ -105,7 +107,8 @@ async function start() {
           c.root.visible = k === team;
           if (k !== team) return;
           const p = ps[k][i], on = i === pick;
-          const want = { x: on ? -4.25 : -5.0 - Math.abs(i - 1) * 0.1, z: (i - 1) * 0.92 };
+          const n = ROSTER[k].length, mid = (n - 1) / 2, gap = Math.max(0.68, 1.84 / (n - 1)), shift = n > 3 ? -0.3 : 0; // 人多就往右移，別被選單蓋住
+          const want = { x: on ? -4.25 : -5.0 - Math.abs(i - mid) * 0.1, z: (i - mid) * gap + shift };
           const kx = 1 - Math.exp(-dt * 6);
           p.pos.x += (want.x - p.pos.x) * (p.pos.x === 0 ? 1 : kx);
           p.pos.z = want.z;
@@ -318,7 +321,7 @@ async function start() {
         await wait(4);
       }
     }
-    let config = params.has('quickstart') ? { ...DEFAULT_CONFIG } : null;
+    let config = params.has('quickstart') ? { ...DEFAULT_CONFIG, character: validCharacter(0, Number(params.get('pick') ?? 0)) } : null;
     for (;;) {
       if (!config) {
         hud.visible(false);
