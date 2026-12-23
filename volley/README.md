@@ -82,7 +82,7 @@ python build_arena.py     # → assets/models/arena.glb 與光照貼圖（約 5�
 - `src/data/roster.js`：隊伍與球員資料。
 - `blender/`：產生球員與體育館的腳本。
 - 精細角色：`src/render/hero*.js` 與 `blender/hero_*.py`。靠近鏡頭時自動換上，遠處與地板倒影用一般模型；目前 7 號與 21 號有（`roster.js` 的 `hero` 欄位）。骨架改動後，`build_player.py`、`build_hero.py`、`build_mione.py` 要一起重跑。
-- 21 號汐暮 澪音的五官是手繪貼圖（`assets/textures/mione_*.webp`），由 `claude/cool-feynman-odvhyr` 分支的 `live2d-mione/tools/face-atlas.mjs` 輸出；上色在 `src/render/hero-art.js`。
+- 21 號汐暮 澪音的五官是手繪貼圖（`assets/textures/mione_*.webp`），由 `角色模型` 分支的 `live2d-mione/tools/face-atlas.mjs` 輸出；上色在 `src/render/hero-art.js`。
 - `src/ui/`、`src/input/`：選單、HUD、鍵盤滑鼠。
 - `vendor/three/`：three.js 0.186.1（用 `tools/vendor.sh` 更新）。
 
