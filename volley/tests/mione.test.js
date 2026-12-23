@@ -59,3 +59,34 @@ test('選了第四位再換到三人的隊伍，會改選第一位', () => {
   assert.equal(validCharacter(0, 3), 3);
   assert.equal(validCharacter(1, 2), 2);
 });
+
+/** 近看版某個材質的頂點（公分，靜止姿勢） */
+function points(name) {
+  const b = readFileSync(url('models/hero_mione.glb')), len = b.readUInt32LE(12), g = JSON.parse(b.toString('utf8', 20, 20 + len)), bin = 28 + len;
+  const out = [];
+  for (const m of g.meshes) for (const p of m.primitives) {
+    if (g.materials[p.material].name !== name) continue;
+    const a = g.accessors[p.attributes.POSITION], v = g.bufferViews[a.bufferView], step = v.byteStride ?? 12;
+    for (let i = 0; i < a.count; i++) { const o = bin + (v.byteOffset ?? 0) + (a.byteOffset ?? 0) + i * step; out.push([0, 4, 8].map((k) => b.readFloatLE(o + k) * 100)); }
+  }
+  return out;
+}
+
+test('五官比例：以立繪圖層量到的位置為準，側面也要對', () => {
+  const face = points('Face');
+  const front = (x, y, r = 0.45) => Math.max(...face.filter((p) => Math.hypot(p[0] - x, p[1] - y) < r).map((p) => p[2])); // 某個位置的臉有多前面
+  const mid = face.filter((p) => Math.abs(p[0]) < 0.35 && p[2] > 5);
+  const chin = Math.min(...mid.map((p) => p[1])), tip = mid.filter((p) => p[1] > 140 && p[1] < 144).reduce((a, b) => (b[2] > a[2] ? b : a));
+  assert.ok(Math.abs(chin - 134.75) < 0.25, `下巴 ${chin.toFixed(2)}，立繪在 134.75`);
+  assert.ok(tip[1] > 141.2 && tip[1] < 142.1, `鼻尖 ${tip[1].toFixed(2)}，立繪畫在 141.7`);
+  // 側面看：眼睛只剩正面寬度的一半多，而且陷在鼻樑後面
+  const inner = front(2.4, 145.2), outer = front(7.0, 145.2), seen = (inner - outer) / 4.6;
+  assert.ok(seen > 0.4 && seen < 0.65, `側面眼寬是正面的 ${(seen * 100).toFixed(0)}%`);
+  assert.ok(front(0, 146.3) - inner > 1, '眼睛要在鼻樑後面');
+  // 鼻尖 > 嘴唇 > 下巴，一層一層往後
+  const lip = front(0, 139.3, 0.3), jaw = front(0, 136, 0.4);
+  assert.ok(tip[2] - lip > 0.9 && tip[2] - lip < 2, `唇在鼻尖後 ${(tip[2] - lip).toFixed(2)}`);
+  assert.ok(lip - jaw > 0.6 && lip - jaw < 1.8, `下巴在唇後 ${(lip - jaw).toFixed(2)}`);
+  const bangs = Math.max(...points('Hair').filter((p) => Math.abs(p[0]) < 6 && p[1] > 144 && p[1] < 151).map((p) => p[2]));
+  assert.ok(bangs < tip[2] + 0.6, `瀏海凸出鼻尖 ${(bangs - tip[2]).toFixed(2)}`);
+});

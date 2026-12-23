@@ -12,7 +12,7 @@ import numpy as np
 import scipy.sparse as sp
 import scipy.sparse.csgraph
 from PIL import Image
-from scipy.interpolate import CubicSpline, RegularGridInterpolator
+from scipy.interpolate import CubicSpline, PchipInterpolator, RegularGridInterpolator
 from scipy.ndimage import distance_transform_edt, gaussian_filter, gaussian_filter1d, map_coordinates
 from scipy.sparse.linalg import spsolve
 from scipy.spatial import cKDTree
@@ -241,9 +241,10 @@ def body(tris):
     hand = (t > 43.6) | ((t > 38) & (col[:, 0] - col[:, 2] > 38) & (col[:, 0] > 200))
     hand &= (np.abs(v[:, 0]) > 30) & (v[:, 1] > 70)
     # 雕刻把兩隻鞋底連成一片，中間剪開
+    nape = (v[:, 1] > np.where(np.hypot(v[:, 0], v[:, 2] + 1) < 5.0, 134.4, 135.6)) & (np.hypot(v[:, 0], v[:, 2] + 1) < 7.6)  # 雕刻的脖子很碎，換成 neck()
     sole = (v[:, 1] < 12) & (np.abs(v[:, 0]) < 1.3)
     split = (v[f][:, :, 1].max(1) < 45) & (np.ptp(np.sign(v[f][:, :, 0]), axis=1) > 0)
-    f = drop_islets(f[~(hand | sole)[f].any(1) & ~split], len(v), 60)
+    f = drop_islets(f[~(hand | sole | nape)[f].any(1) & ~split], len(v), 60)
     f, v, ao = compact(f, v, ao)
     v, f, ao = reduce_to(v, f, tris, ao)
     # 褲襪、靴子與裙子分開：離腿的中心線夠近，或在裙襬以下
@@ -283,7 +284,10 @@ def body(tris):
     thigh = leg[f].all(1) & (c[:, 1] > 53)
     pick = np.where((low & ~outward & ((c[:, 1] < 64) | under)) | thigh, 3, pick)
     spot = lambda x, y: np.array([((x + 0.9) / C + 432 - BB[0]) / BB[2], (1114 - y / C - BB[1]) / BB[3]])
-    plain = np.where(leg[:, None], spot(7.0, 36), spot(-9.0, 60))  # 褲襪的顏色／裙子暗處的顏色
+    ring = np.hypot(c[:, 0], c[:, 2] + 2)
+    pick = np.where((c[:, 1] > 126) & (ring < 7.2), 0, pick)                                   # 高領一圈都是毛衣的顏色
+    pick = np.where((c[:, 1] > 129) & (ring > 8) & (np.abs(c[:, 0]) < 12) & ~outward & (pick == 1), 3, pick)  # 帽子內裡
+    plain = np.where(leg[:, None], spot(7.0, 36), np.where(v[:, 1:2] > 110, spot(-9.0, 126), spot(-9.0, 60)))  # 褲襪的顏色／裙子暗處的顏色
     src, f, uv = corner_uv(r, f, [(q + [k, 0]) / [3, 1] for q, k in ((uv, 0), (uv, 1), (uv, 2), (plain, 0))], pick)
     shade = 1 - sstep(0.52, 0.86, ao)
     return dict(v=r[src], n=rn[src], f=f, uv=uv, w=w[src], ao=0.35 + 0.65 * shade[src])
@@ -354,7 +358,7 @@ def bangs(fc, step=0.3):
         w = gaussian_filter(have, r / step) + 1e-4 * gaussian_filter(have, 3 / step) + 1e-12
         return (gaussian_filter(np.where(have > 0, top, 0), r / step) + 1e-4 * gaussian_filter(np.where(have > 0, top, 0), 3 / step)) / w
     Z = blur(0.9)
-    Z += 0.7 * np.clip(blur(0.32) - Z, -0.4, 0.4)
+    Z += 0.7 * np.clip(blur(0.32) - Z, -0.4, 0.4) * (1 - sstep(6.5, 8.5, np.abs(X)))  # 側面不留細紋，不然會變成凸塊
     S = sd(X, Y)
     near, idx = cKDTree(fc["v"][:, :2]).query(np.stack([X.ravel(), Y.ravel()], 1))
     skin = fc["v"][idx, 2].reshape(X.shape)
@@ -362,8 +366,17 @@ def bangs(fc, step=0.3):
     over = near.reshape(X.shape) < 0.5
     Z = np.where(over, np.maximum(Z, lift), Z)
     Z = np.where(over, np.maximum(gaussian_filter(Z, 1.2), skin + 0.35), gaussian_filter(Z, 1.2))
-    edge = S - np.maximum(143 - Y, 0) * 0.8                       # 鬢角往下收尖
-    rim = np.minimum(158 - Y, 11.9 - np.abs(X)) - 0.05               # 和頭頂、側髮的接縫：沉進去
+    # 瀏海不可以像帽簷一樣凸出去：離額頭的距離有上限，越往頭頂越寬鬆
+    cap = gaussian_filter(skin, 1.5) + 0.9 + 0.10 * np.maximum(Y - 147, 0)
+    soft = 1 - sstep(152.5, 157.5, Y)
+    Z = Z - np.maximum(Z - cap, 0) * soft
+    # 鬢角貼著臉頰走，不然從側面看會擋住眼睛
+    hug = sstep(5.5, 7.5, np.abs(X)) * (1 - sstep(145.5, 149.8, Y))
+    Z = Z * (1 - hug) + (gaussian_filter(skin, 1.5) + 0.3 + 0.35 * np.clip(S / 1.0, 0, 1)) * hug
+    saw = 140.2 + 3.4 * np.abs(((np.abs(X) - 6.1) / 1.7) % 1 - 0.5)  # 髮尾分成一撮一撮的尖端
+    edge = np.minimum(S, (Y - saw) * 0.5)
+    limit = lambda y: 11.9 - 2.1 * sstep(146.0, 147.5, y)  # 太陽穴以上交給往後梳的髮束
+    rim = np.minimum(158 - Y, limit(Y) - np.abs(X)) - 0.05               # 和頭頂、側髮的接縫：沉進去
     Z = Z + 0.15 - 0.6 * (1 - sstep(0.0, 1.2, rim))
     field = np.minimum(edge, rim)
     # 三角形沿著 field=0 裁切
@@ -404,18 +417,27 @@ def bangs(fc, step=0.3):
     # 邊緣往後包
     b = np.array([k for k in border if len(k) == 2])
     mid = verts[b].mean(1)
-    b = b[np.minimum(158 - mid[:, 1], 11.9 - np.abs(mid[:, 0])) > 0.25]
+    b = b[np.minimum(158 - mid[:, 1], limit(mid[:, 1]) - np.abs(mid[:, 0])) > 0.25]
     u, k = np.unique(b, return_inverse=True)
     k = k.reshape(-1, 2) + len(verts)
-    h = 0.05
+    m = len(u)
+    h = 0.7  # 取寬一點，方向才不會跟著像素抖動
     out_dir = -np.stack([sd(verts[u, 0] + h, verts[u, 1]) - sd(verts[u, 0] - h, verts[u, 1]), sd(verts[u, 0], verts[u, 1] + h) - sd(verts[u, 0], verts[u, 1] - h), np.zeros(len(u))], 1)
     out_dir /= np.maximum(np.linalg.norm(out_dir, axis=1, keepdims=True), 1e-6)
-    v = np.concatenate([verts, verts[u] - out_dir * 0.25 - [0, 0, 0.55]])
-    f = np.concatenate([f, np.stack([b[:, 0], b[:, 1], k[:, 0]], 1), np.stack([b[:, 1], k[:, 1], k[:, 0]], 1)])
-    n = np.concatenate([n, out_dir * 0.7 + [0, 0, 0.3]])
+    v = np.concatenate([verts, verts[u], verts[u] - out_dir * 0.25 - [0, 0, 0.55]])
+    f = np.concatenate([f, np.stack([k[:, 0], k[:, 1], k[:, 0] + m], 1), np.stack([k[:, 1], k[:, 1] + m, k[:, 0] + m], 1)])
+    n = np.concatenate([n, out_dir * 0.4 + [0, 0, 0.6], out_dir * 0.7 + [0, 0, 0.3]])
     n /= np.linalg.norm(n, axis=1, keepdims=True)
+    flip = np.sum(np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]]) * n[f].mean(1), 1) < 0
+    f[flip] = f[flip][:, ::-1]  # 正反面要一致，不然雙面材質的打光會一明一暗
     uv = np.stack([(v[:, 0] / C + 432 - HB[0]) / HB[2] / 3, (1114 - v[:, 1] / C - HB[1]) / HB[3]], 1)
-    ao = np.concatenate([np.ones(len(verts)), np.full(len(u), 0.5)])
+    uv[len(verts):] = np.tile(np.stack([np.full(m, (2 + 0.375) / 3), (163.5 - verts[u, 1]) / 66], 1), (2, 1))  # 邊緣用髮束的漸層色，不沾到描線
+    ao = np.concatenate([np.ones(len(verts) + m), np.full(m, 0.5)])
+    # 太陽穴一帶是側面，正面的線條投影過去會拉長成色塊：改用去掉描線的那一格
+    far = (np.abs(v[f][:, :, 0]).mean(1) > 7.6) & (v[f][:, :, 1].mean(1) > 146) & (f.max(1) < len(verts))
+    pick, inv = np.unique(f[far], return_inverse=True)
+    f[far] = inv.reshape(-1, 3) + len(v)
+    v, n, uv, ao = np.concatenate([v, v[pick]]), np.concatenate([n, n[pick]]), np.concatenate([uv, uv[pick] + [1 / 3, 0]]), np.concatenate([ao, ao[pick]])
     f, v, n, uv, ao = compact(f, v, n, uv, ao)
     return dict(v=v, n=n, f=f, uv=uv, w=hair_weights(np.maximum(v, [-99, 146, -99]), np.zeros(len(v))), ao=ao)
 
@@ -426,8 +448,8 @@ def hairpin(sheet):
     parts = mione_head.pin()
     body_ = parts["Pin"][0]
     old = body_.mean(0)
-    at = np.array([9.3, 150.6])
-    z = sheet["v"][cKDTree(sheet["v"][:, :2]).query(at)[1], 2]
+    at = np.array([8.7, 150.6])
+    z = sheet["v"][cKDTree(sheet["v"][:, :2]).query_ball_point(at, 1.8), 2].max()  # 取附近最高的地方，底座才不會陷進頭髮
     turn = np.radians(-14)
     r = np.array([[np.cos(turn), 0, np.sin(turn)], [0, 1, 0], [-np.sin(turn), 0, np.cos(turn)]])
     out = []
@@ -603,7 +625,7 @@ def side_hair(radius, rows=24, ring=6):
     R = lambda y, a: float(radius(np.array([[y, a]]))[0])
     for s in (1, -1):
         # 側髮：角度 90 度是正側面，越大越靠前
-        for k, a in enumerate((1.86, 1.70, 1.54, 1.40, 1.26, 1.62, 1.34)):
+        for k, a in enumerate((1.56, 1.46, 1.36, 1.26, 1.16, 1.42, 1.22)):
             up = 0.25 if k < 5 else 0.95
             top = [(r * np.sin(a), y, 1.0 - r * np.cos(a)) for y, d in ((161.5, -1.3), (157, 0), (151, 0), (145, 0)) for r in [R(y, a) + up + d]]
             j = rng.uniform(-1, 1, 6)
@@ -612,12 +634,15 @@ def side_hair(radius, rows=24, ring=6):
             if k in (0, 5):  # 最前面兩束落在肩膀前方
                 low = [(13.2, 137, 4.6), (12.8 + k * 0.2, 129, 8.6), (13.6 + k * 0.2, 120, 11.6), (15.4 + k * 0.2, 111, 11.8), (14.8, 105 + k, 11.6)]
             strand([(s * x, y, zz) for x, y, zz in top + low], (1.75, 1.8, 1.8, 1.8, 1.8, 1.25, 1.25)[k], 1, s * (2.6 if k % 2 else -2.2), 0.0, k % 4)
-        # 鬢角：蓋住臉頰和側髮之間
-        for k, (path, w0) in enumerate((([(10.0, 153, 4.6), (10.3, 147, 3.4), (9.9, 141, 2.9), (9.3, 134.5, 3.2)], 1.5), ([(11.2, 153, 3.0), (11.3, 146, 1.6), (11.0, 139, 0.8), (10.6, 132, 0.6)], 1.9), ([(11.6, 152, 0.4), (11.6, 145, -1.0), (11.2, 138, -2.0), (10.8, 130, -3.0)], 1.9))):
+        # 太陽穴：從頭頂往後梳，蓋住瀏海和側髮的接縫（正面的圖在這裡會被拉長），往後走才不會擋到眼睛
+        for k, (a0, a1, w0, up) in enumerate(((1.80, 1.62, 1.5, 0.45), (1.98, 1.70, 1.4, 0.35), (2.12, 1.80, 1.1, 0.25))):
+            path = [(r * np.sin(a), y, 1.0 - r * np.cos(a)) for y, t, d in ((161, 0, -1.2), (157, 0.2, 0), (152.5, 0.55, 0), (148, 0.95, 0), (143, 1.4, -0.1), (137, 1.9, -0.5)) for a in [a0 + (a1 - a0) * t] for r in [R(y, a) + up + d]]
+            strand([(s * x, y, z) for x, y, z in path], w0, 0, s * -0.6, 0.0, (k + 2) % 4)
+        for k, (path, w0) in enumerate((([(10.6, 153, 3.4), (10.5, 147, 1.4), (10.1, 141, 0.6), (9.5, 134.5, 0.8)], 1.5), ([(11.2, 153, 3.0), (11.3, 146, 0.2), (11.0, 139, -0.8), (10.6, 132, -0.8)], 1.9), ([(11.6, 152, 0.4), (11.6, 145, -1.0), (11.2, 138, -2.0), (10.8, 130, -3.0)], 1.9))):
             strand([(s * x, y, z) for x, y, z in path], w0, 0, s * -0.8, 0.0, k)
         # 臉旁兩束：從鬢角垂到外套前面
         for k, (dx, w0, y1, c) in enumerate(((0, 1.55, 111.5, 1.9), (1.7, 1.05, 114.5, -1.8), (-1.3, 0.8, 118, -1.3))):
-            path = [(10.9 + dx * 0.3, 149, 6.4), (10.6 + dx * 0.6, 142, 8.4), (9.8 + dx, 135, 10.4), (8.6 + dx, 128, 13.2), (9.7 + dx, 121, 15.4), (8.7 + dx * 1.2, y1, 16.3)]
+            path = [(11.9 + dx * 0.2, 151, 1.0), (11.8 + dx * 0.3, 144, 0.2), (11.2 + dx * 0.6, 137, 1.4), (9.6 + dx, 129, 9.0), (9.7 + dx, 121, 15.4), (8.7 + dx * 1.2, y1, 16.3)]
             strand([(s * x, y, z + 0.25 * k) for x, y, z in path], w0, 1, s * c, 1.0, (k + 1) % 4)
     v, uv = np.concatenate(V), np.concatenate(UV)
     uv[:, 0] = (uv[:, 0] * 0.998 + 0.001 + 2) / 3
@@ -627,27 +652,35 @@ def side_hair(radius, rows=24, ring=6):
 def face(step=0.42, cols=51):
     """臉：側面看有額頭、眉心、鼻樑、嘴唇、下巴的起伏，往兩側是圓的，一路彎到耳朵前面。
     五官是從正面投影的貼圖，所以只改深度，正面看起來不變。起伏的高度對準貼圖上畫好的位置"""
-    #              下巴底   下巴尖  下巴   唇下凹  下唇   嘴縫   上唇   人中   鼻下   臉中   眉心    眉骨   額頭         髮際
-    prof = np.array([(134.35, 7.6), (134.9, 8.55), (135.8, 9.1), (137.4, 8.85), (138.7, 9.2), (139.4, 9.12), (140.1, 9.42), (141.2, 9.38), (143, 9.55), (145, 9.4), (147, 9.35), (149.6, 9.95), (152, 10.0), (155.2, 8.9)])
-    side = np.array([(134.35, 0.5), (135.0, 1.7), (136.2, 3.5), (137.6, 5.1), (139.2, 6.5), (141.0, 7.55), (143.0, 8.35), (145.5, 8.9), (148.5, 9.1), (152, 8.9), (155.2, 8.0)])
-    turn = np.array([(134.35, 0.5), (135.0, 1.7), (136.2, 3.6), (138, 5.8), (140, 7.4), (143, 8.6), (147, 9.2), (155.2, 8.6)])  # 從正中央到側面一共往後彎多少
-    ys = np.concatenate([np.linspace(134.35, 137, 11), np.arange(137 + step, 155.2, step)])
-    curve = lambda k, y: CubicSpline(k[:, 0], k[:, 1])(y)
+    # 下顎線：直接量立繪的臉部圖層（高度、半寬）
+    side = np.array([(134.75, 0.75), (135.0, 1.35), (135.5, 2.15), (136, 2.85), (136.5, 3.5), (137, 4.12), (137.5, 4.68), (138, 5.2), (139, 6.03), (140, 6.68), (141, 7.12), (142, 7.47), (143, 7.82), (145, 8.25), (147, 8.47), (150, 8.5), (155.2, 8.0)])
+    # 正中央的側面線（還沒加鼻子和嘴唇）：下巴底、下巴尖、嘴、鼻底、眉心、額頭、髮際
+    prof = np.array([(134.75, 6.9), (135.1, 7.65), (135.6, 8.05), (136.3, 8.25), (137.5, 8.4), (139, 8.7), (141, 8.95), (143.5, 9.15), (146.3, 9.2), (149.4, 9.8), (152, 9.75), (155.2, 8.7)])
+    # 從正中央往兩側各退後多少公分：每個高度一條。眼睛那條在鼻樑旁先陷進去，眼睛本身緩，過了眼尾才急轉
+    wide = np.array([0, 0.12, 0.24, 0.41, 0.59, 0.77, 0.89, 1])
+    bend = [(134.75, [0, 0.02, 0.05, 0.1, 0.2, 0.3, 0.45, 0.6]), (135.5, [0, 0.05, 0.12, 0.3, 0.6, 1.1, 1.8, 3.0]), (136.5, [0, 0.1, 0.3, 0.8, 1.6, 3.0, 4.6, 7.0]),
+            (139, [0, 0.12, 0.45, 1.3, 2.7, 4.8, 6.8, 9.6]), (142, [0, 0.15, 0.5, 1.1, 2.1, 3.8, 5.7, 9.6]), (145, [0, 0.45, 1.45, 1.72, 2.2, 3.1, 4.4, 9.4]), (147, [0, 0.4, 1.2, 1.55, 2.1, 3.1, 4.4, 9.2]), (150, [0, 0.12, 0.4, 0.9, 1.7, 3.1, 4.9, 8.9]), (155.2, [0, 0.12, 0.4, 0.9, 1.7, 3.1, 4.9, 8.2])]
+    ys = np.concatenate([np.linspace(134.75, 137, 10), np.arange(137 + step, 155.2, step)])
     a = np.linspace(-1, 1, cols)
     u = np.sin(a * np.pi / 2) * 0.65 + a * 0.35
-    X = np.interp(ys, side[:, 0], side[:, 1])
-    X = gaussian_filter1d(X, 1.0, mode="nearest")[:, None] * u
+    X = PchipInterpolator(side[:, 0], side[:, 1])(ys)[:, None] * u
     Y = np.broadcast_to(ys[:, None], X.shape)
-    drop = 1 - (1 - np.minimum(np.abs(u), 1) ** 2.3) ** (1 / 2.3)
-    Z = curve(prof, ys)[:, None] - np.interp(ys, turn[:, 0], turn[:, 1])[:, None] * drop
+    across = np.stack([PchipInterpolator(wide, d)(np.abs(u)) for _, d in bend])
+    Z = PchipInterpolator(prof[:, 0], prof[:, 1])(ys)[:, None] - PchipInterpolator([y for y, _ in bend], across)(ys)
     bump = lambda x, y, sx, sy: np.exp(-((np.abs(X) - x) / sx) ** 2 - ((Y - y) / sy) ** 2)
-    # 鼻子：從眉心慢慢隆起、鼻尖最高、底下很快收回
-    up = np.clip((Y - 142.35) / 4.6, 0, 1)
-    ridge = np.where(Y > 142.35, 1.45 * (1 - up) ** 1.7, 1.45 * np.exp(-((Y - 142.35) / 0.62) ** 2))
-    Z = Z + ridge * np.exp(-(np.abs(X) / (0.52 + 0.42 * (1 - up))) ** 2)
-    Z = Z + 0.16 * bump(0.95, 141.95, 0.45, 0.5)                                      # 鼻翼
-    Z = Z - 0.42 * bump(4.3, 146.2, 2.3, 1.9) + 0.42 * bump(5.0, 142.2, 2.3, 1.9)     # 眼窩、臉頰
-    Z = Z + 0.22 * bump(3.6, 150, 2.6, 0.9) - 0.15 * bump(2.5, 139.6, 0.7, 0.8)       # 眉骨、嘴角
+    # 鼻子：鼻尖對準立繪畫鼻子的高度，鼻樑微凹、鼻尖圓而略翹、底下很快收回
+    tip = 141.7
+
+    def nose(y):
+        up = np.clip((y - tip) / 4.6, 0, 1)
+        return np.where(y > tip, (1 - up) ** 1.5, np.exp(-(np.maximum(tip - y, 0) / 0.75) ** 2))
+    up = np.clip((Y - tip) / 4.6, 0, 1)
+    ridge = 1.85 * np.mean([nose(Y + d) for d in (-0.4, -0.2, 0, 0.2, 0.4)], 0)
+    Z = Z + ridge * np.exp(-(np.abs(X) / (0.62 + 0.3 * (1 - up))) ** 2)
+    Z = Z + 0.2 * bump(0.85, 141.3, 0.42, 0.45)                                       # 鼻翼
+    # 嘴唇只在中央隆起，往嘴角消失；嘴縫、唇下凹
+    Z = Z + 0.42 * bump(0, 139.35, 1.5, 0.42) + 0.42 * bump(0, 138.1, 1.3, 0.45) - 0.10 * bump(0, 138.75, 1.8, 0.2) - 0.22 * bump(0, 137.1, 1.5, 0.5)
+    Z = Z + 0.3 * bump(4.6, 141.6, 2.0, 1.7) + 0.2 * bump(3.4, 149.6, 2.6, 0.9)        # 臉頰、眉骨
     # 額頭不可以超出瀏海
     d = np.load(os.path.join(SCULPT, "mione_hair.npz"))
     v, xy = d["v"].astype(float), d["xy"].astype(float)
@@ -667,13 +700,13 @@ def face(step=0.42, cols=51):
     # 打光用的法線：一半照實際起伏、一半照圓滑的臉型，陰影才不會碎
     q = (p - np.array([-0.1, 145.5, 0])) / np.array([8.8, 13, 10.5]) ** 2
     q /= np.linalg.norm(q, axis=1, keepdims=True)
-    n = normals(p, f) * 0.45 + q * 0.55
+    n = normals(p, f) * 0.35 + q * 0.65
     n /= np.linalg.norm(n, axis=1, keepdims=True)
     uv = np.stack([(p[:, 0] / C + 432 - FB[0]) / FB[2], (1114 - p[:, 1] / C - FB[1]) / FB[2]], 1)
     d1 = cKDTree(v[hair]).query(p + np.array([0, 0.9, 1.1]))[0]
     w = np.zeros((len(p), len(NAMES)))
     w[:, J["Head"]] = 1
-    return dict(v=p, n=n, f=f, uv=uv, w=w, ao=np.where(p[:, 1] > 143, sstep(0.45, 1.0, d1), 1.0), mask=(np.abs(p[:, 0]) < 8.4).astype(float), cols=cols)
+    return dict(v=p, n=n, f=f, uv=uv, w=w, ao=gaussian_filter(np.where(p[:, 1] > 143, sstep(0.45, 1.0, d1), 1.0).reshape(X.shape), 1.3).ravel(), mask=1 - sstep(7.7, 8.35, np.abs(p[:, 0])), cols=cols)
 
 
 def lower_face(fc):
@@ -684,8 +717,8 @@ def lower_face(fc):
     c = np.array([0, 137.5, -2.0])
     rows = [edge]
     for k, t in enumerate((0.35, 0.7, 1.0)):
-        q = edge * (1 - t) + (c + (edge - c) * [0.62, 0.0, 0.10]) * t
-        q[:, 1] = edge[:, 1] * (1 - t) + np.minimum(edge[:, 1], 137.6 + 0.0 * t) * t + 0.35 * np.sin(np.pi * t)
+        q = edge * (1 - t) + (c + (edge - c) * [0.50, 0.0, 0.10]) * t
+        q[:, 1] = edge[:, 1] * (1 - t) + np.minimum(edge[:, 1], 137.6) * t + 0.35 * np.sin(np.pi * t)
         rows.append(q)
     p = np.stack(rows)
     m, w_ = p.shape[:2]
@@ -699,6 +732,21 @@ def lower_face(fc):
     w = np.zeros((len(p), len(NAMES)))
     w[:, J["Head"]] = 1
     return dict(name="Skin", v=p, n=nn, f=f, w=w, ao=np.full(len(p), 0.8))
+
+
+def neck():
+    """脖子：從高領裡面到下顎後面的一段圓柱，蓋掉雕刻在這裡的碎面"""
+    a, ys = np.linspace(0, 2 * np.pi, 25), np.array([131.0, 133, 135, 137.5, 140.5])
+    r = np.array([3.6, 3.9, 4.2, 4.4, 4.6])[:, None]
+    z = np.array([-1.4, -1.0, -0.7, -0.7, -1.0])[:, None]
+    p = np.stack([r * np.sin(a), np.broadcast_to(ys[:, None], (5, 25)), z + r * np.cos(a)], -1).reshape(-1, 3)
+    n = np.stack([np.sin(a), np.zeros(25), np.cos(a)], 1)[None].repeat(5, 0).reshape(-1, 3)
+    g = np.arange(125).reshape(5, 25)
+    q, b, c, d = g[:-1, :-1].ravel(), g[:-1, 1:].ravel(), g[1:, :-1].ravel(), g[1:, 1:].ravel()
+    w = np.zeros((125, len(NAMES)))
+    t = sstep(130, 137, p[:, 1])
+    w[:, J["Neck"]], w[:, J["Head"]] = 1 - t, t
+    return dict(v=p, n=n, f=np.concatenate([np.stack([q, b, c], 1), np.stack([b, d, c], 1)]), w=w, ao=np.full(125, 0.5), uv=np.zeros((125, 2)))
 
 
 # ── 貼圖 ──
@@ -787,15 +835,15 @@ def main():
         p["uv"] = np.zeros((len(p["v"]), 2))
     chin = lower_face(fc)
     chin["uv"] = np.zeros((len(chin["v"]), 2))
-    add("Arms", join([skin["Arms"], chin]))
+    add("Arms", join([skin["Arms"], chin, neck()]))
     add("Nails", skin["Nails"])
     # 遠看用的低面數版（影子與倒影也用它）
     add("OutfitFar", body(5200))
-    add("HairFar", join([front_hair(1400), bangs(fc, 0.6), side_hair(radius, 10, 4), back_hair(radius, rows=10, cols=3)]))
+    add("HairFar", join([front_hair(1400), bangs(fc, 0.6), side_hair(radius, 9, 3), back_hair(radius, rows=10, cols=3)]))
     add("FaceFar", face(1.3, 13))
     a = skin["Arms"]
     v, f, w = reduce_to(a["v"], a["f"], 1100, a["w"])
-    add("ArmsFar", join([dict(v=v, n=normals(v, f), f=f, uv=np.zeros((len(v), 2)), w=w, ao=np.ones(len(v))), chin]))
+    add("ArmsFar", join([dict(v=v, n=normals(v, f), f=f, uv=np.zeros((len(v), 2)), w=w, ao=np.ones(len(v))), chin, neck()]))
     textures()
     out = os.path.join(ASSETS, "models", "hero_mione.glb")
     g.save(out)

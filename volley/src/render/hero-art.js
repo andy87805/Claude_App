@@ -18,6 +18,8 @@ function imageTexture(img, space) {
 }
 
 /** 臉：底層 → 虹膜（限制在眼白裡）→ 睫毛與眉毛；mood 是第幾格，gaze 是虹膜位移（貼圖座標） */
+// 畫面最後的 Neutral 色調映射會把亮膚色壓暗、偏黃，先反向補回來，才會和立繪同色
+const FAIR = [1.12, 1.27, 1.38];
 function artFace(face, mask, skin, mood, gaze) {
   const info = attribute('color', 'vec4'), p = uv();
   const inside = step(0.004, p.x).mul(step(p.x, 0.996)).mul(step(0.004, p.y)).mul(step(p.y, 0.996)).mul(info.g);
@@ -28,6 +30,7 @@ function artFace(face, mask, skin, mood, gaze) {
   col = mix(col, texture(face, cell(look, 3)).rgb, texture(mask, at(look)).b.mul(m.g));
   col = mix(col, texture(face, cell(p, 1)).rgb, m.r);
   col = mix(color(skin), col, inside);
+  col = col.mul(mix(vec3(...FAIR), vec3(1.08), m.r.max(m.g).mul(inside))); // 眼睛、眉毛只提亮，不改色相
   // 瀏海落在額頭的影子
   const drawn = m.r.max(m.g).mul(inside); // 眼睛和眉毛不跟著變暗
   col = col.mul(mix(vec3(0.97, 0.80, 0.76), vec3(1), smoothstep(0.35, 0.6, info.r).max(drawn)));
@@ -75,8 +78,10 @@ const PIN = ['Pin', 'PinGold', 'PinBand', 'PinLight'];
 function prepare(hero) {
   if (hero.ready) return hero.ready;
   const P = hero.parts, skin = { Face: 1, FaceFar: 1, Arms: 1, ArmsFar: 1 }, g = {};
+  // 手和脖子跟著臉；頂點顏色存不下超過 1 的值，等比例縮回來才不會變色
+  const lit = new THREE.Color(hero.skin).toArray().map((x, i) => x * FAIR[i]), most = Math.max(1, ...lit), fair = `#${new THREE.Color().setRGB(...lit.map((x) => x / most)).getHexString()}`;
   for (const k of Object.keys(P)) {
-    g[k] = paint(P[k], FLAT[k] ?? hero.skin, k);
+    g[k] = paint(P[k], FLAT[k] ?? (k.startsWith('Arms') ? fair : hero.skin), k);
     g[k].setAttribute('color', P[k].attributes.color); // r＝遮蔽、g＝貼五官的範圍
     if (!skin[k] && !FLAT[k]) sampleTone(g[k], k.startsWith('Hair') ? hero.art.hair : hero.art.body);
   }
