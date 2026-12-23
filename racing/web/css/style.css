@@ -270,3 +270,12 @@ th { text-align: left; font-weight: 500; }
 /* 效能計（按 F） */
 #perf { position: fixed; left: 50%; top: 8px; transform: translateX(-50%); z-index: 50; background: rgba(0, 0, 0, 0.7); color: #9f9;
   font: 12px/1.4 ui-monospace, Menlo, Consolas, monospace; padding: 4px 10px; border-radius: 6px; white-space: pre; pointer-events: none; }
+
+/* ---------- 衝線字幕：方格旗紋的底條，名次與總時間 */
+#finish { position: fixed; left: 0; bottom: 11vh; display: flex; align-items: baseline; gap: 22px; padding: 14px 34px 16px max(34px, env(safe-area-inset-left)); color: #fff; background: rgba(8, 11, 18, 0.86); opacity: 0; visibility: hidden; clip-path: inset(0 100% 0 0); pointer-events: none; }
+#finish.show { opacity: 1; visibility: visible; clip-path: inset(-12px 0 0 0); transition: clip-path 0.5s cubic-bezier(0.2, 0.8, 0.2, 1); }
+#finish::before { content: ''; position: absolute; inset: -12px 0 auto 0; height: 12px; background: conic-gradient(#fff 25%, #0b0e16 0 50%, #fff 0 75%, #0b0e16 0) 0 0 / 12px 12px; }
+#finish-pos { font: italic 900 clamp(34px, 6vw, 64px)/1 'Anybody', 'Noto Sans TC', sans-serif; font-stretch: 112%; }
+#finish-time { font: 600 clamp(18px, 2.6vw, 28px)/1 var(--num); font-variant-numeric: tabular-nums; }
+body.finishing #hud, body.finishing #touch { display: none; }
+@media (prefers-reduced-motion: reduce) { #finish.show { transition: none; } }

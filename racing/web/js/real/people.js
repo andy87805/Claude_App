@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { BANK_DEPTH, bankHeight, planBanks } from '../trackplan.js';
 import { sunDir, SUN_INTENSITY, SUN_COLOR, HAZE, FOG_DENSITY, RAIN } from './sun.js';
+import { warmA, warmB, WARM_GLSL } from './warm.js';
 
 // 種類順序和 bake_people.py 一致
 export const KIND = { seated: [0, 14], standing: [14, 20], photo: 17, marshal: [20, 22], crew: [22, 24], emptySeat: 24 };
@@ -14,8 +15,9 @@ function material(T) {
   const m = new THREE.ShaderMaterial({
     side: THREE.DoubleSide,
     uniforms: { tD: { value: T.people_d }, tN: { value: T.people_n }, uSun: { value: sunDir }, uSunC: { value: new THREE.Color(...SUN_COLOR).multiplyScalar(SUN_INTENSITY / Math.PI) },
-      uFogC: { value: HAZE }, uFogD: { value: FOG_DENSITY } },
+      uFogC: { value: HAZE }, uFogD: { value: FOG_DENSITY }, ...(RAIN ? { uWarmA: warmA, uWarmB: warmB } : {}) },
     vertexShader: /* glsl */`
+      ${RAIN ? WARM_GLSL : ''} varying vec3 vWarm;
       attribute vec4 iP; // 位置、面向角度
       attribute vec4 iK; // 種類、有沒有曬到太陽、比例、左右翻轉
       attribute vec3 iT; // 上衣顏色
@@ -27,13 +29,14 @@ function material(T) {
         float f = fract( ( atan( -toC.z, toC.x ) - iP.w ) / 6.2831853 * iK.w + 1.0 ) * 8.0, i0 = floor( f );
         vW = smoothstep( 0.42, 0.58, f - i0 );
         vec2 q = vec2( 0.5 + position.x * iK.w, position.y ); vA = cell( i0, q ); vB = cell( i0 + 1.0, q );
+        vWarm = ${RAIN ? 'warmLight( iP.xyz + vec3( 0.0, 1.0, 0.0 ), normalize( vec3( cos( iP.w ), 0.9, - sin( iP.w ) ) ) )' : 'vec3( 0.0 )'};
         vLit = iK.y; vTint = iT; vSunL = vec3( dot( uSun, right ) * iK.w, uSun.y, dot( uSun, toC ) );
         vec3 w = iP.xyz + ( right * position.x * ${CELL_W} + vec3( 0.0, position.y * ${CELL_H.toFixed(1)}, 0.0 ) ) * iK.z;
         vec4 mv = viewMatrix * vec4( w, 1.0 ); vDist = -mv.z; gl_Position = projectionMatrix * mv;
       }`,
     fragmentShader: /* glsl */`
       uniform sampler2D tD, tN; uniform vec3 uSunC, uFogC; uniform float uFogD;
-      varying vec2 vA, vB; varying float vW, vLit, vDist; varying vec3 vTint, vSunL;
+      varying vec2 vA, vB; varying float vW, vLit, vDist; varying vec3 vTint, vSunL, vWarm;
       void main() {
         vec4 a = texture2D( tD, vA ), b = texture2D( tD, vB ), c = vec4( mix( a.rgb * a.a, b.rgb * b.a, vW ), mix( a.a, b.a, vW ) );
         c.rgb /= max( c.a, 1e-3 );
@@ -43,7 +46,7 @@ function material(T) {
         vec3 n = vec3( t.xy * 2.0 - 1.0, 0.0 ); n.z = sqrt( max( 0.0, 1.0 - dot( n.xy, n.xy ) ) );
         vec3 alb = c.rgb * mix( vec3( 1.0 ), vTint / 0.62, smoothstep( 0.3, 0.7, t.b ) );
         vec3 amb = mix( vec3( 0.16, 0.155, 0.13 ), vec3( 0.62, 0.72, 0.88 ), n.y * 0.5 + 0.5 ) * mix( 0.62, 1.0, vLit )${RAIN ? ' * 0.16' : ''};
-        vec3 col = alb * ( amb + uSunC * max( dot( n, vSunL ), 0.0 ) * vLit );
+        vec3 col = alb * ( amb + vWarm * ( 0.55 + 0.45 * n.y ) + uSunC * max( dot( n, vSunL ), 0.0 ) * vLit );
         float fg = 1.0 - exp( -uFogD * uFogD * vDist * vDist );
         gl_FragColor = vec4( mix( col, uFogC, fg ), al );
         #include <tonemapping_fragment>

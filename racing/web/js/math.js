@@ -104,3 +104,14 @@ export const DEG = Math.PI / 180;
 
 /** 一台車每秒該噴多少水（0–1）：大約 40 km/h 起霧，250 km/h 以上最濃 */
 export const sprayAmount = (speed) => { const t = Math.min(1, Math.max(0, (speed - 9) / 58)); return t * t * (3 - 2 * t); };
+
+/** 離終點線的距離（負 = 還沒到）→ 時間比例：過線前後放慢，前後各有一段漸變 */
+export function finishTimeScale(d) {
+  const s = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  return 1 - 0.74 * s(-55, -22, d) * (1 - s(48, 75, d));
+}
+
+/** 水霧遮蔽上限：疊再多層也不會超過 cap，濃度低時幾乎不變。real/wet.js 的著色器用同一條式子 */
+export const capMist = (a, cap) => cap * (1 - Math.exp(-a / cap));
+/** 看得清楚的程度：自己開車時路面與前車最多被遮多少、上方的水霧最多多少；轉播可以濃一點 */
+export const MIST_CAP = { drive: [0.22, 0.55], tv: [0.66, 0.86] };

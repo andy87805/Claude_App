@@ -9,3 +9,13 @@
   `real/wet.js` 畫面空間倒影，路面材質把濕度寫在 alpha。低畫質沒有倒影，水霧直接畫在場景裡。
 - 導播鏡頭（`camera.js` 的 `SHOTS`）輪流切換；固定機位先用 `clearView()` 確認沒有護牆擋住。
 - 測試：`test/rain-test.mjs`、`test/weather-ui.cjs`；`test/cine.cjs` 以固定時間步進拍照。
+
+## 補強：看得見賽道、暖光、水絲、衝線
+
+- 水霧太濃：粒子一層層疊加沒有上限，前方會變成一面霧牆。`math.js` 的 `MIST_CAP` 訂出遮蔽上限，`real/wet.js` 合成時套用；
+  地平線以下最嚴，往上慢慢放寬；轉播鏡頭可以濃一點。低畫質沒有合成這一步，改把低處的粒子調淡（`uLow`）。
+- `real/warm.js`：看台屋簷燈管當成線光源，在看台、維修區、觀眾的著色器裡直接算；另有兩盞點光源跟著主角移動。只在雨夜。
+- `real/spray.js` 的 `Strands`：一束八滴的水絲，畫在主場景；只加亮顏色，不能動 alpha（那裡存路面濕度）。
+- 衝線（`finish.js`、`camera.js` 的 `finishShot`、`main.js` 的 `stepFinish`）：晴天雨夜都有。自己開車時過線那一刻才切鏡頭，
+  過線後由電腦收油；看轉播時提早 170 公尺切。計時賽沒有終點，不受影響。
+- 測試：`rain-test.mjs`（上限與慢動作曲線）、`follow-view.cjs`（量地平線一帶的景物透出多少，低於 60% 就失敗）、`finish-shot.cjs`。

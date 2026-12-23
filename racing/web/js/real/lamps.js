@@ -34,6 +34,25 @@ export function planLamps(track, boxes = []) {
   return out;
 }
 
+/** 光暈：雨水裡散開的光，遠處的燈縮成一點 */
+export function makeHalo(points, color, size) {
+  const g = new THREE.InstancedBufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
+  g.setAttribute('iP', new THREE.InstancedBufferAttribute(new Float32Array(points.flatMap((p) => [p.x, p.y, p.z])), 3)); g.instanceCount = points.length;
+  const halo = new THREE.Mesh(g, new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uC: { value: new THREE.Color(...color) }, uS: { value: size } },
+    vertexShader: `attribute vec3 iP; uniform float uS; varying vec2 vQ; varying float vD; void main(){ vQ = position.xy; vec4 mv = viewMatrix * vec4( iP, 1.0 ); vD = -mv.z;
+      mv.xy += position.xy * uS * ( 5.0 + min( vD, 700.0 ) * 0.014 ); mv.z += 2.0; gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: `varying vec2 vQ; varying float vD; uniform vec3 uC; void main(){ float r = length( vQ ); if ( r > 1.0 ) discard; float f = 1.0 - r;
+      float v = ( 0.10 * f * f + 0.9 * pow( f, 7.0 ) + 9.0 * smoothstep( 0.10, 0.02, r ) ) * exp( - vD * 0.0016 ); gl_FragColor = vec4( uC * v, 1.0 );
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`,
+  }));
+  halo.frustumCulled = false; halo.renderOrder = 3;
+  return halo;
+}
+
 export function buildLamps(scene, track, root) {
   const boxes = [];
   for (const o of root.children) {
@@ -45,7 +64,7 @@ export function buildLamps(scene, track, root) {
   const pole = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.34, 1, 8).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ color: 0x2b2e31, metalness: 0.6, roughness: 0.5 }), n);
   const frame = new THREE.InstancedMesh(new THREE.BoxGeometry(4.6, 1.7, 0.25), pole.material, n);
   const bulbs = new THREE.InstancedMesh(new THREE.CircleGeometry(0.34, 14), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.92, 0.97, 1).multiplyScalar(48), fog: false }), n * 8);
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), look = new THREE.Object3D(), glow = new Float32Array(n * 3);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), look = new THREE.Object3D();
   lamps.forEach((l, i) => {
     pole.setMatrixAt(i, m.compose(p.set(l.x, l.base, l.z), q.identity(), new THREE.Vector3(1, l.top - l.base, 1)));
     look.position.set(l.x, l.top, l.z); look.lookAt(l.x + l.dx * 20, l.top - 13, l.z + l.dz * 20); look.updateMatrixWorld();
@@ -54,24 +73,9 @@ export function buildLamps(scene, track, root) {
       p.set(((k % 4) - 1.5) * 1.1, k < 4 ? 0.42 : -0.42, 0.14).applyMatrix4(look.matrixWorld);
       bulbs.setMatrixAt(i * 8 + k, m.compose(p, look.quaternion, one));
     }
-    glow.set([l.x + l.dx * 0.6, l.top, l.z + l.dz * 0.6], i * 3);
   });
   for (const o of [pole, frame, bulbs]) o.frustumCulled = false;
-  // 光暈：雨水裡散開的光，遠處的燈縮成一點
-  const g = new THREE.InstancedBufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
-  g.setAttribute('iP', new THREE.InstancedBufferAttribute(glow, 3)); g.instanceCount = n;
-  const halo = new THREE.Mesh(g, new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    vertexShader: `attribute vec3 iP; varying vec2 vQ; varying float vD; void main(){ vQ = position.xy; vec4 mv = viewMatrix * vec4( iP, 1.0 ); vD = -mv.z;
-      mv.xy += position.xy * ( 5.0 + min( vD, 700.0 ) * 0.014 ); mv.z += 2.0; gl_Position = projectionMatrix * mv; }`,
-    fragmentShader: `varying vec2 vQ; varying float vD; void main(){ float r = length( vQ ); if ( r > 1.0 ) discard; float f = 1.0 - r;
-      float v = ( 0.10 * f * f + 0.9 * pow( f, 7.0 ) + 9.0 * smoothstep( 0.10, 0.02, r ) ) * exp( - vD * 0.0016 ); gl_FragColor = vec4( vec3( 0.86, 0.94, 1.0 ) * v, 1.0 );
-      #include <tonemapping_fragment>
-      #include <colorspace_fragment>
-    }`,
-  }));
-  halo.frustumCulled = false; halo.renderOrder = 3;
+  const halo = makeHalo(lamps.map((l) => new THREE.Vector3(l.x + l.dx * 0.6, l.top, l.z + l.dz * 0.6)), [0.86, 0.94, 1], 1);
   group.add(pole, frame, bulbs, halo); group.name = 'Lamps';
   scene.add(group);
 

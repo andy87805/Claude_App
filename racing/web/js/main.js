@@ -11,11 +11,13 @@ import { CarView, readCarLayout, optimizeCarTemplate } from './carview.js';
 import { createMaterials, assignMaterials, setupTrack, mergeStands, buildShadowProxy, SHADOW_ONLY_LAYER } from './scene.js';
 import { CameraRig, CAMERA_MODES } from './camera.js';
 import { GameAudio } from './audio.js';
+import { FinishFlags } from './finish.js';
+import { finishTimeScale } from './math.js';
 import { Skidmarks, Smoke, emitTireEffects } from './effects.js';
 import { Input, PlayerDriver } from './input.js';
 import { AIDriver } from './ai.js';
 import { WheelScreen } from './wheelscreen.js';
-import { REAL_TEX, photorealMaterials, weatherBuildings, photorealSky, placePeople, buildBanks, plantVegetation, FilmComposer, DriverRig, HANDS, buildLamps, RainField, rainTime, Spray, setRain } from './real/index.js';
+import { REAL_TEX, photorealMaterials, weatherBuildings, photorealSky, placePeople, buildBanks, plantVegetation, FilmComposer, DriverRig, HANDS, buildLamps, makeHalo, standLines, buildWarm, RainField, rainTime, Spray, setRain } from './real/index.js';
 import { TiltSensor } from './tilt.js';
 import { AdaptiveScale } from './adaptive.js';
 import { Menu } from './menu.js';
@@ -163,6 +165,7 @@ let renderer, scene, camera, composer, rig, sky, mats, carTemplate, layout, trac
 let menu = null;
 let race = null, views = [], skid, smoke, player = new PlayerDriver();
 let ghostView = null; const ghostPose = { p: new V3(), q: new Quat() };
+let warm = null, flags = null, finishSide = 1, finish = null; // finish：衝線畫面進行中 { t 秒數, after 過線後秒數, scale 時間比例 }
 let lamps = null, rain = null, spray = null; // 雨夜才有
 let watching = false; // 看轉播：玩家的車也交給電腦開
 let wheelScreen = null; // 玩家方向盤上的螢幕（載入時建一次）
@@ -243,6 +246,8 @@ async function boot() {
   scene.add(trackside, buildSurfaceDetail(track), buildBanks(track, veg.userData.height, mats.Terrain), placePeople(track, real, settings.quality, veg.userData.height, bankCrowd, trackside.userData.posts));
   if (settings.quality > 0) for (const n of ['Fence_L', 'Fence_R', 'FencePosts', 'TyreWall_L', 'TyreWall_R']) { const o = t.root.getObjectByName(n); if (o) o.visible = false; }
   // 靜態建築的影子合成一個網格（只在陰影圖層），省下陰影那一輪約 30 個 draw call
+  const stands = standLines(t.root);
+  if (RAINY) { warm = buildWarm(t.root, mats, stands, makeHalo); scene.add(warm.group); }
   mergeStands(t.root, settings.quality);
   const shadowProxy = buildShadowProxy(t.root);
   if (shadowProxy) scene.add(shadowProxy);
@@ -269,6 +274,12 @@ async function boot() {
   // 材質各自的 envMapIntensity（柏油、車漆的反光強度）只有在明確指定 envMap 時才會生效
   for (const m of Object.values(mats)) if (m.isMeshStandardMaterial) m.envMap = scene.environment;
   buildStartLights();
+  // 衝線機位架在看台的對面，畫面裡才有滿滿的觀眾
+  const line = track.center[track.startIndex], leftOf = track.left[track.startIndex];
+  const nearest = stands.map((s) => s.a.clone().add(s.b).multiplyScalar(0.5)).sort((a, b) => Math.hypot(a.x - line.x, a.z - line.z) - Math.hypot(b.x - line.x, b.z - line.z))[0];
+  finishSide = nearest && (nearest.x - line.x) * leftOf.x + (nearest.z - line.z) * leftOf.z > 0 ? -1 : 1;
+  flags = new FinishFlags(track, RAINY ? 0.42 : 1);
+  scene.add(flags.group);
   if (RAINY) lamps = buildLamps(scene, track, t.root);
   skid = new Skidmarks(scene);
   smoke = new Smoke(scene, textures.smoke_albedo);
@@ -290,7 +301,7 @@ async function boot() {
   drawMinimapBase();
   setupUI();
   // 除錯與自動測試用
-  window.__apex = { THREE, AIDriver, get scene() { return scene; }, get renderer() { return renderer; }, get camera() { return camera; }, get race() { return race; }, get track() { return track; }, get rig() { return rig; }, get audio() { return gameAudio; }, mats };
+  window.__apex = { THREE, AIDriver, get spray() { return spray; }, get scene() { return scene; }, get renderer() { return renderer; }, get camera() { return camera; }, get race() { return race; }, get track() { return track; }, get rig() { return rig; }, get audio() { return gameAudio; }, mats };
   showScreen('menu');
   $('#loading').classList.add('done');
   setTimeout(() => { $('#loading').hidden = true; }, 800);
@@ -326,8 +337,45 @@ function setLights(on) {
 
 // ------------------------------------------------------------ 比賽
 let resultsShown = false; // 這場的結果畫面出現過了
+/** 衝線：自己開的在過線那一刻切過去；看轉播時提早切，拍得到整段衝刺。慢動作、方格旗、名次，最後才出結果 */
+function stepFinish(real) {
+  const st = race.playerState, over = race.phase === 'finished';
+  flags.update(real * (finish ? Math.max(0.5, finish.scale) : 1), race.mode === 'race' && race.states.some((s) => s.finished || (watching && s.lap === race.laps && track.length - s.s < 400)));
+  if (resultsShown || race.mode !== 'race') return;
+  if (!finish) {
+    if (!over && !(watching && race.phase === 'racing' && st.lap === race.laps && track.length - st.s < 170)) return;
+    finish = { t: 0, after: 0, scale: 1 };
+    rig.finish = { side: finishSide, fresh: true };
+    document.body.classList.add('finishing');
+  }
+  finish.t += real;
+  finish.scale = finishTimeScale(over ? st.s : st.s - track.length);
+  if (!over) return;
+  if (!finish.after) {
+    if (!watching) race.player.driver = new AIDriver(race, race.player, 0.8, 0.5); // 過線後交給電腦收油，玩家可以放手看畫面
+    $('#finish-pos').textContent = st.position === 1 ? '冠軍' : `第 ${st.position} 名`;
+    $('#finish-time').textContent = formatTime(st.totalTime);
+    $('#finish').classList.add('show');
+  }
+  finish.after += real;
+  if (finish.after > 5.2) { endFinish(); showResults(); }
+}
+function endFinish() {
+  finish = null; rig.finish = null; rig.initialized = false;
+  document.body.classList.remove('finishing');
+  $('#finish').classList.remove('show');
+}
+/** 過線後按 Enter、Esc 或點畫面，直接看結果 */
+function skipFinish(e) {
+  if (!finish || finish.after < 0.8 || (e.type === 'keydown' && !['Enter', 'Escape'].includes(e.code))) return;
+  endFinish(); showResults();
+}
+addEventListener('keydown', skipFinish);
+addEventListener('pointerdown', skipFinish);
+
 function buildRace() {
   resultsShown = false;
+  if (finish) endFinish();
   for (const v of views) scene.remove(v.root);
   if (gameAudio) gameAudio.cars.forEach((e) => { e.on.concat(e.off, [e.squeal, e.wind]).forEach((s) => s && s.src.stop()); });
   if (gameAudio) gameAudio.cars = [];
@@ -451,10 +499,10 @@ function applyQuality() {
   }
   if (composer) composer.dispose();
   if (RAINY) {
-    lamps.setQuality(q);
-    if (rain) { rain.mesh.removeFromParent(); rain.dispose(); spray.mesh.removeFromParent(); spray.dispose(); }
+    lamps.setQuality(q); warm.setQuality(q);
+    if (rain) { spray.strands.mesh.removeFromParent(); rain.mesh.removeFromParent(); rain.dispose(); spray.mesh.removeFromParent(); spray.dispose(); }
     rain = new RainField(q); spray = new Spray(q);
-    scene.add(rain.mesh);
+    scene.add(rain.mesh, spray.strands.mesh);
     if (q === 0) scene.add(spray.mesh); // 低畫質沒有後製，水霧直接畫在場景裡
   }
   composer = q === 0 ? null : new FilmComposer(renderer, scene, camera, q, spray);
@@ -504,7 +552,7 @@ function loop(now) {
   requestAnimationFrame(loop);
   const t0 = performance.now();
   renderer.info.reset();
-  const dt = Math.min(0.1, (now - lastTime) / 1000), away = now - lastTime > 500; // away：剛從別的 App 回來
+  const real = Math.min(0.1, (now - lastTime) / 1000), dt = finish && !paused ? real * finish.scale : real, away = now - lastTime > 500; // away：剛從別的 App 回來
   adapt(now - lastTime);
   lastTime = now;
   Input.poll();
@@ -519,6 +567,7 @@ function loop(now) {
     if (Input.reset && race.phase === 'racing') race.resetCarToTrack(race.player);
     player.frame();
     race.update(dt);
+    stepFinish(real);
   }
   rig.lookBack = Input.lookBack;
   setLights(race.phase === 'countdown' ? race.lightsOn : 0);
@@ -536,8 +585,8 @@ function loop(now) {
   if (RAINY) {
     const step = paused ? 0 : dt, cut = rig.cut || !!window.__camCut;
     rainTime.value += step;
-    lamps.update(camera, pv.root.position);
-    spray.update(step, views, camera, race.player, rig.mode < 4 && race.phase !== 'menu' && !window.__camOverride);
+    lamps.update(camera, pv.root.position); warm.update(pv.root.position); spray.strands.height = renderer.domElement.height;
+    spray.update(step, views, camera, race.player, rig.mode < 4 && !finish && race.phase !== 'menu' && !window.__camOverride);
     rain.update(step, camera, renderer.domElement.height, cut);
   }
   veg.userData.update(camera.position);
@@ -561,7 +610,7 @@ function loop(now) {
   smoke.setViewportHeight(innerHeight * renderer.getPixelRatio(), camera.fov);
   const t2 = performance.now();
 
-  const cockpit = rig.mode === 3 && race.phase !== 'menu';
+  const cockpit = rig.mode === 3 && race.phase !== 'menu' && !finish;
   if (!driver || driver.view !== pv) { if (driver) driver.dispose(); driver = new DriverRig(handsScene, pv, renderer); }
   driver.update();
   // 後照鏡：每格更新一面；電腦吃力時三格才更新一次
@@ -578,7 +627,6 @@ function loop(now) {
 
   updateHud(dt);
   perf.frame(now, t0, t1, t2, t3, performance.now());
-  if (race.phase === 'finished' && !$('#results').classList.contains('show') && !resultsShown) showResults();
   Input.endFrame();
 }
 

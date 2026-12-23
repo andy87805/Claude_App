@@ -35,6 +35,7 @@ export class CameraRig {
   /** view：CarView（內插後的位置），car：物理車 */
   update(dt, view, car, phase, track, ground) {
     const cam = this.cam, wasTv = this.tvIndex; this.cut = false;
+    if (this.finish) { this.finishShot(view, car, track, ground); return; }
     const root = view.root;
     const pos = root.position;
     const q = root.quaternion;
@@ -106,6 +107,24 @@ export class CameraRig {
       this.setFov(clamp(2 * Math.atan(7 / dist) * THREE.MathUtils.RAD2DEG, 4, 60));
       this.smoothPos.copy(cam.position);
     }
+  }
+
+  /** 衝線：機位在終點線後方、貼著地面往回拍，看得到龍門、看台和衝過來的車；車子經過後跟著轉過去 */
+  finishShot(view, car, track, ground) {
+    const f = this.finish, cam = this.cam, V = THREE.Vector3;
+    if (!f.pos) {
+      const i = track.wrap(track.startIndex + Math.round(46 / track.step)), c = track.center[i], L = track.left[i], d = f.side * (track.halfWidth + 1.6);
+      f.pos = new V(c.x + L.x * d, 0, c.z + L.z * d);
+      const y = ground.heightAt(f.pos.x, c.y + 3, f.pos.z); f.pos.y = (y === null ? c.y : y) + 0.7;
+      const s = track.center[track.startIndex]; f.gate = new V(s.x, s.y + 3.1, s.z);
+      this.cut = true;
+    }
+    const at = view.root.position.clone().add(new V(0, 0.6, 0)), dist = at.distanceTo(f.pos);
+    // 遠的時候以龍門為主，靠近後交給車子
+    const near = THREE.MathUtils.smoothstep(-dist, -62, -20), aim = f.gate.clone().lerp(at, 0.35 + 0.65 * near);
+    cam.position.copy(f.pos); cam.up.set(0, 1, 0); cam.lookAt(aim);
+    this.setFov(THREE.MathUtils.lerp(19, 40, near));
+    this.zoom = cam.fov; this.smoothPos.copy(cam.position); this.smoothQ.copy(cam.quaternion);
   }
 
   /** 導播：車載、貼地長鏡頭、側拍、空拍輪流切，像電視轉播 */

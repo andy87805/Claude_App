@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { noise } from './noise.js';
 import { rainTime } from './rain.js';
+import { MIST_CAP } from '../math.js';
 
 const VS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }';
 export class WetPass {
@@ -17,16 +18,23 @@ export class WetPass {
     this.down = mk({ tC: { value: rt.texture }, tM: { value: this.mist.texture } },
       'varying vec2 vUv; uniform sampler2D tC, tM; void main(){ vec4 m = texture2D( tM, vUv ); gl_FragColor = vec4( min( texture2D( tC, vUv ).rgb, vec3( 24.0 ) ) * ( 1.0 - m.a ) + m.rgb, 1.0 ); }');
     this.comp = mk({ tC: { value: rt.texture }, tM: { value: this.mist.texture }, tS: { value: this.mini.texture }, tZ: { value: rt.depthTexture }, tNoise: { value: noise() },
-      uP: { value: new THREE.Matrix4() }, iP: { value: new THREE.Matrix4() }, uV: { value: new THREE.Matrix4() }, iV: { value: new THREE.Matrix4() }, uT: rainTime, uF: { value: 0 } }, /* glsl */`
-      varying vec2 vUv; uniform sampler2D tC, tM, tS, tZ, tNoise; uniform mat4 uP, iP, uV, iV; uniform float uT, uF;
+      uP: { value: new THREE.Matrix4() }, iP: { value: new THREE.Matrix4() }, uV: { value: new THREE.Matrix4() }, iV: { value: new THREE.Matrix4() }, uT: rainTime, uF: { value: 0 }, uCap: { value: new THREE.Vector2(...MIST_CAP.tv) } }, /* glsl */`
+      varying vec2 vUv; uniform sampler2D tC, tM, tS, tZ, tNoise; uniform mat4 uP, iP, uV, iV; uniform float uT, uF; uniform vec2 uCap;
       vec3 vp( vec2 uv ) { vec4 p = iP * vec4( vec3( uv, texture2D( tZ, uv ).r ) * 2.0 - 1.0, 1.0 ); return p.xyz / p.w; }
       vec2 proj( vec3 p ) { vec4 c = uP * vec4( p, 1.0 ); return c.xy / c.w * 0.5 + 0.5; }
       void main() {
-        vec4 c = texture2D( tC, vUv ), m = texture2D( tM, vUv ); float wet = clamp( 1.0 - c.a, 0.0, 1.0 );
+        vec4 c = texture2D( tC, vUv ), m = texture2D( tM, vUv );
+        // 水霧疊再多層，擋住路面與前車的比例也不超過 uCap.x；高過車頂之後才慢慢放寬到 uCap.y
+        vec3 Q = vp( vUv ); float far = length( Q ), high = ( mat3( iV ) * Q ).y * min( 1.0, 45.0 / far ), // 遠處只看仰角，樹葉邊緣才不會變雜點
+           cap = mix( uCap.x, uCap.y, smoothstep( 1.0, 8.0, high ) );
+        m *= cap * ( 1.0 - exp( - m.a / cap ) ) / max( m.a, 1e-3 );
+        float wet = clamp( 1.0 - c.a, 0.0, 1.0 );
         c.rgb = min( c.rgb, vec3( wet > 0.02 ? 5.0 : 40.0 ) ); // 水面上的單點亮斑會閃，先壓住
         if ( wet > 0.02 ) {
           vec3 P = vp( vUv ), V = normalize( P ), W = ( iV * vec4( P, 1.0 ) ).xyz;
           vec3 g = normalize( cross( dFdx( P ), dFdy( P ) ) ), up = mat3( uV ) * vec3( 0.0, 1.0, 0.0 );
+          // 地平線以上、又不是平面的，是樹葉與鐵網的半透明邊緣，不是濕路面
+          float keep = 1.0 - step( 0.0, W.y - iV[ 3 ].y ) * step( dot( g, up ), 0.8 );
           if ( dot( g, up ) < 0.93 ) g = up;
           float d = -P.z, fine = exp( - d * 0.018 );
           vec2 w = ( texture2D( tNoise, W.xz * 0.23 + uT * 0.02 ).rg + texture2D( tNoise, W.xz * 0.9 - uT * 0.035 ).gb * 0.6 - 0.8 ) * ( 0.012 + 0.05 * fine ) * mix( 1.5, 0.7, wet );
@@ -52,7 +60,7 @@ export class WetPass {
           vec3 s = vec3( 0.0 ); float ws = 0.0;
           for ( int i = 0; i < 7; i ++ ) { float a = ( float( i ) + j ) / 7.0 * 2.0 - 1.0, k = exp( - a * a * 2.2 ); s += textureLod( tS, clamp( uv + vec2( 0.0, a * sp ), 0.001, 0.999 ), lod ).rgb * k; ws += k; }
           s /= ws; float sl = dot( s, vec3( 0.2126, 0.7152, 0.0722 ) ); s *= mix( 0.42, 1.25, smoothstep( 0.12, 1.1, sl ) ); // 灰霧的倒影壓暗，燈和車的倒影留亮
-          c.rgb = c.rgb * ( 1.0 - 0.45 * F * wet ) + s * F * edge * mix( 0.45, 1.0, wet );
+          F *= keep; c.rgb = c.rgb * ( 1.0 - 0.45 * F * wet ) + s * F * edge * mix( 0.45, 1.0, wet );
         }
         gl_FragColor = vec4( c.rgb * ( 1.0 - m.a ) + m.rgb, 1.0 );
       }`);
@@ -65,6 +73,7 @@ export class WetPass {
   }
 
   render(r, cam) {
+    this.comp.material.uniforms.uCap.value.set(...MIST_CAP[this.spray.driving ? 'drive' : 'tv']);
     const u = this.comp.material.uniforms, a = r.getClearAlpha();
     this.spray.mat.uniforms.tZ.value = this.rt.depthTexture;
     r.setRenderTarget(this.mist); r.setClearAlpha(0); r.clear(); r.render(this.spray.scene, cam); r.setClearAlpha(a);
