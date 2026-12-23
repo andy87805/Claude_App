@@ -18,3 +18,10 @@
 排球遊戲（`排球遊戲` 分支的 `volley/`）裡的澪音，身體與頭頂的形狀從這裡算出來。這些是當時實際跑的腳本，裡面寫死了路徑（`/home/user/...`、`work/`、`in/`、`out/`、`rig/`），換地方執行要先改。
 
 `compose.py` 由圖層組出身體圖（手臂張開）→ `patch.py` 修邊 → `back.py` 補畫背面 → `shape.py`、`decode.py` 算身體（`body.latent.pt` 是算好的中間結果）→ `prep.py body`、`prep.py bust` 換算成公分 → `hairvol.py`、`hair.py`、`extract.py` 取出頭髮 → `assets.py` 減面並輸出到遊戲的 `blender/sculpt/`。之後由遊戲的 `blender/build_mione.py` 組裝。
+
+後來有了四視圖（`art/turnaround.jpg`，背景遮罩 `turnaround_bg.png`），長髮和背面的布料改從那裡切，這兩支的路徑是參數，可以直接執行：
+
+```bash
+python game/sheet_hair.py <遊戲>/volley/blender/sculpt
+python game/sheet_cloth.py 原本的mione_body.png <遊戲>/volley/blender/sculpt/mione_body.png
+```
