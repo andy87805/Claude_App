@@ -76,6 +76,14 @@ test('同一個操作重送只算一次', async () => {
   expect(mine(await read(a, tripId))).toHaveLength(4)
 })
 
+test('兩支手機同時加同一樣，只留一樣；家人可以有同名的', async () => {
+  const { a, b, tripId } = await pair()
+  const add = (c: typeof a, name: string) => send(c, tripId, { t: 'pack.add', id: crypto.randomUUID(), name })
+  await Promise.all([add(a, '雨傘'), add(a, ' 雨傘 '), add(b, '雨傘')])
+  const s = await read(a, tripId)
+  expect(s.packs!.filter((p) => p.name === '雨傘').map((p) => p.memberId).sort()).toEqual([s.me, (await read(b, tripId)).me].sort())
+})
+
 test('打包的操作不能復原', async () => {
   const { a, tripId } = await pair()
   const sendId = crypto.randomUUID()

@@ -2,6 +2,7 @@ import { useRef } from 'react'
 import { Sticker } from '@/components/Sticker'
 import { flyTo, play } from '@/lib/motion'
 import type { Stop } from '@/lib/types'
+import { usePause } from '@/lib/usePause'
 import { useTripContext } from './context'
 import { INK_DELAY_MS } from './PassportTile'
 
@@ -11,13 +12,15 @@ const DROP_MS = 240
 export function StampButton({ stop }: { stop: Stop }) {
   const { dispatch, editable } = useTripContext()
   const button = useRef<HTMLButtonElement>(null)
+  const paused = usePause(stop.id)
 
   const press = () => {
+    if (paused) return
     show(button.current!, stop.id)
     void dispatch({ t: 'stop.update', id: stop.id, patch: { stamped: true } })
   }
   return (
-    <button type="button" className="btn dark stamp-button" ref={button} disabled={!editable} onClick={press}>
+    <button type="button" className="btn dark stamp-button" ref={button} disabled={!editable} aria-disabled={paused} onClick={press}>
       <Sticker id="stamp" size={34} />
       到了，蓋章
     </button>

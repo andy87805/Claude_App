@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { addStops, expect, expectNoSideScroll, joinAs, makeTrip, test } from './helpers'
+import { addStops, doubleTap, expect, expectNoSideScroll, joinAs, makeTrip, test } from './helpers'
 
 const board = (p: Page) => p.locator('.board')
 const luggage = (p: Page) => p.locator('.luggage')
@@ -135,4 +135,38 @@ test('清單刪光了，也能重新加', async ({ phone }) => {
   await expect.poll(() => boardText(a)).toBe('打包行李清單還是空的')
   await common(a, '牙刷').click()
   await expect(luggage(a)).toContainText('0 / 1')
+})
+
+test('連點兩下刪除，只刪一樣', async ({ phone }) => {
+  const a = await phone()
+  await makeTrip(a)
+  await goPack(a)
+  await doubleTap(a, a.getByRole('button', { name: '刪除證件' }))
+  expect(await items(a)).toEqual(['充電器', '換洗衣物'])
+})
+
+for (const calm of [false, true]) {
+  test(`十天的旅程，切到打包也看得到選了哪一格${calm ? '（減少動態效果）' : ''}`, async ({ phone }) => {
+    const a = await phone({ calm })
+    await makeTrip(a, { end: '2027-02-19' })
+    await goPack(a)
+    await expect.poll(() => a.evaluate(() => {
+      const [puck, tab] = ['.puck', '.to-pack'].map((s) => document.querySelector(s)!.getBoundingClientRect().left)
+      return Math.abs(puck! - tab!)
+    })).toBeLessThan(2)
+    await a.getByRole('button', { name: /^第 10 天/ }).click()
+    await expect(a.locator('.luggage')).toHaveCount(0)
+  })
+}
+
+test('剛產生的救援碼，去打包頁再回來還在', async ({ phone }) => {
+  const a = await phone()
+  await makeTrip(a)
+  await a.getByRole('button', { name: '旅程設定' }).click()
+  await a.getByRole('button', { name: /救援碼/ }).click()
+  await a.getByRole('dialog').getByRole('button', { name: /產生|換/ }).click()
+  const code = await a.getByTestId('recovery').textContent()
+  await goPack(a)
+  await a.getByRole('button', { name: /^第 1 天/ }).click()
+  await expect(a.getByTestId('recovery')).toHaveText(code!)
 })

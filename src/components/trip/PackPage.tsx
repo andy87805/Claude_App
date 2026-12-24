@@ -5,6 +5,7 @@ import { Sticker } from '@/components/Sticker'
 import { flyTo, play } from '@/lib/motion'
 import { COMMON, isRainGear, packIcon, packOf } from '@/lib/pack'
 import type { PackItem } from '@/lib/types'
+import { usePause } from '@/lib/usePause'
 import { rainText } from '@/lib/weather'
 import { AddField } from './AddField'
 import { useTripContext } from './context'
@@ -59,6 +60,8 @@ export function PackPage({ rainy }: { rainy: number[] }) {
 function MyList({ items, rain, onPacked }: { items: PackItem[]; rain: string; onPacked(icon: Element): void }) {
   const { dispatch, notify, editable } = useTripContext()
   const [added, setAdded] = useState<string[]>([])
+  // 刪掉一樣，下一樣會補到手指下面
+  const paused = usePause(items.length, 500)
 
   const add = (name: string) => {
     if (items.some((p) => p.name === name)) return notify(`「${name}」已經在清單裡了`)
@@ -86,7 +89,7 @@ function MyList({ items, rain, onPacked }: { items: PackItem[]; rain: string; on
               <Name item={p} rain={rain} />
               <i aria-hidden="true" />
             </button>
-            <button type="button" className="drop" aria-label={`刪除${p.name}`} disabled={!editable} onClick={() => void dispatch({ t: 'pack.remove', id: p.id })}>✕</button>
+            <button type="button" className="drop" aria-label={`刪除${p.name}`} disabled={!editable} aria-disabled={paused} onClick={() => !paused && void dispatch({ t: 'pack.remove', id: p.id })}>✕</button>
           </li>
         ))}
       </ul>

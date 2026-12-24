@@ -1,4 +1,4 @@
-import { type Browser, type Page, expect, test as base } from '@playwright/test'
+import { type Browser, type Locator, type Page, expect, test as base } from '@playwright/test'
 
 type Phone = (opts?: { width?: number; height?: number; calm?: boolean }) => Promise<Page>
 
@@ -57,9 +57,21 @@ export async function joinAs(page: Page, invite: string, who: string) {
   await page.waitForURL(/\/trip\?id=/)
 }
 
+/** 等進場動畫播完，位置和大小才量得準 */
+export const settled = (page: Page) =>
+  page.waitForFunction(() => document.getAnimations().every((a) => a.effect?.getTiming().iterations === Infinity || a.playState !== 'running'))
+
+/** 像手指一樣，在同一個位置很快點兩下 */
+export async function doubleTap(page: Page, target: Locator) {
+  await target.scrollIntoViewIfNeeded()
+  await settled(page)
+  const { x, y, width, height } = (await target.boundingBox())!
+  await page.mouse.dblclick(x + width / 2, y + height / 2, { delay: 60 })
+  await page.waitForTimeout(500)
+}
+
 export async function expectNoSideScroll(page: Page) {
-  // 進場動畫會暫時縮小，等播完再量
-  await page.waitForFunction(() => document.getAnimations().every((a) => a.effect?.getTiming().iterations === Infinity || a.playState !== 'running'))
+  await settled(page)
   const [scroll, client] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth])
   expect(scroll, '不應該能左右捲動').toBeLessThanOrEqual(client!)
   const small = await page.evaluate(() =>

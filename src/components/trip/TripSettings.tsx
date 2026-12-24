@@ -14,7 +14,10 @@ import { useTripContext } from './context'
 
 type Ask = { title: string; action: string; body: ReactNode; run(): Promise<unknown> }
 
-export function TripSettings() {
+/** 新救援碼只顯示這一次，所以由外層保管，去打包頁再回來還看得到 */
+type Props = { recovery: string | null; onRecovery(code: string): void }
+
+export function TripSettings({ recovery, onRecovery }: Props) {
   const { view, editable, notify, refresh, avatars } = useTripContext()
   const router = useRouter()
   const { id: tripId, name: tripName } = view.trip
@@ -23,7 +26,6 @@ export function TripSettings() {
   const [ask, setAsk] = useState<Ask | null>(null)
   const [newName, setNewName] = useState('')
   const [busy, setBusy] = useState(false)
-  const [recovery, setRecovery] = useState<string | null>(null)
   useEffect(() => setInvite(localStorage.getItem(inviteKey)), [inviteKey])
 
   const me = view.members.find((m) => m.id === view.me)
@@ -98,7 +100,7 @@ export function TripSettings() {
               body: <p>舊連結會立刻失效。已經加入的家人不受影響。</p>,
             })}>換新連結</button>
             <button type="button" className="btn" disabled={locked} onClick={() => setAsk({
-              title: '換一組新的救援碼？', action: '換新救援碼', run: async () => setRecovery(await newRecovery(tripId)),
+              title: '換一組新的救援碼？', action: '換新救援碼', run: async () => onRecovery(await newRecovery(tripId)),
               body: <p>找不到原本的救援碼時使用。舊的那組會立刻失效。</p>,
             })}>換新救援碼</button>
             <button type="button" className="btn" disabled={locked} onClick={() => setAsk({

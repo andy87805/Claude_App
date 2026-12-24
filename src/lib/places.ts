@@ -35,9 +35,14 @@ const clean = (text: string) => text.normalize('NFKC').replaceAll('臺', '台').
 /** 從家人寫的城市名稱找出內建的地點，例如「臺南市」「台南 安平」 */
 export function knownPlace(city: string, tz: string): Spot | null {
   const text = clean(city)
-  for (const [names, lat, lon] of PLACES[tz] ?? []) {
-    const name = names.split(' ').find((n) => text.includes(n))
-    if (name) return { name, lat, lon }
+  const find = (places: (typeof PLACES)[string], hit: (name: string) => boolean) => {
+    for (const [names, lat, lon] of places) {
+      const name = names.split(' ').find(hit)
+      if (name) return { name, lat, lon }
+    }
+    return null
   }
-  return null
+  // 建立旅程時沒改時區，其他國家的城市也找得到。別國的地名要在開頭才算，免得認錯
+  const others = Object.keys(PLACES).filter((k) => k !== tz).flatMap((k) => PLACES[k]!)
+  return find(PLACES[tz] ?? [], (n) => text.includes(n)) ?? find(others, (n) => text.startsWith(n))
 }

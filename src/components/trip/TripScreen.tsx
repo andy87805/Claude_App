@@ -93,6 +93,7 @@ function Loaded({ context }: { context: TripContextValue }) {
     if (editable && savedAt) void resendDrafts({ tripId: latest.current.trip.id, view: latest.current, dispatch, notify })
   }, [editable, savedAt, dispatch, notify])
   const [settings, setSettings] = useState(false)
+  const [recovery, setRecovery] = useState<string | null>(null)
   const [editDay, setEditDay] = useState(false)
   const [openId, setOpenId] = useState<string | null>(null)
   const dayPanel = useId()
@@ -173,7 +174,7 @@ function Loaded({ context }: { context: TripContextValue }) {
           </section>
           <PassportTile onPick={(stop) => pick(stop.id, stop.dayId)} />
           <RecentChanges />
-          {settings ? <TripSettings /> : <button type="button" className="btn setup" onClick={() => setSettings(true)}>旅程設定</button>}
+          {settings ? <TripSettings recovery={recovery} onRecovery={setRecovery} /> : <button type="button" className="btn setup" onClick={() => setSettings(true)}>旅程設定</button>}
         </>
       )}
       <DayTabs days={view.days} current={packing ? null : day.id} onSelect={chooseDay} onPack={() => turnTo(true)} />

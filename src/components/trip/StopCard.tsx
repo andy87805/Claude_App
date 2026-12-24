@@ -10,6 +10,7 @@ import { dayStops } from '@/lib/ops'
 import { clock, type Timed } from '@/lib/schedule'
 import { dayLabel, durationText, toMinutes, toTime } from '@/lib/text'
 import type { StopPatch } from '@/lib/types'
+import { usePause } from '@/lib/usePause'
 import { useToday } from '@/lib/useToday'
 import { useTripContext } from './context'
 import { StampButton } from './StampButton'
@@ -50,6 +51,7 @@ function Details({ id, timed: { stop, arrive, leave } }: { id: string; timed: Ti
   const { view, dispatch, editable, notify } = useTripContext()
   const update = (patch: StopPatch) => dispatch({ t: 'stop.update', id: stop.id, patch })
   const today = useToday(view.trip.tz)
+  const paused = usePause(stop.stamped)
   const date = view.days.find((d) => d.id === stop.dayId)!.date
   const stays = STAYS.includes(stop.stayMin) ? STAYS : [...STAYS, stop.stayMin].sort((a, b) => a - b)
 
@@ -72,7 +74,7 @@ function Details({ id, timed: { stop, arrive, leave } }: { id: string; timed: Ti
         <div><dt>停留</dt><dd>{stop.stayMin === 0 ? '不停留' : durationText(stop.stayMin)}</dd></div>
       </dl>
       {stop.stamped ? (
-        <button type="button" className="btn" disabled={!editable} onClick={() => update({ stamped: false })}>取消蓋章</button>
+        <button type="button" className="btn" disabled={!editable} aria-disabled={paused} onClick={() => !paused && update({ stamped: false })}>取消蓋章</button>
       ) : (
         canStamp(date, today) && <StampButton stop={stop} />
       )}

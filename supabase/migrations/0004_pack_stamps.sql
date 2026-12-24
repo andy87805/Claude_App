@@ -154,12 +154,16 @@ begin
     -- 只能動自己的清單
     v_id := (p_op ->> 'id')::uuid;
     if v_type = 'pack.add' then
-      if v_id is null or exists (select 1 from public.pack_items where id = v_id)
-        or (select count(*) >= 100 from public.pack_items where member_id = public.my_member(p_trip))
-      then raise exception 'invalid_input'; end if;
-      insert into public.pack_items (id, trip_id, member_id, name)
-      values (v_id, p_trip, public.my_member(p_trip), private.clean(p_op ->> 'name', 1, 40))
-      returning * into v_item;
+      if v_id is null or exists (select 1 from public.pack_items where id = v_id) then raise exception 'invalid_input'; end if;
+      -- 同一個人用兩支手機同時加同一樣時，留先加的那個
+      select * into v_item from public.pack_items
+      where member_id = public.my_member(p_trip) and name = private.clean(p_op ->> 'name', 1, 40);
+      if not found then
+        if (select count(*) >= 100 from public.pack_items where member_id = public.my_member(p_trip)) then raise exception 'invalid_input'; end if;
+        insert into public.pack_items (id, trip_id, member_id, name)
+        values (v_id, p_trip, public.my_member(p_trip), private.clean(p_op ->> 'name', 1, 40))
+        returning * into v_item;
+      end if;
     else
       select * into v_item from public.pack_items where id = v_id and trip_id = p_trip;
       if not found then raise exception 'gone'; end if;

@@ -11,7 +11,10 @@ test.each([
 
 test('同名的地方看旅程在哪一國；認不得就回 null', () => {
   expect(knownPlace('東京', 'Asia/Tokyo')).toMatchObject({ name: '東京' })
-  expect(knownPlace('東京', 'Asia/Taipei')).toBeNull()
+  // 旅程時區沒改也查得到出國的城市，但開頭就要是那個地名
+  expect(knownPlace('東京迪士尼', 'Asia/Taipei')).toMatchObject({ name: '東京' })
+  expect(knownPlace('桃園機場', 'Asia/Tokyo')).toMatchObject({ name: '桃園' })
+  expect(knownPlace('某某高山', 'Asia/Taipei')).toBeNull()
   expect(knownPlace('', 'Asia/Taipei')).toBeNull()
   expect(knownPlace('巴黎', 'Europe/Paris')).toBeNull()
 })

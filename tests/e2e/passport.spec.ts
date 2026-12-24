@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { addStops, card, expect, expectNoSideScroll, joinAs, makeTrip, openCard, setLeg, taiwan, test } from './helpers'
+import { addStops, card, doubleTap, expect, expectNoSideScroll, joinAs, makeTrip, openCard, setLeg, taiwan, test } from './helpers'
 
 const hero = (p: Page) => p.locator('.hero')
 const passport = (p: Page) => p.getByRole('region', { name: '蓋章護照' })
@@ -70,4 +70,29 @@ test('旅程還沒開始：倒數，不能蓋章；離線時按鈕停用', async
   const [c] = await onTheRoad(phone)
   await c.context().setOffline(true)
   await expect(stamp(c)).toBeDisabled()
+})
+
+test('連點兩下只蓋一個章；家人剛蓋完，我慢一拍按下去也不會蓋到下一站', async ({ phone }) => {
+  const [a, b] = await onTheRoad(phone)
+  await addStops(a, '花園夜市')
+  await hero(a).locator('.stamp-button').evaluate((el: HTMLElement) => { el.click(); setTimeout(() => el.click(), 120) })
+  // 乙的畫面一換到下一站就馬上按
+  await b.evaluate(() => new Promise<void>((done) => {
+    const name = document.querySelector('[data-testid=next]')!
+    const watch = new MutationObserver(() => { if (name.textContent === '赤崁樓') { watch.disconnect(); document.querySelector<HTMLElement>('.hero .stamp-button')!.click(); done() } })
+    watch.observe(name, { childList: true, characterData: true, subtree: true })
+  }))
+  await a.waitForTimeout(700)
+  await expect(passport(a)).toContainText('1 / 3')
+  await expect(hero(a).getByTestId('next')).toHaveText('赤崁樓')
+  // 停一下之後可以正常蓋下一站
+  await stamp(a).click()
+  await expect(passport(a)).toContainText('2 / 3')
+})
+
+test('在行程卡上連點兩下，不會蓋了又取消', async ({ phone }) => {
+  const [a] = await onTheRoad(phone)
+  await openCard(a, '安平古堡')
+  await doubleTap(a, card(a, '安平古堡').getByRole('button', { name: '到了，蓋章' }))
+  await expect(passport(a)).toContainText('1 / 2')
 })

@@ -15,7 +15,9 @@ export function DayTabs({ days, current, onSelect, onPack }: Props) {
   useEffect(() => {
     const box = rail.current!
     const tab = box.querySelector<HTMLElement>('[aria-current]')
-    if (tab) box.scrollTo({ left: tab.offsetLeft + tab.offsetWidth / 2 - box.clientWidth / 2, behavior: first.current || calm() ? 'auto' : 'smooth' })
+    // 「打包」固定在右邊，量不到它原本的位置，但它一定在最後
+    const left = current === null ? box.scrollWidth : tab ? tab.offsetLeft + tab.offsetWidth / 2 - box.clientWidth / 2 : 0
+    box.scrollTo({ left, behavior: first.current || calm() ? 'auto' : 'smooth' })
     first.current = false
   }, [current])
 
