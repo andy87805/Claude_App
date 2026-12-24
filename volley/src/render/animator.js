@@ -19,7 +19,8 @@ function aimBone(joint, tip, target, k) {
   joint.updateMatrixWorld(true);
 }
 
-export function createAnimator(root, bones, clips, seed = 0) {
+/** @param girth 身體的粗細，用來推開頭髮；1 為一般球員 */
+export function createAnimator(root, bones, clips, seed = 0, girth = 1) {
   const mixer = new THREE.AnimationMixer(root);
   const actions = {};
   for (const c of clips) {
@@ -67,7 +68,7 @@ export function createAnimator(root, bones, clips, seed = 0) {
         _b.y += c.up;
         _v.copy(t.cur).sub(_b);
         const d = _v.length();
-        if (d < c.r && d > 1e-5) t.cur.addScaledVector(_v, (c.r - d) / d);
+        if (d < c.r * girth && d > 1e-5) t.cur.addScaledVector(_v, (c.r * girth - d) / d);
       }
       t.cur.sub(_a).normalize().multiplyScalar(t.len).add(_a);
       aimTail(t, goal);

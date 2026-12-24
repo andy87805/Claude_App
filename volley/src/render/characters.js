@@ -6,6 +6,7 @@ import { createAnimator } from './animator.js';
 import { toonTextured, toonPalette, toonHair, outlineMaterial } from './toon.js';
 import { createHeroBody } from './hero.js';
 import { createArtLook } from './hero-art.js';
+import { createDmonLook } from './hero-dmon.js';
 import { nearDetail } from './hero-logic.js';
 import { SHADOW_LAYER, DETAIL_LAYER, REFLECT_LAYER } from './layers.js';
 import { faceTexture, jerseyTexture, shortsTexture, MOODS } from './outfit.js';
@@ -15,7 +16,8 @@ export { loadPlayerModel };
 
 const SHADOW_MATERIAL = new THREE.MeshBasicNodeMaterial();
 
-const TAIL_OF = { pony: ['Pony'], side: ['Side'], twin: ['TwinL', 'TwinR'], wave: ['LooseB', 'LooseL', 'LooseR', 'LockL', 'LockR'] };
+const TAIL_OF = { pony: ['Pony'], side: ['Side'], twin: ['TwinL', 'TwinR'], wave: ['LooseB', 'LooseL', 'LooseR', 'LockL', 'LockR'], dmon: ['LooseB', 'LooseL', 'LooseR', 'LockL', 'LockR'] };
+const LOOKS = { mione: createArtLook, dmon: createDmonLook }; // 穿自己衣服的角色
 
 /**
  * @param model loadPlayerModel() 的結果
@@ -38,7 +40,7 @@ export function createCharacter(model, { style, info, hero = null }) {
     return m;
   };
   const ctx = { style, info, bones, skeleton, add, own };
-  const look = hero?.art ? createArtLook(hero, ctx) : createPlainLook(model, ctx, hero);
+  const look = hero?.art ? LOOKS[hero.id](hero, ctx) : createPlainLook(model, ctx, hero);
   const { outline, fine } = look;
   solid.push(...look.solid);
   outline.layers.set(DETAIL_LAYER);
@@ -49,7 +51,7 @@ export function createCharacter(model, { style, info, hero = null }) {
   shadow.layers.set(SHADOW_LAYER);
 
   const seed = info.number;
-  const anim = createAnimator(root, bones, model.clips, seed);
+  const anim = createAnimator(root, bones, model.clips, seed, look.girth);
   for (const t of TAIL_OF[info.hair] ?? []) anim.addTail(t);
   let blink = 1 + (seed % 5) * 0.7;
 

@@ -1,4 +1,4 @@
-// 固定機位截圖與繪圖量檢查。node tools/shots.mjs 輸出資料夾 [low|medium|high] [畫面名,畫面名…] [球員順位 0–3]
+// 固定機位截圖與繪圖量檢查。node tools/shots.mjs 輸出資料夾 [low|medium|high] [畫面名,畫面名…] [球員順位 0–4]
 import { createRequire } from 'node:module';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';

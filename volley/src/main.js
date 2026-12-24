@@ -40,10 +40,10 @@ async function start() {
   ui.dataset.backend = view.backend;
   window.addEventListener('resize', () => view.resize());
   progress(0.3, '載入體育館與球員…');
-  const [arena, model, aoi, mione] = await Promise.all([buildArena(view.scene, quality), loadPlayerModel(), loadHero('aoi'), loadHero('mione')])
+  const [arena, model, aoi, mione, dmon] = await Promise.all([buildArena(view.scene, quality), loadPlayerModel(), loadHero('aoi'), loadHero('mione'), loadHero('dmon')])
     .catch((e) => { throw Object.assign(new Error('assets'), { cause: e }); });
   progress(0.7, '球員進場…');
-  const cast = createCast(view.scene, model, { aoi, mione }, quality.detail);
+  const cast = createCast(view.scene, model, { aoi, mione, dmon }, quality.detail);
   const ball3D = createBall3D();
   view.scene.add(ball3D);
   const effects = createEffects(view.scene, document.getElementById('fx'), quality);
@@ -108,10 +108,11 @@ async function start() {
           if (k !== team) return;
           const p = ps[k][i], on = i === pick;
           const n = ROSTER[k].length, mid = (n - 1) / 2, gap = Math.max(0.68, 1.84 / (n - 1)), shift = n > 3 ? -0.3 : 0; // 人多就往右移，別被選單蓋住
-          const want = { x: on ? -4.25 : -5.0 - Math.abs(i - mid) * 0.1, z: (i - mid) * gap + shift };
-          const kx = 1 - Math.exp(-dt * 6);
-          p.pos.x += (want.x - p.pos.x) * (p.pos.x === 0 ? 1 : kx);
-          p.pos.z = want.z;
+          const slide = Math.min(0, (innerWidth < 1200 ? 0.15 : 0.72) - ((pick - mid) * gap + shift)); // 選到的人會被選單蓋住時，整排往右滑
+          const want = { x: on ? -4.25 : -5.0 - Math.abs(i - mid) * 0.1, z: (i - mid) * gap + shift + slide };
+          const kx = p.pos.x === 0 ? 1 : 1 - Math.exp(-dt * 6);
+          p.pos.x += (want.x - p.pos.x) * kx;
+          p.pos.z += (want.z - p.pos.z) * kx;
           c.update(p, dt, t + i, { clip: 'idle', yaw: 0.12, lookAt: { x: -1, y: 1.55, z: 0.6 }, mood: on ? 'cheer' : undefined });
         });
         extras.update(dt, t, { x: -4, y: 1.5, z: 0 });

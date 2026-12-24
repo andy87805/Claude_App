@@ -10,7 +10,7 @@ const glb = (p) => { const b = readFileSync(url(`models/${p}`)); return JSON.par
 const at = ROSTER[0].findIndex((p) => p.hero === 'mione');
 
 test('汐暮 澪音是朝霧的第四位球員，原本三位都還在', () => {
-  assert.deepEqual(ROSTER[0].map((p) => p.number), [7, 4, 12, 21]);
+  assert.deepEqual(ROSTER[0].map((p) => p.number), [7, 4, 12, 21, 5]);
   assert.equal(ROSTER[0][at]?.name, '汐暮 澪音');
 });
 

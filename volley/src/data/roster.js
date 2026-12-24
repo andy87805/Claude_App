@@ -1,4 +1,4 @@
-// 隊伍與球員資料（全部原創）
+// 隊伍與球員資料（除了 5 號 D.Mon，其餘都是原創）
 export const TEAM_STYLE = [
   {
     name: '朝霧', full: '朝霧高校', roman: 'ASAGIRI', jersey: '#1f8f63', dark: '#0f5a3e', trim: '#ffffff', accent: '#ffd25e',
@@ -10,13 +10,14 @@ export const TEAM_STYLE = [
   },
 ];
 
-// hair 對應 player.glb 裡的髮型；hero 對應 hero_<id>.glb 精細模型（選填）；height 為相對身高
+// hair 對應 player.glb 裡的髮型（穿自己衣服的人自備頭髮，見 characters.js）；hero 對應 hero_<id>.glb 精細模型（選填）；height 為相對身高
 export const ROSTER = [
   [
     { number: 7, name: '森澤 葵衣', role: '主攻', roman: 'MORISAWA', hair: 'side', hero: 'aoi', hairColor: '#5b3a2a', hairTip: '#a8693f', eye: '#3f9c6a', skin: '#ffdcc6', height: 1.03, note: '出手乾脆，越關鍵的球越冷靜' },
     { number: 4, name: '白峰 澪音', role: '舉球', roman: 'SHIRAMINE', hair: 'bob', hairColor: '#8fa6c4', hairTip: '#d5e2f2', eye: '#4f7fc9', skin: '#ffe6d8', height: 1.0, note: '總是看得到全場的節拍器' },
     { number: 12, name: '橘內 小晴', role: '自由', roman: 'KITSUNAI', hair: 'twin', hairColor: '#e0a24a', hairTip: '#ffd98a', eye: '#c9722b', skin: '#ffdcc2', height: 0.96, note: '沒有她撲不到的球' },
     { number: 21, name: '汐暮 澪音', role: '主攻', roman: 'SHIOGURE', hair: 'wave', hero: 'mione', hairColor: '#f9ac94', hairTip: '#b0aede', eye: '#418f9b', skin: '#fddccb', height: 1.02, note: '燈塔的見習守燈人，特別來助陣' },
+    { number: 5, name: 'D.Mon', role: '攔中', roman: 'D.MON', hair: 'dmon', hero: 'dmon', hairColor: '#4a2a9c', hairTip: '#2a1746', eye: '#4a5fa8', skin: '#f0c4ac', height: 1.04, note: '把機甲停在場外，徒手也守得住網' },
   ],
   [
     { number: 3, name: '黑部 玲緒', role: '攔中', roman: 'KUROBE', hair: 'pony', hairColor: '#2d2740', hairTip: '#6b4fa0', eye: '#8a5fd6', skin: '#fbd6c0', height: 1.08, note: '網前的一道高牆' },

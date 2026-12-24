@@ -11,7 +11,7 @@ import { DETAIL_LAYER } from './layers.js';
 
 const flat = (node) => { const m = new THREE.MeshBasicNodeMaterial(); m.colorNode = vec4(node, 1); return m; };
 
-function imageTexture(img, space) {
+export function imageTexture(img, space) {
   const t = new THREE.Texture(img);
   t.colorSpace = space; t.flipY = false; t.anisotropy = 8; t.needsUpdate = true;
   return t;
@@ -50,7 +50,7 @@ function artSurface(map, dark, shade, rim) {
 }
 
 /** 描邊要深一階的同色，所以先把貼圖顏色存到頂點上 */
-function sampleTone(geo, img) {
+export function sampleTone(geo, img) {
   const w = img.naturalWidth >> 2, h = img.naturalHeight >> 2;
   const c = new OffscreenCanvas(w, h).getContext('2d', { willReadFrequently: true });
   c.drawImage(img, 0, 0, w, h);
@@ -64,7 +64,7 @@ function sampleTone(geo, img) {
   return geo;
 }
 
-const only = (geo, names) => {
+export const only = (geo, names) => {
   const g = new THREE.BufferGeometry();
   for (const n of names) g.setAttribute(n, geo.attributes[n]);
   return g.setIndex(geo.index);

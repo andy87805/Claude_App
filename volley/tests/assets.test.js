@@ -17,7 +17,7 @@ test('球員模型：動作、髮型、部位齊全', () => {
   for (const c of ['idle', 'run', 'sprint', 'back', 'left', 'right', 'cheer', 'sad', 'ready', 'receive_hold', 'receive', 'set_hold', 'set', 'air', 'spike_hold', 'spike', 'block',
     'serve_hold', 'serve_charge', 'serve', 'dive', 'knocked', 'stand', 'bench', 'ref_left', 'ref_right']) assert.ok(clips.includes(c), c);
   const names = g.meshes.map((m) => m.name);
-  for (const p of [...ROSTER.flat(), REFEREE.info]) assert.ok(names.includes(`Hair_${p.hair}`), p.hair);
+  for (const p of [...ROSTER.flat(), REFEREE.info].filter((q) => q.hero !== 'dmon')) assert.ok(names.includes(`Hair_${p.hair}`), p.hair);
   const mats = g.meshes.find((m) => m.name === 'Body').primitives.map((p) => g.materials[p.material].name);
   for (const n of ['Face', 'Head', 'Arms', 'Legs', 'Jersey', 'Shorts', 'Shadow']) assert.ok(mats.includes(n), n);
 });

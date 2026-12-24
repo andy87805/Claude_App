@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { loadPlayerModel, createCharacter } from '../src/render/characters.js';
 import { TEAM_STYLE, ROSTER } from '../src/data/roster.js';
 import { loadHero } from '../src/render/hero.js';
+import { MORPHS } from '../src/render/hero-logic.js';
 import { DETAIL_LAYER } from '../src/render/layers.js';
 const q = new URLSearchParams(location.search);
 const view = q.get('view') ?? 'lineup';
@@ -31,7 +32,7 @@ if (view === 'lineup' || view === 'back') {
   cam.position.set(0, 1.62, 2.1); cam.lookAt(0, 1.73, 0);
 }
 for (const o of all) { o.c.update(P(o), 0.016, 1, { yaw }); o.c.root.position.y = o.y ?? 0; }
-if (view === 'hero') { // &who=aoi|mione &fine=0|1 &mood= &rot= 角色轉向（弧度） &at=高度 &dist= 距離 &fov= &clip=動作@秒 &look=x,y,z
+if (view === 'hero') { // &who=aoi|mione|dmon &morph=blink|happy|focus|sad &fine=0|1 &mood= &rot= 角色轉向（弧度） &at=高度 &dist= 距離 &fov= &clip=動作@秒 &look=x,y,z
   const n = (k, d) => +(q.get(k) ?? d);
   cam.layers.enable(DETAIL_LAYER);
   const c = createCharacter(model, { style: TEAM_STYLE[0], info: ROSTER[0].find((p) => p.hero === (q.get('who') ?? 'aoi')), hero: await loadHero(q.get('who') ?? 'aoi') });
@@ -44,6 +45,7 @@ if (view === 'hero') { // &who=aoi|mione &fine=0|1 &mood= &rot= 角色轉向（�
   const mx = c.animator.mixer; mx.stopAllAction();
   const a = mx.clipAction(model.clips.find((k) => k.name === clip)); a.reset().setEffectiveWeight(1).play(); a.time = +at || 0; mx.update(0);
   c.root.rotation.y = n('rot', 0);
+  if (q.get('morph')) c.root.traverse((o) => { if (o.morphTargetInfluences) o.morphTargetInfluences.fill(0)[MORPHS.indexOf(q.get('morph'))] = 1; });
   cam.position.set(0, n('at', 1.6) + n('up', 0), n('dist', 1)); cam.fov = n('fov', 24); cam.updateProjectionMatrix(); cam.lookAt(0, n('at', 1.6), 0);
 }
 if (view === 'clips') {
