@@ -11,10 +11,12 @@ async function saveShell() {
   const pages = await Promise.all(PAGES.map((p) => fetch(p, { cache: 'no-cache' })))
   if (pages.some((r) => !r.ok || r.redirected)) return
   const html = await Promise.all(pages.map((r) => r.clone().text()))
-  const files = [...new Set(html.join().match(/\/_next\/static\/[^"'\\\s<>)]+/g) ?? []), ...PICTURES]
-  await Promise.all(files.map(async (f) => (await cache.match(f)) || cache.add(f)))
+  const files = [...new Set(html.join().match(/\/_next\/static\/[^"'\\\s<>)]+/g) ?? [])]
+  const add = async (f) => (await cache.match(f)) || cache.add(f)
+  await Promise.all(files.map(add))
+  await Promise.allSettled(PICTURES.map(add)) // 少一張圖不影響使用，下次打開再補
   await Promise.all(PAGES.map((p, i) => cache.put(p, pages[i])))
-  const keep = new Set([...PAGES, ...files].map((f) => new URL(f, location.origin).href))
+  const keep = new Set([...PAGES, ...files, ...PICTURES].map((f) => new URL(f, location.origin).href))
   await Promise.all((await cache.keys()).filter((r) => !keep.has(r.url)).map((r) => cache.delete(r)))
 }
 

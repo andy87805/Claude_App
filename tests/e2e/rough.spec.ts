@@ -1,4 +1,6 @@
 // 手機上常見的狀況：訊號不穩、離線打開、拖到一半家人也在改
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import type { Page } from '@playwright/test'
 import { addStops, card, expect, joinAs, makeTrip, openCard, order, setLeg, test } from './helpers'
 
@@ -173,4 +175,24 @@ test('建立者可以換新的救援碼', async ({ phone }) => {
   await c.getByLabel(/救援碼/).fill(fresh)
   await c.getByRole('button', { name: '進入行程' }).click()
   await c.waitForURL(/\/trip\?id=/)
+})
+
+test('有一張貓圖下載失敗，第一次用的手機離線時還是打得開行程', async ({ phone }) => {
+  const site = createServer(async (req, res) => {
+    if (req.url === '/cat/peek.webp') return res.writeHead(500).end()
+    const r = await fetch(`http://localhost:3100${req.url}`, { redirect: 'manual' })
+    const type = r.headers.get('content-type')
+    res.writeHead(r.status, type ? { 'content-type': type } : {}).end(Buffer.from(await r.arrayBuffer()))
+  })
+  await new Promise<void>((r) => site.listen(0, r))
+  try {
+    const a = await phone()
+    const { port } = site.address() as AddressInfo
+    await a.goto(`http://localhost:${port}/`)
+    await expect.poll(() => a.evaluate(async () => (await navigator.serviceWorker.getRegistration())?.active?.state)).toBe('activated')
+    expect(await a.evaluate(async () => [!!(await caches.match('/trip')), !!(await caches.match('/cat/body.webp'))])).toEqual([true, true])
+  } finally {
+    site.closeAllConnections()
+    site.close()
+  }
 })

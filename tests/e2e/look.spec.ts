@@ -232,3 +232,45 @@ test('減少動態效果：什麼都不動，內容都正確', async ({ phone })
   expect(await boardNews(a)).toBe('第2天 09:00出發')
   expect(await still()).toBe(0)
 })
+
+test('當天設定開關只會有一個，換天後改的是新的那天', async ({ phone }) => {
+  const a = await phone()
+  await makeTrip(a)
+  const title = a.getByLabel('當天標題')
+  await openDay(a)
+  await title.fill('第一天標題')
+  await title.blur()
+  await openDay(a)
+  await expect(title).toHaveCount(0)
+  await openDay(a)
+  await expect(title).toHaveCount(1)
+  await a.getByRole('button', { name: /^第 2 天/ }).click()
+  await expect(title).toHaveCount(1)
+  await expect(title).toHaveValue('')
+  await title.fill('海邊的一天')
+  await title.blur()
+  await a.getByRole('button', { name: /^第 1 天/ }).click()
+  await expect(title).toHaveValue('第一天標題')
+  await a.getByRole('button', { name: /^第 2 天/ }).click()
+  await expect(title).toHaveValue('海邊的一天')
+})
+
+test('家人新增地點，大頭貼剛好落在貼上的位置', async ({ phone }) => {
+  const [a, b] = await pair(phone, { height: 1600 })
+  await a.evaluate(() => {
+    const w = window as Window & { last?: number[] }
+    const watch = () => {
+      const box = document.querySelector('.fly')?.getBoundingClientRect()
+      if (box) w.last = [box.left + box.width / 2, box.top + box.height / 2]
+      requestAnimationFrame(watch)
+    }
+    watch()
+  })
+  await addStops(b, '花園夜市')
+  const badge = card(a, '花園夜市').locator('.badge')
+  await expect(badge).toBeVisible()
+  await a.waitForTimeout(700)
+  const box = (await badge.boundingBox())!
+  const [x, y] = await a.evaluate(() => (window as Window & { last?: number[] }).last!)
+  expect(Math.hypot(x! - box.x - box.width / 2, y! - box.y - box.height / 2)).toBeLessThan(12)
+})

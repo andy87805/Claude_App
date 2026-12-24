@@ -44,9 +44,13 @@ export function useBadge(news: News | null, dayId: string): Badge | null {
   return badge
 }
 
-/** 大頭貼要貼的位置；卡片不在畫面上時為 null。卡片可能正在滑動，所以算它滑完的位置 */
+/** 大頭貼要貼的位置；卡片不在畫面上時為 null。卡片可能正在滑動或放大，所以用版面上的位置算 */
 function landing(card: HTMLElement): DOMRect | null {
-  const box = card.getBoundingClientRect()
-  const top = box.top - new DOMMatrix(getComputedStyle(card.closest('[data-stop]')!).transform).m42
-  return top >= 0 && top + BADGE < innerHeight ? new DOMRect(box.left - 9, top - 13, BADGE, BADGE) : null
+  const list = card.closest<HTMLElement>('.stops')!
+  let { left, top } = list.getBoundingClientRect()
+  for (let el: HTMLElement | null = card; el && el !== list; el = el.offsetParent as HTMLElement | null) {
+    left += el.offsetLeft
+    top += el.offsetTop
+  }
+  return top >= 0 && top + BADGE < innerHeight ? new DOMRect(left - 9, top - 13, BADGE, BADGE) : null
 }

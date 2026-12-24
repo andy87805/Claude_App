@@ -133,7 +133,7 @@ function Loaded({ context }: { context: TripContextValue }) {
         <h1>{view.trip.name}</h1>
         <StatusBanner />
       </header>
-      <FlipBoard title={day.title || day.city || view.trip.name} 
+      <FlipBoard title={day.title || day.city || view.trip.name}
         message={headline ? shortNews(headline, view) : `第${dayIndex + 1}天 ${toTime(day.startMin)}出發`}
         spoken={headline ? describe(headline, view) : ''} />
       <HeroTile day={day} timed={timed} />
@@ -147,8 +147,8 @@ function Loaded({ context }: { context: TripContextValue }) {
           </div>
           <button type="button" className="btn" aria-expanded={editDay} aria-controls={dayPanel} onClick={() => setEditDay(!editDay)}>當天設定</button>
         </header>
-        {editDay && <DayHeader key={day.id} id={dayPanel} day={day} />}
-        <StopList key={day.id} day={day} stops={stops} timed={timed} openId={openId} onOpen={setOpenId} badge={badge} />
+        {editDay && <DayHeader key={`head ${day.id}`} id={dayPanel} day={day} />}
+        <StopList key={`list ${day.id}`} day={day} stops={stops} timed={timed} openId={openId} onOpen={setOpenId} badge={badge} />
         <AddStop onAdd={add} disabled={!editable} />
       </section>
       <RecentChanges />

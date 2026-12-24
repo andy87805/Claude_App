@@ -21,7 +21,7 @@ export function stopOf(op: Op): string | null {
 export function useNews(view: Snapshot, live: boolean): News | null {
   const [news, setNews] = useState<News | null>(null)
   const seen = useRef<number | null>(null)
-  const last = useRef({ key: '', at: 0 })
+  const last = useRef(new Map<string, number>())
   const latest = useRef(view)
   latest.current = view
   const { rev } = view.trip
@@ -33,8 +33,8 @@ export function useNews(view: Snapshot, live: boolean): News | null {
     const change = prev === null ? null : freshNews(prev, latest.current)
     if (!change) return
     const key = `${change.memberId} ${change.op.t === 'day.update' ? change.op.id : stopOf(change.op)}`
-    const again = last.current.key === key && Date.now() - last.current.at < SAME_MS
-    last.current = { key, at: Date.now() }
+    const again = Date.now() - (last.current.get(key) ?? 0) < SAME_MS
+    last.current.set(key, Date.now())
     setNews({ change, again })
   }, [rev, live])
   return news
