@@ -457,8 +457,8 @@ fieldset.who-grid { margin: 0; padding: 0; border: 0; }
 .forecast p:last-child { align-self: start; }
 .reason { padding: 6px 0; }
 .weather:not(:has(.stale)) h2 { grid-row: 1 / 3; }
-.credits { color: var(--mut); font-size: 12px; text-align: center; }
-.credits a { color: inherit; }
+.credits { margin: -10px 0; color: var(--mut); font-size: 12px; text-align: center; }
+.credits a { display: inline-block; padding: 14px 0; color: inherit; line-height: 16px; }
 .stale { grid-column: 2; justify-self: end; font-size: 13px; text-align: right; }
 .hero[data-sky='rain'], .hero[data-sky='storm'] { --sk: #c3ccda; }
 .hero[data-sky='cloud'], .hero[data-sky='snow'] { --sk: #d3e4f0; }
