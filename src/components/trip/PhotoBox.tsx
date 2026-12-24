@@ -21,7 +21,7 @@ export function Snap({ stop, size }: { stop: Stop; size: number }) {
   return <span className="snap" style={{ width: size, height: size }}><img src={photo.src} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setBroken(photo.src)} /></span>
 }
 
-/** 大照片和出處，以及加照片、換照片 */
+/** 大照片，以及加照片、換照片。出處統一寫在旅程設定的最下面 */
 export function PhotoBox({ stop }: { stop: Stop }) {
   const { dispatch, editable } = useTripContext()
   const [picking, setPicking] = useState(false)
@@ -33,7 +33,6 @@ export function PhotoBox({ stop }: { stop: Stop }) {
       {photo && (
         <figure className="photo">
           {broken === photo.src ? <p className="note">照片現在載不到。</p> : <img src={photo.src} alt={`${stop.name}的照片`} referrerPolicy="no-referrer" onError={() => setBroken(photo.src)} />}
-          <figcaption><a href={photo.page} target="_blank" rel="noopener noreferrer">照片：{photo.by}</a></figcaption>
         </figure>
       )}
       <div className="row">

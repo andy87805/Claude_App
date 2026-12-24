@@ -20,10 +20,7 @@ export function WeatherTile({ info }: { info: WeatherInfo }) {
       ) : (
         <Reason info={info} />
       )}
-      <p className="source">
-        {staleAt && `${whenText(staleAt)} 更新 `}
-        <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">資料：Open-Meteo</a>
-      </p>
+      {staleAt && <p className="stale">{whenText(staleAt)} 更新</p>}
     </section>
   )
 }

@@ -43,7 +43,7 @@ for (const calm of [false, true]) {
     await expect(tile(a)).toContainText('降雨 70%')
     await expect(tile(a)).toContainText('台南')
     await expect(hero(a)).toHaveAttribute('data-sky', 'rain')
-    await expect(tile(a).getByRole('link', { name: /Open-Meteo/ })).toHaveAttribute('href', 'https://open-meteo.com/')
+    await expect(tile(a).getByRole('link')).toHaveCount(0)
     await expectNoSideScroll(a)
 
     // 第 2 天沒填城市，沿用台南
