@@ -1,5 +1,6 @@
 import { type ReactNode, useId } from 'react'
 import { Sticker } from '@/components/Sticker'
+import { Avatar } from '@/components/Avatar'
 import { DraftField } from '@/components/DraftField'
 import { draftKey } from '@/lib/drafts'
 import { placeUrl } from '@/lib/gmaps'
@@ -10,16 +11,19 @@ import { dayLabel, durationText, toMinutes, toTime } from '@/lib/text'
 import type { StopPatch } from '@/lib/types'
 import { useTripContext } from './context'
 import { StickerPicker } from './StickerPicker'
+import type { Badge } from './useBadge'
 
 const STAYS = [0, 15, 30, 45, 60, 75, 90, 105, 120, 150, 180, 210, 240, 300, 360, 420, 480, 600, 720]
 
-type Props = { timed: Timed; open: boolean; onToggle(): void; grip: ReactNode }
+type Props = { timed: Timed; badge: Badge | null; open: boolean; onToggle(): void; grip: ReactNode }
 
-export function StopCard({ timed, open, onToggle, grip }: Props) {
+export function StopCard({ timed, badge, open, onToggle, grip }: Props) {
   const { stop, arrive, lateBy } = timed
+  const { avatars } = useTripContext()
   const panel = useId()
   return (
     <div className={`card ${open ? 'open' : ''}`}>
+      {badge && <span className="badge"><Avatar memberId={badge.memberId} name={badge.name} src={avatars[badge.memberId]} size={38} /></span>}
       <div className="card-top">
         <button type="button" className="card-main" aria-expanded={open} aria-controls={panel} onClick={onToggle}>
           <Sticker id={stop.sticker} size={50} />

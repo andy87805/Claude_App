@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test'
 import { addStops, card, expect, expectNoSideScroll, joinAs, makeTrip, openCard, openDay, order, setLeg, test } from './helpers'
 
 const EIGHT = ['乙', '丙', '丁', '戊', '己', '庚', '辛']
@@ -161,4 +162,73 @@ test('換位置的動畫還沒播完就再拖一次，順序仍然正確', async
   await drag('二', '三') // 滑動中的卡會交錯，拖疊在最上面的那張
   expect(await order(a)).toEqual(['二', '三', '一'])
   await expect.poll(() => a.evaluate(() => [...document.querySelectorAll('.stops li')].every((li) => getComputedStyle(li).transform === 'none'))).toBe(true)
+})
+
+/** 看板第二行目前的字 */
+const boardNews = (page: Page) =>
+  page.locator('.board .small').evaluate((row) => [...row.querySelectorAll('.cell')].map((c) => (c.querySelector('.t')!.textContent === c.querySelector('.u')!.textContent ? c.querySelector('.t')!.textContent : '?')).join('').trim())
+/** 從現在開始數大頭貼飛了幾次 */
+const countFlights = (page: Page) =>
+  page.evaluate(() => {
+    const w = window as Window & { flights?: number }
+    w.flights = 0
+    new MutationObserver((l) => l.forEach((m) => m.addedNodes.forEach((n) => (n as HTMLElement).className === 'fly' && w.flights!++))).observe(document.body, { childList: true })
+  })
+const flights = (page: Page) => page.evaluate(() => (window as Window & { flights?: number }).flights)
+
+async function pair(phone: (o?: { calm?: boolean; height?: number }) => Promise<Page>, opts: { calm?: boolean; height?: number } = {}) {
+  const [a, b] = [await phone(opts), await phone()]
+  const { invite } = await makeTrip(a)
+  await addStops(a, '安平古堡', '赤崁樓')
+  await joinAs(b, invite, '乙')
+  await expect(a.getByRole('listitem', { name: '乙，在線' })).toBeVisible()
+  await countFlights(a)
+  return [a, b] as const
+}
+
+test('乙改了地點：甲的看板說明，那張卡貼上乙的大頭貼', async ({ phone }) => {
+  const [a, b] = await pair(phone, { height: 1600 })
+  await card(b, '赤崁樓').getByRole('button', { name: /移動/ }).press('ArrowUp')
+  await expect.poll(() => boardNews(a)).toBe('乙移動赤崁樓')
+  await expect(card(a, '赤崁樓').locator('.badge')).toHaveText('乙')
+  await expect(a.locator('.badge')).toHaveCount(1)
+  expect(await flights(a)).toBe(1)
+  await expect(a.locator('.fly')).toHaveCount(0)
+  await a.getByRole('button', { name: /^第 2 天/ }).click()
+  await expect.poll(() => boardNews(a)).toBe('第2天 09:00出發')
+})
+
+test('乙連續改同一個地點，大頭貼只飛一次', async ({ phone }) => {
+  const [a, b] = await pair(phone, { height: 1600 })
+  await openCard(b, '安平古堡')
+  for (const label of ['30 分', '45 分', '1 小時 30 分']) {
+    await card(b, '安平古堡').getByLabel('停留').selectOption({ label })
+    await expect(a.getByRole('list').getByText(`停留改成 ${label}`).first()).toBeVisible()
+  }
+  await expect(card(a, '安平古堡').locator('.badge')).toBeVisible()
+  expect(await flights(a)).toBe(1)
+})
+
+test('被改的卡不在畫面上時，不會自己捲動，只有看板翻動', async ({ phone }) => {
+  const [a, b] = await pair(phone, { height: 500 })
+  await a.evaluate(() => scrollTo(0, 0))
+  await card(b, '赤崁樓').getByRole('button', { name: /移動/ }).press('ArrowUp')
+  await expect.poll(() => boardNews(a)).toBe('乙移動赤崁樓')
+  expect(await a.evaluate(() => scrollY)).toBe(0)
+  expect(await flights(a)).toBe(0)
+  await expect(card(a, '赤崁樓').locator('.badge')).toHaveCount(1)
+})
+
+test('減少動態效果：什麼都不動，內容都正確', async ({ phone }) => {
+  const [a, b] = await pair(phone, { calm: true, height: 1600 })
+  const still = () => a.evaluate(() => document.getAnimations().length)
+  expect(await still()).toBe(0)
+  await card(b, '赤崁樓').getByRole('button', { name: /移動/ }).press('ArrowUp')
+  await expect(card(a, '赤崁樓').locator('.badge')).toHaveText('乙')
+  expect(await boardNews(a)).toBe('乙移動赤崁樓')
+  expect(await order(a)).toEqual(['赤崁樓', '安平古堡'])
+  expect([await still(), await flights(a)]).toEqual([0, 0])
+  await a.getByRole('button', { name: /^第 2 天/ }).click()
+  expect(await boardNews(a)).toBe('第2天 09:00出發')
+  expect(await still()).toBe(0)
 })

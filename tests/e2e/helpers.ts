@@ -1,14 +1,14 @@
 import { type Browser, type Page, expect, test as base } from '@playwright/test'
 
-type Phone = (opts?: { width?: number; height?: number }) => Promise<Page>
+type Phone = (opts?: { width?: number; height?: number; calm?: boolean }) => Promise<Page>
 
 /** phone()：一支全新的手機（獨立的瀏覽器環境）。測試結束時檢查沒有任何網頁錯誤 */
 export const test = base.extend<{ phone: Phone }>({
   phone: async ({ browser }: { browser: Browser }, use) => {
     const errors: string[] = []
     const contexts: { close(): Promise<void> }[] = []
-    await use(async ({ width = 390, height = 844 } = {}) => {
-      const context = await browser.newContext({ viewport: { width, height }, hasTouch: width < 800, permissions: ['clipboard-read', 'clipboard-write'] })
+    await use(async ({ width = 390, height = 844, calm = false } = {}) => {
+      const context = await browser.newContext({ viewport: { width, height }, hasTouch: width < 800, reducedMotion: calm ? 'reduce' : 'no-preference', permissions: ['clipboard-read', 'clipboard-write'] })
       contexts.push(context)
       await context.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort())
       const page = await context.newPage()

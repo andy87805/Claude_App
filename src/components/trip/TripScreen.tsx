@@ -4,7 +4,8 @@ import Link from 'next/link'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { FlipBoard } from '@/components/FlipBoard'
-import { dayTitle } from '@/lib/board'
+import { dayTitle, news as shortNews } from '@/lib/board'
+import { describe } from '@/lib/describe'
 import { resendDrafts } from '@/lib/drafts'
 import { calm } from '@/lib/motion'
 import { localNow } from '@/lib/next'
@@ -15,7 +16,9 @@ import { guessSticker } from '@/lib/stickers'
 import { dateText, toTime } from '@/lib/text'
 import type { Member, Trip } from '@/lib/types'
 import { useAvatars } from '@/lib/useAvatars'
+import { useNews } from '@/lib/useNews'
 import { useTrip } from '@/lib/useTrip'
+import { useTurn } from '@/lib/useTurn'
 import { AddStop } from './AddStop'
 import { TripContext, type TripContextValue } from './context'
 import { DayHeader } from './DayHeader'
@@ -26,6 +29,7 @@ import { RouteTile } from './RouteTile'
 import { StatusBanner } from './StatusBanner'
 import { StopList } from './StopList'
 import { TripSettings } from './TripSettings'
+import { useBadge } from './useBadge'
 import { WhoTile } from './WhoTile'
 
 const NOBODY: Member[] = []
@@ -76,7 +80,7 @@ export function TripScreen({ tripId }: { tripId: string }) {
 }
 
 function Loaded({ context }: { context: TripContextValue }) {
-  const { view, dispatch, notify, editable, savedAt } = context
+  const { view, dispatch, notify, editable, savedAt, status } = context
   // 每次讀到新的行程，就把之前沒送成的字補送出去
   const latest = useRef(view)
   latest.current = view
@@ -103,6 +107,17 @@ function Loaded({ context }: { context: TripContextValue }) {
       },
     })
 
+  const news = useNews(view, status === 'live')
+  const badge = useBadge(news, day.id)
+  const listTile = useTurn<HTMLElement>(day.id, 160)
+  // 看板先顯示家人改了什麼，選日期後改回說明那一天
+  const [readId, setReadId] = useState<string | null>(null)
+  const headline = news && news.change.id !== readId ? news.change : null
+  const chooseDay = (id: string) => {
+    setPicked(id)
+    setReadId(news?.change.id ?? null)
+  }
+
   /** 從路線卡打開一站，並捲到它 */
   const pick = (id: string) => {
     flushSync(() => setOpenId(id))
@@ -118,11 +133,13 @@ function Loaded({ context }: { context: TripContextValue }) {
         <h1>{view.trip.name}</h1>
         <StatusBanner />
       </header>
-      <FlipBoard title={day.title || day.city || view.trip.name} message={`第${dayIndex + 1}天 ${toTime(day.startMin)}出發`} spoken="" />
+      <FlipBoard title={day.title || day.city || view.trip.name} 
+        message={headline ? shortNews(headline, view) : `第${dayIndex + 1}天 ${toTime(day.startMin)}出發`}
+        spoken={headline ? describe(headline, view) : ''} />
       <HeroTile day={day} timed={timed} />
       <WhoTile />
       {timed.length > 0 && <RouteTile day={day} timed={timed} onPick={pick} />}
-      <section className="tile stack list">
+      <section className="tile stack list" ref={listTile}>
         <header className="list-head">
           <div>
             <h2>{title}</h2>
@@ -131,12 +148,12 @@ function Loaded({ context }: { context: TripContextValue }) {
           <button type="button" className="btn" aria-expanded={editDay} aria-controls={dayPanel} onClick={() => setEditDay(!editDay)}>當天設定</button>
         </header>
         {editDay && <DayHeader key={day.id} id={dayPanel} day={day} />}
-        <StopList key={day.id} day={day} stops={stops} timed={timed} openId={openId} onOpen={setOpenId} />
+        <StopList key={day.id} day={day} stops={stops} timed={timed} openId={openId} onOpen={setOpenId} badge={badge} />
         <AddStop onAdd={add} disabled={!editable} />
       </section>
       <RecentChanges />
       {settings ? <TripSettings /> : <button type="button" className="btn setup" onClick={() => setSettings(true)}>旅程設定</button>}
-      <DayTabs days={view.days} current={day.id} onSelect={setPicked} />
+      <DayTabs days={view.days} current={day.id} onSelect={chooseDay} />
     </main>
   )
 }

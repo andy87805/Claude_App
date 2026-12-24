@@ -7,6 +7,7 @@ import { useGlide } from '@/lib/useGlide'
 import { useTripContext } from './context'
 import { LegRow } from './LegRow'
 import { StopCard } from './StopCard'
+import type { Badge } from './useBadge'
 
 type Drag = {
   id: string
@@ -24,9 +25,9 @@ type Drag = {
 /** 靠近螢幕上下緣時自動捲動 */
 const EDGE = 90
 
-type Props = { day: Day; stops: Stop[]; timed: Timed[]; openId: string | null; onOpen(id: string | null): void }
+type Props = { day: Day; stops: Stop[]; timed: Timed[]; openId: string | null; onOpen(id: string | null): void; badge: Badge | null }
 
-export function StopList({ day, stops, timed, openId, onOpen }: Props) {
+export function StopList({ day, stops, timed, openId, onOpen, badge }: Props) {
   const { view, dispatch, editable } = useTripContext()
   // 快速放開時，最後一次移動可能還沒重新繪製，所以用 ref 保存最新的拖曳狀態
   const held = useRef<Drag | null>(null)
@@ -182,7 +183,7 @@ export function StopList({ day, stops, timed, openId, onOpen }: Props) {
                 else items.current.delete(stop.id)
               }}>
               {i > 0 && <LegRow key={`${stops[i - 1]!.id}:${stop.id}`} from={stops[i - 1]!} to={stop} leg={t.leg} dayMode={day.mode} />}
-              <StopCard timed={t} open={openId === stop.id} onToggle={() => onOpen(openId === stop.id ? null : stop.id)}
+              <StopCard timed={t} badge={badge?.stopId === stop.id ? badge : null} open={openId === stop.id} onToggle={() => onOpen(openId === stop.id ? null : stop.id)}
                 grip={
                   <button type="button" className="grip" disabled={!editable} aria-label={`移動${stop.name}，可以拖曳，或用上下鍵`}
                     ref={(el) => {

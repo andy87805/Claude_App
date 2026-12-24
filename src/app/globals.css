@@ -70,6 +70,13 @@ button { background: none; border: 0; padding: 0; cursor: pointer; touch-action:
 
 /* 行程頁：手機一欄，寬螢幕三欄 */
 .grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; max-width: 560px; margin: auto; padding: 10px 12px calc(104px + env(safe-area-inset-bottom)); }
+/* 第一次打開時依序彈進來 */
+.grid > .tile, .grid > .setup { animation: arrive .52s cubic-bezier(.2, 1.3, .4, 1) backwards; }
+.grid > :nth-child(3) { animation-delay: 60ms; }
+.grid > :nth-child(4) { animation-delay: 120ms; }
+.grid > :nth-child(5) { animation-delay: 180ms; }
+.grid > :nth-child(6) { animation-delay: 240ms; }
+@keyframes arrive { from { transform: translateY(40px) scale(.92); opacity: 0; } }
 .head { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 4px 10px; }
 .head h1 { font-size: 22px; }
 .head > [role='status'] { grid-column: 1 / -1; }
@@ -151,7 +158,9 @@ button { background: none; border: 0; padding: 0; cursor: pointer; touch-action:
 .stops .held .card { box-shadow: 0 14px 26px rgb(20 22 29 / .24); }
 .stops .held .leg { opacity: 0; }
 
-.card { background: #fff; border-radius: 18px; }
+.card { position: relative; background: #fff; border-radius: 18px; }
+.badge { position: absolute; left: -9px; top: -13px; z-index: 1; transform: rotate(-12deg); pointer-events: none; }
+.badge .avatar:not(.photo) { border: 2px solid #fff; }
 .card.open { background: var(--or); }
 .card-top { display: flex; align-items: stretch; }
 .card-main { flex: 1; display: flex; align-items: center; gap: 10px; min-height: 66px; padding: 7px 0 7px 9px; text-align: left; border-radius: 18px; }
@@ -273,4 +282,5 @@ button { background: none; border: 0; padding: 0; cursor: pointer; touch-action:
 .cell .t, .cell .ft { top: 0; line-height: var(--h); border-radius: 6px 6px 0 0; background: #363b48; transform-origin: 50% 100%; }
 .cell .u, .cell .fu { bottom: 0; line-height: 0; border-radius: 0 0 6px 6px; transform-origin: 50% 0; }
 .cell .ft, .cell .fu { visibility: hidden; z-index: 1; }
+.fly .avatar:not(.photo) { border: 3px solid #fff; }
 .fly { position: fixed; left: 0; top: 0; z-index: 30; pointer-events: none; will-change: transform; }

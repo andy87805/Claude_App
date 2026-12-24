@@ -5,11 +5,13 @@ import { calm, play } from '@/lib/motion'
 import { road, travelText } from '@/lib/road'
 import type { Timed } from '@/lib/schedule'
 import type { Day } from '@/lib/types'
+import { useTurn } from '@/lib/useTurn'
 
 const DRIVE_MS = 3000
 
 /** 今天路線：照順序排的貼紙，小車會開一趟 */
 export function RouteTile({ day, timed, onPick }: { day: Day; timed: Timed[]; onPick(stopId: string): void }) {
+  const tile = useTurn<HTMLElement>(day.id, 80)
   const stops = timed.map((t) => t.stop)
   const urls = dayUrls(stops, day.mode)
   const { width, height, points, path } = useMemo(() => road(timed.length), [timed.length])
@@ -48,7 +50,7 @@ export function RouteTile({ day, timed, onPick }: { day: Day; timed: Timed[]; on
   }, [order, width, height, points])
 
   return (
-    <section className="tile route">
+    <section className="tile route" ref={tile}>
       <header className="tile-head">
         <h2>今天路線</h2>
         {timed.length > 1 && <span className="pill">{travelText(timed)}</span>}
