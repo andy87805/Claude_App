@@ -4,12 +4,15 @@ import { Avatar } from '@/components/Avatar'
 import { DraftField } from '@/components/DraftField'
 import { draftKey } from '@/lib/drafts'
 import { placeUrl } from '@/lib/gmaps'
+import { canStamp } from '@/lib/next'
 import { rankAt } from '@/lib/rank'
 import { dayStops } from '@/lib/ops'
 import { clock, type Timed } from '@/lib/schedule'
 import { dayLabel, durationText, toMinutes, toTime } from '@/lib/text'
 import type { StopPatch } from '@/lib/types'
+import { useToday } from '@/lib/useToday'
 import { useTripContext } from './context'
+import { StampButton } from './StampButton'
 import { StickerPicker } from './StickerPicker'
 import type { Badge } from './useBadge'
 
@@ -31,6 +34,7 @@ export function StopCard({ timed, badge, open, onToggle, grip }: Props) {
             <b data-testid="stop-name">{stop.name}</b>
             {!open && stop.note && <small>{stop.note}</small>}
           </span>
+          {stop.stamped && <span className="ink">到過了</span>}
           <time data-testid="arrive">{clock(arrive)}</time>
           <span className="sr">{open ? '收起詳細' : '看詳細'}</span>
         </button>
@@ -45,6 +49,8 @@ export function StopCard({ timed, badge, open, onToggle, grip }: Props) {
 function Details({ id, timed: { stop, arrive, leave } }: { id: string; timed: Timed }) {
   const { view, dispatch, editable, notify } = useTripContext()
   const update = (patch: StopPatch) => dispatch({ t: 'stop.update', id: stop.id, patch })
+  const today = useToday(view.trip.tz)
+  const date = view.days.find((d) => d.id === stop.dayId)!.date
   const stays = STAYS.includes(stop.stayMin) ? STAYS : [...STAYS, stop.stayMin].sort((a, b) => a - b)
 
   const moveTo = (dayId: string) => {
@@ -65,6 +71,11 @@ function Details({ id, timed: { stop, arrive, leave } }: { id: string; timed: Ti
         <div><dt>離開</dt><dd>{clock(leave)}</dd></div>
         <div><dt>停留</dt><dd>{stop.stayMin === 0 ? '不停留' : durationText(stop.stayMin)}</dd></div>
       </dl>
+      {stop.stamped ? (
+        <button type="button" className="btn" disabled={!editable} onClick={() => update({ stamped: false })}>取消蓋章</button>
+      ) : (
+        canStamp(date, today) && <StampButton stop={stop} />
+      )}
       <a className="btn dark" href={placeUrl(stop)} target="_blank" rel="noopener noreferrer">用 Google 地圖打開</a>
       <div className="pair">
         <label className="field">

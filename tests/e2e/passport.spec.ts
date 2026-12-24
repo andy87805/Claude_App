@@ -1,0 +1,75 @@
+import type { Page } from '@playwright/test'
+import { addStops, card, expect, expectNoSideScroll, joinAs, makeTrip, openCard, setLeg, test } from './helpers'
+
+/** 台灣的今天加上幾天 */
+const taiwan = (plus: number) => new Date(Date.now() + 8 * 3600_000 + plus * 86400_000).toISOString().slice(0, 10)
+const hero = (p: Page) => p.locator('.hero')
+const passport = (p: Page) => p.getByRole('region', { name: '蓋章護照' })
+const stamp = (p: Page) => hero(p).getByRole('button', { name: '到了，蓋章' })
+
+/** 昨天到明天的旅程，今天有兩站 */
+async function onTheRoad(phone: (o?: { calm?: boolean; width?: number }) => Promise<Page>, opts: { calm?: boolean; width?: number } = {}) {
+  const [a, b] = [await phone(opts), await phone()]
+  const { invite } = await makeTrip(a, { start: taiwan(-1), end: taiwan(1) })
+  await addStops(a, '安平古堡', '赤崁樓')
+  await setLeg(a, '赤崁樓', 30)
+  await joinAs(b, invite, '乙')
+  return [a, b] as const
+}
+
+for (const calm of [false, true]) {
+  test(`到了就蓋章，貓往下一站走，全家都看得到${calm ? '（減少動態效果）' : ''}`, async ({ phone }) => {
+    const [a, b] = await onTheRoad(phone, { calm })
+    await expect(hero(a).getByTestId('next')).toHaveText('安平古堡')
+    await expect(passport(a)).toContainText('0 / 2')
+    await stamp(b).click()
+    await expect(hero(b).getByTestId('next')).toHaveText('赤崁樓')
+    await expect(hero(b)).toContainText('開車 30 分')
+    await expect(hero(a).getByTestId('next')).toHaveText('赤崁樓', { timeout: 2000 })
+    await expect(passport(a)).toContainText('1 / 2')
+    await expect(passport(a).getByRole('button', { name: '安平古堡，蓋過章了' })).toBeVisible()
+    await expect(a.getByText('乙在「安平古堡」蓋章了').first()).toBeAttached()
+    await stamp(a).click()
+    await expect(hero(a)).toContainText('今天都走完了')
+    await expect(stamp(a)).toHaveCount(0)
+    await expect(passport(b)).toContainText('2 / 2')
+    await expect(a.locator('.fly')).toHaveCount(0)
+  })
+}
+
+test('蓋錯了可以取消；還沒到的日子不能蓋', async ({ phone }) => {
+  const [a] = await onTheRoad(phone, { width: 360 })
+  await stamp(a).click()
+  await openCard(a, '安平古堡')
+  await card(a, '安平古堡').getByRole('button', { name: '取消蓋章' }).click()
+  await expect(passport(a)).toContainText('0 / 2')
+  await expect(hero(a).getByTestId('next')).toHaveText('安平古堡')
+  await card(a, '安平古堡').getByRole('button', { name: '到了，蓋章' }).click()
+  await expect(passport(a)).toContainText('1 / 2')
+  await expectNoSideScroll(a)
+
+  await a.getByRole('button', { name: /^第 3 天/ }).click()
+  await addStops(a, '花園夜市')
+  await expect(hero(a).getByTestId('next')).toHaveText('花園夜市')
+  await expect(stamp(a)).toHaveCount(0)
+  await openCard(a, '花園夜市')
+  await expect(card(a, '花園夜市').getByRole('button', { name: /蓋章/ })).toHaveCount(0)
+
+  // 從護照點一站，會換到那天並打開
+  await passport(a).getByRole('button', { name: /赤崁樓/ }).click()
+  await expect(a.getByRole('button', { name: /^第 2 天/ })).toHaveAttribute('aria-current', 'date')
+  await expect(card(a, '赤崁樓').getByRole('button', { name: /詳細/ })).toHaveAttribute('aria-expanded', 'true')
+  await expect(card(a, '赤崁樓').getByRole('button', { name: /詳細/ })).toBeInViewport()
+})
+
+test('旅程還沒開始：倒數，不能蓋章；離線時按鈕停用', async ({ phone }) => {
+  const a = await phone()
+  await makeTrip(a, { start: taiwan(5), end: taiwan(6) })
+  await addStops(a, '安平古堡')
+  await expect(hero(a)).toContainText('還有 5 天出發')
+  await expect(stamp(a)).toHaveCount(0)
+
+  const [c] = await onTheRoad(phone)
+  await c.context().setOffline(true)
+  await expect(stamp(c)).toBeDisabled()
+})

@@ -1,3 +1,4 @@
+import { PACK_ART } from './pack'
 import { arch, BLUE, CREAM, flat, GREEN, INK, line, ORANGE, oval, PINK, rect, RED, repeat, roof, s, type Shape, SKY, WHITE, YELLOW } from './shapes'
 
 const STONE = '#e4e6ec'
@@ -8,6 +9,7 @@ const LIME = '#8fe0b2'
 
 /** 景點貼紙，畫在 100×100 的格子裡。編號和 src/lib/stickers.ts 相同 */
 export const ART: Record<string, Shape[]> = {
+  ...PACK_ART,
   nightmarket: [
     s(BRICK, rect(10, 58, 80, 34, 4)), flat(YELLOW, rect(18, 66, 28, 16, 2) + rect(54, 66, 28, 16, 2)),
     s(WHITE, 'M6 44H94L88 60H12z'), flat(RED, repeat(4, (i) => `M${8 + i * 22} 45h11l-1 14h-9z`)),

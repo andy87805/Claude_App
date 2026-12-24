@@ -19,7 +19,7 @@ body {
   overflow-wrap: anywhere;
   -webkit-tap-highlight-color: transparent;
 }
-h1, h2, p, ul, ol { margin: 0; padding: 0; list-style: none; }
+h1, h2, h3, p, ul, ol { margin: 0; padding: 0; list-style: none; }
 h1 { font-size: 28px; font-weight: 900; line-height: 1.25; text-wrap: balance; }
 h2 { font-size: 18px; font-weight: 900; line-height: 1.3; }
 button, input, select, textarea { font: inherit; color: inherit; }
@@ -128,13 +128,14 @@ button { background: none; border: 0; padding: 0; cursor: pointer; touch-action:
   html { scroll-padding: 96px 0 20px; }
   .grid {
     grid-template-columns: repeat(12, minmax(0, 1fr));
-    grid-template-rows: repeat(5, auto) 1fr;
+    grid-template-rows: repeat(6, auto) 1fr;
     grid-template-areas:
       'top top top top top top top top top top top top'
       'board board board board hero hero hero hero hero who who who'
       'list list list list hero hero hero hero hero who who who'
       'list list list list hero hero hero hero hero changes changes changes'
       'list list list list route route route route route changes changes changes'
+      'list list list list pass pass pass pass pass changes changes changes'
       'list list list list setup setup setup setup setup changes changes changes';
     align-items: start; gap: 12px; max-width: 1200px; padding: 92px 16px 24px;
   }
@@ -144,6 +145,7 @@ button { background: none; border: 0; padding: 0; cursor: pointer; touch-action:
   .who-tile { grid-area: who; }
   .list { grid-area: list; }
   .route { grid-area: route; }
+  .passport { grid-area: pass; }
   .changes-tile { grid-area: changes; }
   .setup { grid-area: setup; }
   .days { top: 14px; bottom: auto; }
@@ -231,8 +233,9 @@ button { background: none; border: 0; padding: 0; cursor: pointer; touch-action:
 .stk .sh path:not([fill='none']) { fill: var(--ink); }
 
 /* 主角：貓騎車去下一站 */
-.hero { position: relative; height: 284px; padding: 0; overflow: hidden; isolation: isolate; background: var(--sk); }
-.scene { position: absolute; inset: 0; width: 100%; height: 100%; }
+.hero { --bar: 0px; position: relative; height: calc(284px + var(--bar)); padding: 0; overflow: hidden; isolation: isolate; background: var(--sk); }
+.hero.stampable { --bar: 72px; background: var(--ye); }
+.scene { position: absolute; inset: 0; width: 100%; height: calc(100% - var(--bar, 0px)); background: var(--sk); }
 .clouds { animation: clouds 46s linear infinite; }
 .hills { animation: hills 15s linear infinite; }
 .hills.far { animation-duration: 30s; }
@@ -247,17 +250,34 @@ button { background: none; border: 0; padding: 0; cursor: pointer; touch-action:
 .next { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 27px; font-weight: 900; line-height: 1.15; }
 .when { flex: none; text-align: right; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .when b { display: block; font-size: 27px; font-weight: 900; line-height: 1.15; }
-.landmark { position: absolute; right: 7%; bottom: 22px; width: 118px; height: 118px; }
+.landmark { position: absolute; right: 7%; bottom: calc(22px + var(--bar)); width: 118px; height: 118px; }
 .landmark .stk { width: 100%; height: 100%; }
-.cat { position: absolute; left: 3%; bottom: -3px; z-index: 1; width: 160px; height: 194px; }
+.cat { position: absolute; left: 3%; bottom: calc(var(--bar) - 3px); z-index: 1; width: 160px; height: 194px; }
 .cat > span { display: block; height: 100%; transform-origin: 50% 90%; }
 .cat .stk { height: 100%; animation: bob .5s ease-in-out infinite alternate; transform-origin: 50% 100%; }
 @keyframes bob { from { transform: rotate(-1.2deg); } to { transform: translateY(-5px) rotate(1.5deg); } }
 @media (min-width: 960px) {
-  .hero { height: auto; min-height: 350px; align-self: stretch; }
+  .hero { height: auto; min-height: calc(350px + var(--bar)); align-self: stretch; }
   .cat { width: 216px; height: 262px; }
   .landmark { width: 170px; height: 170px; }
 }
+
+/* 蓋章與護照 */
+.stamp-button { display: flex; justify-content: center; align-items: center; gap: 8px; }
+.stamp-button .stk { --line: #fff; }
+.fly .stk { width: 100% !important; height: 100% !important; }
+.hero > .stamp-button { position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 2; }
+.ink { flex: none; padding: 1px 7px; border: 2.5px solid #b3261e; border-radius: 9px; color: #b3261e; font-size: 13px; font-weight: 900; rotate: -7deg; }
+.open .ink { border-color: var(--ink); color: var(--ink); }
+.passport { display: grid; gap: 10px; background: #ffe9b8; }
+.passport h3 { margin: 0 0 4px; font-size: 14px; font-weight: 700; }
+.passport ol { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 8px 4px; }
+.slot { display: grid; justify-items: center; align-content: start; gap: 4px; width: 100%; padding: 3px 0; border-radius: 14px; }
+.mark { display: grid; place-items: center; width: 62px; height: 62px; border: 2.5px dashed #a98a45; border-radius: 50%; }
+.mark .stk { width: 40px; height: 40px; opacity: .4; filter: grayscale(1); }
+.inked .mark { border: 3px solid #b3261e; background: #fff; box-shadow: inset 0 0 0 3px #fff, inset 0 0 0 4.5px #b3261e; }
+.inked .stk { opacity: 1; filter: none; }
+.slot-name { display: -webkit-box; max-width: 100%; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 13px; font-weight: 700; line-height: 1.2; text-align: center; }
 
 /* 首頁 */
 .home-hero { height: 230px; }

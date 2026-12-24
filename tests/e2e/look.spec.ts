@@ -67,21 +67,6 @@ test('主角卡顯示第一站，按貓不會改到行程', async ({ phone }) =>
   await expect(hero.getByTestId('next')).toHaveText('赤崁樓')
 })
 
-test('旅程當天，主角卡換成接下來要去的那一站', async ({ phone }) => {
-  const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Taipei' }).format(new Date())
-  const a = await phone()
-  await makeTrip(a, { start: today, end: today })
-  await openDay(a)
-  await a.getByLabel('出發時間').fill('00:00')
-  await a.getByLabel('出發時間').blur()
-  await addStops(a, '安平古堡', '赤崁樓')
-  await setLeg(a, '赤崁樓', 30)
-  await openCard(a, '安平古堡')
-  await card(a, '安平古堡').getByLabel('停留').selectOption({ label: '不停留' }) // 00:00 就離開，一定已經過了
-  await expect(a.locator('.hero').getByTestId('next')).toHaveText('赤崁樓')
-  await expect(a.locator('.hero')).toContainText('開車 30 分')
-})
-
 test('路線卡照順序編號，按了會打開那一站', async ({ phone }) => {
   const a = await phone()
   await makeTrip(a)

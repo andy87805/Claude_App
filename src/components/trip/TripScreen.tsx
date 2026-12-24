@@ -8,7 +8,7 @@ import { dayTitle, news as shortNews } from '@/lib/board'
 import { describe } from '@/lib/describe'
 import { resendDrafts } from '@/lib/drafts'
 import { calm } from '@/lib/motion'
-import { localNow } from '@/lib/next'
+import { localDate } from '@/lib/next'
 import { dayStops } from '@/lib/ops'
 import { rankAt } from '@/lib/rank'
 import { schedule } from '@/lib/schedule'
@@ -24,6 +24,7 @@ import { TripContext, type TripContextValue } from './context'
 import { DayHeader } from './DayHeader'
 import { DayTabs } from './DayTabs'
 import { HeroTile } from './HeroTile'
+import { PassportTile } from './PassportTile'
 import { RecentChanges } from './RecentChanges'
 import { RouteTile } from './RouteTile'
 import { StatusBanner } from './StatusBanner'
@@ -36,7 +37,7 @@ const NOBODY: Member[] = []
 
 /** 旅程期間打開時，先看今天 */
 function today({ startDate, endDate, tz }: Trip): string {
-  const { date } = localNow(tz)
+  const date = localDate(tz)
   return date >= startDate && date <= endDate ? date : startDate
 }
 
@@ -118,9 +119,12 @@ function Loaded({ context }: { context: TripContextValue }) {
     setReadId(news?.change.id ?? null)
   }
 
-  /** 從路線卡打開一站，並捲到它 */
-  const pick = (id: string) => {
-    flushSync(() => setOpenId(id))
+  /** 從路線卡或護照打開一站，並捲到它 */
+  const pick = (id: string, dayId = day.id) => {
+    flushSync(() => {
+      if (dayId !== day.id) chooseDay(dayId)
+      setOpenId(id)
+    })
     const card = document.querySelector<HTMLElement>(`[data-stop="${id}"]`)
     card?.querySelector('button[aria-expanded]')?.scrollIntoView({ block: 'center', behavior: calm() ? 'auto' : 'smooth' })
     card?.querySelector<HTMLElement>('button[aria-expanded]')?.focus({ preventScroll: true })
@@ -151,6 +155,7 @@ function Loaded({ context }: { context: TripContextValue }) {
         <StopList key={`list ${day.id}`} day={day} stops={stops} timed={timed} openId={openId} onOpen={setOpenId} badge={badge} />
         <AddStop onAdd={add} disabled={!editable} />
       </section>
+      <PassportTile onPick={(stop) => pick(stop.id, stop.dayId)} />
       <RecentChanges />
       {settings ? <TripSettings /> : <button type="button" className="btn setup" onClick={() => setSettings(true)}>旅程設定</button>}
       <DayTabs days={view.days} current={day.id} onSelect={chooseDay} />

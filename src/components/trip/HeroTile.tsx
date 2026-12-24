@@ -3,25 +3,20 @@ import { CatRider } from '@/components/Cat'
 import { Scene } from '@/components/Scene'
 import { Sticker } from '@/components/Sticker'
 import { play } from '@/lib/motion'
-import { daysUntil, localNow, nextStop } from '@/lib/next'
+import { canStamp, daysUntil, nextStop } from '@/lib/next'
 import { clock, type Timed } from '@/lib/schedule'
 import { durationText, MODE_LABEL } from '@/lib/text'
 import type { Day } from '@/lib/types'
+import { useToday } from '@/lib/useToday'
 import { useTripContext } from './context'
-
-const TICK_MS = 30_000
+import { StampButton } from './StampButton'
 
 /** 布偶貓騎車去下一站 */
 export function HeroTile({ day, timed }: { day: Day; timed: Timed[] }) {
   const { trip } = useTripContext().view
-  const [now, setNow] = useState(() => localNow(trip.tz))
+  const today = useToday(trip.tz)
   const tile = useRef<HTMLElement>(null)
   const cat = useRef<HTMLSpanElement>(null)
-
-  useEffect(() => {
-    const timer = setInterval(() => setNow(localNow(trip.tz)), TICK_MS)
-    return () => clearInterval(timer)
-  }, [trip.tz])
 
   // 捲到看不見時停下來，省電
   useEffect(() => {
@@ -30,10 +25,12 @@ export function HeroTile({ day, timed }: { day: Day; timed: Timed[] }) {
     return () => watch.disconnect()
   }, [])
 
-  const isToday = day.date === now.date
-  const next = nextStop(timed, isToday, now.min)
-  const over = isToday && next?.leave != null && next.leave <= now.min
-  const wait = daysUntil(trip.startDate, now.date)
+  const next = nextStop(timed)
+  const last = timed.at(-1)
+  const isToday = day.date === today
+  const done = !next && last
+  const stampable = next && canStamp(day.date, today)
+  const wait = daysUntil(trip.startDate, today)
   const leg = next?.leg
 
   const jump = () =>
@@ -45,12 +42,12 @@ export function HeroTile({ day, timed }: { day: Day; timed: Timed[] }) {
     ], { duration: 760, easing: 'ease-out' })
 
   return (
-    <section className="tile hero" ref={tile}>
+    <section className={stampable ? 'tile hero stampable' : 'tile hero'} ref={tile}>
       <Scene />
       <div className="hero-text">
         <div>
-          <h2>{!next ? '下一站' : over ? '今天最後一站' : isToday ? '下一站' : '第一站'}</h2>
-          <p className="next" data-testid="next">{next?.stop.name ?? '這天還沒有地點'}</p>
+          <h2>{done ? '章都蓋好了' : !next || next !== timed[0] || isToday ? '下一站' : '第一站'}</h2>
+          <p className="next" data-testid="next">{next?.stop.name ?? (!done ? '這天還沒有地點' : isToday ? '今天都走完了' : '這天都走完了')}</p>
         </div>
         <div className="when">
           {next && next.arrive !== null && <b>{clock(next.arrive)}</b>}
@@ -58,10 +55,11 @@ export function HeroTile({ day, timed }: { day: Day; timed: Timed[] }) {
           {wait > 0 && <p>還有 {wait} 天出發</p>}
         </div>
       </div>
-      {next && <Landmark id={next.stop.id} sticker={next.stop.sticker} />}
+      {last && <Landmark id={(next ?? last).stop.id} sticker={(next ?? last).stop.sticker} />}
       <button type="button" className="cat" aria-label="摸摸布偶貓" onClick={jump}>
         <span ref={cat}><CatRider /></span>
       </button>
+      {stampable && <StampButton stop={next.stop} />}
     </section>
   )
 }
