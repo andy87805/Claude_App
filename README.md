@@ -41,7 +41,9 @@ npm run test:e2e
 1. 建立 Supabase 專案，執行 `npx supabase link` 和 `npx supabase db push` 套用 `supabase/migrations/`。
 2. Supabase 後台 → Authentication → Sign In / Providers：開啟「Allow anonymous sign-ins」。
 3. Supabase 後台 → Realtime → Settings：關閉「Allow public access」。沒關的話，知道旅程編號的人可以收到「有人修改了」的通知（看不到內容）。
-4. 在 Vercel 匯入這個儲存庫，只設定兩個環境變數：`NEXT_PUBLIC_SUPABASE_URL`、`NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`。不要放 service_role 金鑰。
+4. Vercel 專案只設定兩個環境變數：`NEXT_PUBLIC_SUPABASE_URL`、`NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`。不要放 service_role 金鑰。
+
+推送程式碼**不會**自動更新網站。更新時先推送，再到 Vercel 建立一次正式部署：只上傳 `package.json`，安裝指令改成下載這個公開儲存庫的指定 commit 後執行 `npm ci`。在 Vercel 連接 GitHub 之後，就能改成推送後自動更新。
 
 免費的 Supabase 專案一週沒人用會暫停，要到後台按「Restore」才會恢復，資料不會不見。
 
