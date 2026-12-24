@@ -20,6 +20,7 @@ import { useAvatars } from '@/lib/useAvatars'
 import { useNews } from '@/lib/useNews'
 import { useTrip } from '@/lib/useTrip'
 import { useTurn } from '@/lib/useTurn'
+import { useWeather } from '@/lib/useWeather'
 import { AddField } from './AddField'
 import { TripContext, type TripContextValue } from './context'
 import { DayHeader } from './DayHeader'
@@ -33,6 +34,7 @@ import { StatusBanner } from './StatusBanner'
 import { StopList } from './StopList'
 import { TripSettings } from './TripSettings'
 import { useBadge } from './useBadge'
+import { WeatherTile } from './WeatherTile'
 import { WhoTile } from './WhoTile'
 
 const NOBODY: Member[] = []
@@ -110,6 +112,7 @@ function Loaded({ context }: { context: TripContextValue }) {
       },
     })
 
+  const weather = useWeather(view)
   const news = useNews(view, status === 'live')
   const badge = useBadge(news, day.id)
   const listTile = useTurn<HTMLElement>(day.id, 160)
@@ -150,9 +153,10 @@ function Loaded({ context }: { context: TripContextValue }) {
         : <FlipBoard title={day.title || day.city || view.trip.name}
             message={headline ? shortNews(headline, view) : `第${dayIndex + 1}天 ${toTime(day.startMin)}出發`}
             spoken={headline ? describe(headline, view) : ''} />}
-      {packing ? <PackPage /> : (
+      {packing ? <PackPage rainy={weather.rainy} /> : (
         <>
-          <HeroTile day={day} timed={timed} />
+          <HeroTile day={day} timed={timed} sky={weather.info[day.id]!.day?.sky ?? 'sun'} />
+          <WeatherTile info={weather.info[day.id]!} />
           <WhoTile />
           {timed.length > 0 && <RouteTile day={day} timed={timed} onPick={pick} />}
           <section className="tile stack list" ref={listTile}>

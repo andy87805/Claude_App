@@ -1,8 +1,6 @@
 import type { Page } from '@playwright/test'
-import { addStops, card, expect, expectNoSideScroll, joinAs, makeTrip, openCard, setLeg, test } from './helpers'
+import { addStops, card, expect, expectNoSideScroll, joinAs, makeTrip, openCard, setLeg, taiwan, test } from './helpers'
 
-/** 台灣的今天加上幾天 */
-const taiwan = (plus: number) => new Date(Date.now() + 8 * 3600_000 + plus * 86400_000).toISOString().slice(0, 10)
 const hero = (p: Page) => p.locator('.hero')
 const passport = (p: Page) => p.getByRole('region', { name: '蓋章護照' })
 const stamp = (p: Page) => hero(p).getByRole('button', { name: '到了，蓋章' })

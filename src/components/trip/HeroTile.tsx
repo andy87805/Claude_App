@@ -8,11 +8,12 @@ import { clock, type Timed } from '@/lib/schedule'
 import { durationText, MODE_LABEL } from '@/lib/text'
 import type { Day } from '@/lib/types'
 import { useToday } from '@/lib/useToday'
+import type { Sky } from '@/lib/weather'
 import { useTripContext } from './context'
 import { StampButton } from './StampButton'
 
 /** 布偶貓騎車去下一站 */
-export function HeroTile({ day, timed }: { day: Day; timed: Timed[] }) {
+export function HeroTile({ day, timed, sky }: { day: Day; timed: Timed[]; sky: Sky }) {
   const { trip } = useTripContext().view
   const today = useToday(trip.tz)
   const tile = useRef<HTMLElement>(null)
@@ -42,8 +43,8 @@ export function HeroTile({ day, timed }: { day: Day; timed: Timed[] }) {
     ], { duration: 760, easing: 'ease-out' })
 
   return (
-    <section className={stampable ? 'tile hero stampable' : 'tile hero'} ref={tile}>
-      <Scene />
+    <section className={stampable ? 'tile hero stampable' : 'tile hero'} data-sky={sky} ref={tile}>
+      <Scene sky={sky} />
       <div className="hero-text">
         <div>
           <h2>{done ? '章都蓋好了' : !next || next !== timed[0] || isToday ? '下一站' : '第一站'}</h2>

@@ -3,8 +3,9 @@ import { Avatar } from '@/components/Avatar'
 import { CatInCase } from '@/components/Cat'
 import { Sticker } from '@/components/Sticker'
 import { flyTo, play } from '@/lib/motion'
-import { COMMON, packIcon, packOf } from '@/lib/pack'
+import { COMMON, isRainGear, packIcon, packOf } from '@/lib/pack'
 import type { PackItem } from '@/lib/types'
+import { rainText } from '@/lib/weather'
 import { AddField } from './AddField'
 import { useTripContext } from './context'
 
@@ -14,13 +15,14 @@ const MAX_ITEMS = 100
 const count = (items: PackItem[]) => `${items.filter((p) => p.done).length} / ${items.length}`
 
 /** 每個人自己的打包清單。家人的只能看 */
-export function PackPage() {
+export function PackPage({ rainy }: { rainy: number[] }) {
   const { view, avatars } = useTripContext()
   const [picked, setPicked] = useState(view.me)
   const bag = useRef<HTMLDivElement>(null)
   const who = view.members.find((m) => m.id === picked) ?? view.members.find((m) => m.id === view.me)!
   const mine = who.id === view.me
   const items = packOf(view, who.id)
+  const rain = rainText(rainy)
 
   return (
     <>
@@ -48,13 +50,13 @@ export function PackPage() {
           <h2>{mine ? '我' : who.name}的清單</h2>
           {!mine && <span className="pill">只能看</span>}
         </header>
-        {mine ? <MyList items={items} onPacked={(icon) => packInto(icon, bag.current!)} /> : <TheirList items={items} />}
+        {mine ? <MyList items={items} rain={rain} onPacked={(icon) => packInto(icon, bag.current!)} /> : <TheirList items={items} rain={rain} />}
       </section>
     </>
   )
 }
 
-function MyList({ items, onPacked }: { items: PackItem[]; onPacked(icon: Element): void }) {
+function MyList({ items, rain, onPacked }: { items: PackItem[]; rain: string; onPacked(icon: Element): void }) {
   const { dispatch, notify, editable } = useTripContext()
   const [added, setAdded] = useState<string[]>([])
 
@@ -73,12 +75,15 @@ function MyList({ items, onPacked }: { items: PackItem[]; onPacked(icon: Element
 
   return (
     <>
+      {rain && !items.some((p) => isRainGear(p.name)) && (
+        <button type="button" className="btn rain-tip" disabled={!editable} onClick={() => add('雨傘')}>{rain}，加入雨傘</button>
+      )}
       <ul>
         {items.map((p) => (
           <li key={p.id} className={`${p.done ? 'done' : ''} ${added.includes(p.id) ? 'new' : ''}`}>
             <button type="button" role="checkbox" aria-checked={p.done} className="pack-item" disabled={!editable} onClick={(e) => toggle(p, e.currentTarget)}>
               <Sticker id={packIcon(p.name)} />
-              <span>{p.name}</span>
+              <Name item={p} rain={rain} />
               <i aria-hidden="true" />
             </button>
             <button type="button" className="drop" aria-label={`刪除${p.name}`} disabled={!editable} onClick={() => void dispatch({ t: 'pack.remove', id: p.id })}>✕</button>
@@ -101,7 +106,14 @@ function MyList({ items, onPacked }: { items: PackItem[]; onPacked(icon: Element
   )
 }
 
-function TheirList({ items }: { items: PackItem[] }) {
+const Name = ({ item, rain }: { item: PackItem; rain: string }) => (
+  <span>
+    {item.name}
+    {rain && isRainGear(item.name) && <small>{rain}</small>}
+  </span>
+)
+
+function TheirList({ items, rain }: { items: PackItem[]; rain: string }) {
   if (items.length === 0) return <p className="note">清單還是空的。</p>
   return (
     <ul>
@@ -109,7 +121,7 @@ function TheirList({ items }: { items: PackItem[] }) {
         <li key={p.id} className={p.done ? 'done' : undefined}>
           <div className="pack-item">
             <Sticker id={packIcon(p.name)} />
-            <span>{p.name}</span>
+            <Name item={p} rain={rain} />
             {p.done && <span className="sr">裝好了</span>}
             <i aria-hidden="true" />
           </div>

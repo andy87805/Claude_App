@@ -11,6 +11,8 @@ export const test = base.extend<{ phone: Phone }>({
       const context = await browser.newContext({ viewport: { width, height }, hasTouch: width < 800, reducedMotion: calm ? 'reduce' : 'no-preference', permissions: ['clipboard-read', 'clipboard-write'] })
       contexts.push(context)
       await context.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort())
+      // 不連真的天氣服務；要測天氣的自己再攔截一次
+      await context.route(/open-meteo\.com/, (r) => r.abort())
       const page = await context.newPage()
       page.on('pageerror', (e) => errors.push(e.message))
       page.on('dialog', (d) => errors.push(`跳出對話框：${d.message()}`) && void d.dismiss())
@@ -21,6 +23,9 @@ export const test = base.extend<{ phone: Phone }>({
   },
 })
 export { expect }
+
+/** 台灣的今天加上幾天 */
+export const taiwan = (plus: number) => new Date(Date.now() + 8 * 3600_000 + plus * 86400_000).toISOString().slice(0, 10)
 
 export type Made = { tripUrl: string; invite: string; recovery: string }
 
