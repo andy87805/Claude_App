@@ -1,0 +1,66 @@
+import { type Browser, type Page, expect, test as base } from '@playwright/test'
+
+type Phone = (opts?: { width?: number; height?: number }) => Promise<Page>
+
+/** phone()：一支全新的手機（獨立的瀏覽器環境）。測試結束時檢查沒有任何網頁錯誤 */
+export const test = base.extend<{ phone: Phone }>({
+  phone: async ({ browser }: { browser: Browser }, use) => {
+    const errors: string[] = []
+    const contexts: { close(): Promise<void> }[] = []
+    await use(async ({ width = 390, height = 844 } = {}) => {
+      const context = await browser.newContext({ viewport: { width, height }, hasTouch: width < 800, permissions: ['clipboard-read', 'clipboard-write'] })
+      contexts.push(context)
+      await context.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort())
+      const page = await context.newPage()
+      page.on('pageerror', (e) => errors.push(e.message))
+      page.on('dialog', (d) => errors.push(`跳出對話框：${d.message()}`) && void d.dismiss())
+      return page
+    })
+    await Promise.all(contexts.map((c) => c.close()))
+    expect(errors).toEqual([])
+  },
+})
+export { expect }
+
+export type Made = { tripUrl: string; invite: string; recovery: string }
+
+/** 用畫面建立一趟 2027-02-10 到 2027-02-12 的旅程，最後停在行程頁 */
+export async function makeTrip(page: Page, opts: { name?: string; me?: string; others?: string[] } = {}): Promise<Made> {
+  const { name = '測試旅程', me = '甲', others = ['乙', '丙'] } = opts
+  await page.goto('/new')
+  await page.getByLabel('旅程名稱').fill(name)
+  await page.getByLabel('開始日期').fill('2027-02-10')
+  await page.getByLabel('結束日期').fill('2027-02-12')
+  await page.getByLabel('你的名字').fill(me)
+  for (const [i, other] of others.entries()) {
+    await page.getByRole('button', { name: '加一位家人' }).click()
+    await page.getByLabel(`第 ${i + 1} 位家人的名字`).fill(other)
+  }
+  await page.getByRole('button', { name: '建立旅程' }).click()
+  const invite = await page.getByLabel('邀請連結').inputValue()
+  const recovery = (await page.getByTestId('recovery').textContent())!.trim()
+  await page.getByRole('link', { name: '看行程' }).click()
+  await page.waitForURL(/\/trip\?id=/)
+  await expect(page.getByRole('heading', { level: 1, name })).toBeVisible()
+  return { tripUrl: page.url(), invite, recovery }
+}
+
+export async function joinAs(page: Page, invite: string, who: string) {
+  await page.goto(invite)
+  await page.getByRole('radio', { name: who }).click()
+  await page.getByRole('button', { name: '進入行程' }).click()
+  await page.waitForURL(/\/trip\?id=/)
+}
+
+export async function expectNoSideScroll(page: Page) {
+  const [scroll, client] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth])
+  expect(scroll, '不應該能左右捲動').toBeLessThanOrEqual(client!)
+  const small = await page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>('button, a, input:not([type=file]):not([type=radio]), select, textarea')]
+      .filter((e) => e.offsetParent !== null)
+      .map((e) => ({ what: e.getAttribute('aria-label') ?? e.textContent ?? e.tagName, box: e.getBoundingClientRect() }))
+      .filter(({ box }) => box.height < 43.5 || box.width < 43.5)
+      .map(({ what, box }) => `${what} ${Math.round(box.width)}×${Math.round(box.height)}`),
+  )
+  expect(small, '按鈕至少 44px').toEqual([])
+}

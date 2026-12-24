@@ -1,19 +1,10 @@
-import { execFileSync } from 'node:child_process'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
-
-type Env = { API_URL: string; PUBLISHABLE_KEY: string }
-
-function localEnv(): Env {
-  if (process.env.TEST_API_URL && process.env.TEST_KEY)
-    return { API_URL: process.env.TEST_API_URL, PUBLISHABLE_KEY: process.env.TEST_KEY }
-  const out = execFileSync('npx', ['supabase', 'status', '-o', 'json'], { stdio: ['ignore', 'pipe', 'ignore'] })
-  return JSON.parse(out.toString()) as Env
-}
+import { localEnv } from '../localEnv'
 
 const env = localEnv()
 
 export async function newUser(): Promise<SupabaseClient> {
-  const client = createClient(env.API_URL, env.PUBLISHABLE_KEY, {
+  const client = createClient(env.url, env.key, {
     auth: { persistSession: false, autoRefreshToken: false },
   })
   const { error } = await client.auth.signInAnonymously()

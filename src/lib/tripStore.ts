@@ -58,6 +58,21 @@ async function withRetry<T>(run: () => Promise<T>): Promise<T> {
   return run()
 }
 
+/** 這支手機存過的旅程，連不上時顯示在首頁 */
+export function cachedTrips(storage: Storage): Api.TripSummary[] {
+  return Object.keys(storage)
+    .filter((k) => k.startsWith('trip:'))
+    .flatMap((k) => {
+      try {
+        const { trip } = JSON.parse(storage.getItem(k)!).snapshot as Snapshot
+        return [{ id: trip.id, name: trip.name, startDate: trip.startDate, endDate: trip.endDate }]
+      } catch {
+        return []
+      }
+    })
+    .sort((a, b) => (a.startDate < b.startDate ? -1 : 1))
+}
+
 export function createTripStore(tripId: string, deps: TripStoreDeps): TripStore {
   const cacheKey = `trip:${tripId}`
   const listeners = new Set<() => void>()

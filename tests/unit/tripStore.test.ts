@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { ApiError } from '@/lib/apiError'
 import { applyOp, dayStops } from '@/lib/ops'
-import { createTripStore, type TripStore } from '@/lib/tripStore'
+import { cachedTrips, createTripStore, type TripStore } from '@/lib/tripStore'
 import type { Op, Snapshot } from '@/lib/types'
 import { snapshot, stop } from './fixtures'
 
@@ -283,4 +283,10 @@ test('快取壞掉或存不進去時照常運作', async () => {
   store.start()
   await settle()
   expect(store.getState().status).toBe('live')
+})
+
+test('連不上時，首頁可以列出這支手機存過的旅程', () => {
+  localStorage.setItem('trip:壞掉', '{')
+  localStorage.setItem('invite:t', 'x')
+  expect(cachedTrips(localStorage)).toEqual([{ id: 't', name: '測試旅程', startDate: '2027-02-10', endDate: '2027-02-11' }])
 })

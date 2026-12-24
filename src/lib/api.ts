@@ -1,5 +1,5 @@
 import { createClient, type RealtimeChannel, type SupabaseClient } from '@supabase/supabase-js'
-import { ApiError, toApiError } from './apiError'
+import { toApiError } from './apiError'
 import type { Op, Snapshot } from './types'
 
 export type NewTrip = { tripId: string; inviteCode: string; recoveryCode: string }
@@ -31,6 +31,13 @@ function supabase(): SupabaseClient {
     },
   })
   return client
+}
+
+/** 這支手機用過了嗎？只看不登入，避免每個路過首頁的人都多一個身分 */
+export async function isSignedIn(): Promise<boolean> {
+  const { data, error } = await supabase().auth.getSession()
+  if (error) throw toApiError(error.message, error.status ?? 0)
+  return data.session !== null
 }
 
 let signingIn: Promise<void> | null = null
@@ -111,5 +118,3 @@ export function subscribeTrip(tripId: string, me: string, events: TripEvents): (
     if (channel) leaving = supabase().removeChannel(channel).catch(() => {})
   }
 }
-
-export { ApiError }
