@@ -12,7 +12,7 @@ export const freshNews = (prev: number, { changes, me }: Snapshot): Change | nul
 
 /** 這筆修改跟哪一站有關 */
 export function stopOf(op: TripOp): string | null {
-  if (op.t === 'day.update') return null
+  if (op.t === 'day.update' || op.t === 'trip.update') return null
   if (op.t === 'stop.add') return op.stop.id
   return op.t === 'leg.set' ? op.toStop : op.id
 }
@@ -32,7 +32,7 @@ export function useNews(view: Snapshot, live: boolean): News | null {
     seen.current = rev
     const change = prev === null ? null : freshNews(prev, latest.current)
     if (!change) return
-    const key = `${change.memberId} ${change.op.t === 'day.update' ? change.op.id : stopOf(change.op)}`
+    const key = `${change.memberId} ${'id' in change.op ? change.op.id : stopOf(change.op)}`
     const again = Date.now() - (last.current.get(key) ?? 0) < SAME_MS
     last.current.set(key, Date.now())
     setNews({ change, again })

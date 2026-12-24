@@ -1,11 +1,16 @@
-import { durationText, MODE_LABEL, toTime } from './text'
-import type { Change, DayPatch, Snapshot, StopPatch } from './types'
+import { dateText, durationText, MODE_LABEL, rangeText, toTime } from './text'
+import type { Change, DayPatch, Snapshot, StopPatch, TripPatch } from './types'
+import { zoneName } from './zones'
 
 /** 一筆修改紀錄的說明，例如「乙把「安平古堡」移到第 2 天」 */
 export function describe(change: Change, s: Snapshot): string {
   const { op, memberName: who } = change
-  const dayNo = (test: (d: Snapshot['days'][number]) => boolean) => `第 ${s.days.findIndex(test) + 1} 天`
-  const what = op.t === 'day.update' ? dayNo((d) => d.id === op.id) : `「${change.label}」`
+  /** 改日期後，那一天可能已經不在 */
+  const dayNo = (id: string) => {
+    const index = s.days.findIndex((d) => d.id === id)
+    return index < 0 ? null : `第 ${index + 1} 天`
+  }
+  const what = op.t === 'day.update' ? (dayNo(op.id) ?? ` ${dateText(change.label)}`) : `「${change.label}」`
   if (change.undoOf) return `${who}復原了${what}的修改`
 
   switch (op.t) {
@@ -13,14 +18,19 @@ export function describe(change: Change, s: Snapshot): string {
       return `${who}加了${what}`
     case 'stop.update':
       return who + stopText(what, op.patch)
-    case 'stop.move':
-      return change.sameDay ? `${who}調整了${what}的順序` : `${who}把${what}移到${dayNo((d) => d.id === op.dayId)}`
+    case 'stop.move': {
+      if (change.sameDay) return `${who}調整了${what}的順序`
+      const day = dayNo(op.dayId)
+      return day ? `${who}把${what}移到${day}` : `${who}移動了${what}`
+    }
     case 'stop.remove':
       return `${who}刪除了${what}`
     case 'stop.restore':
       return `${who}救回了${what}`
     case 'day.update':
       return who + dayText(what, op.patch)
+    case 'trip.update':
+      return who + tripText(op.patch)
     case 'leg.set':
       return `${who}把${what}改成${MODE_LABEL[op.mode]}${op.minutes === null ? '' : ` ${durationText(op.minutes)}`}`
   }
@@ -45,4 +55,12 @@ function dayText(what: string, p: DayPatch): string {
   if (p.startMin !== undefined) return `把${what}改成 ${toTime(p.startMin)} 出發`
   if (p.mode !== undefined) return `把${what}的交通改成${MODE_LABEL[p.mode]}`
   return `改了${what}的內容`
+}
+
+function tripText({ name, startDate, endDate, tz }: TripPatch): string {
+  const parts = [name && '名稱', startDate && '日期', tz && '時區'].filter(Boolean)
+  if (parts.length > 1) return `改了旅程的${parts.join('、')}`
+  if (name) return `把旅程改名為「${name}」`
+  if (startDate && endDate) return `把日期改成 ${rangeText(startDate, endDate)}`
+  return tz ? `把時區改成${zoneName(tz)}` : '改了旅程的設定'
 }

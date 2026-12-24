@@ -11,6 +11,7 @@ import { errorText } from '@/lib/text'
 import type { SaveResult } from '@/lib/tripStore'
 import type { Member } from '@/lib/types'
 import { useTripContext } from './context'
+import { TripBasics } from './TripBasics'
 
 type Ask = { title: string; action: string; body: ReactNode; run(): Promise<unknown> }
 
@@ -76,6 +77,8 @@ export function TripSettings({ recovery, onRecovery }: Props) {
   return (
     <section className="tile stack setup" aria-label="旅程設定">
       <h2>旅程設定</h2>
+      <TripBasics />
+      <h3>成員</h3>
       <ul className="stack">{(isOwner ? view.members : me ? [me] : []).map(editor)}</ul>
 
       {isOwner ? (

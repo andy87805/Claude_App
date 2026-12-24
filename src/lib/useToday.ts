@@ -7,7 +7,9 @@ const TICK_MS = 30_000
 export function useToday(tz: string): string {
   const [today, setToday] = useState(() => localDate(tz))
   useEffect(() => {
-    const timer = setInterval(() => setToday(localDate(tz)), TICK_MS)
+    const update = () => setToday(localDate(tz))
+    update()
+    const timer = setInterval(update, TICK_MS)
     return () => clearInterval(timer)
   }, [tz])
   return today

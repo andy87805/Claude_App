@@ -1,5 +1,5 @@
 import { describe as say } from '@/lib/describe'
-import type { Change, TripOp as Op } from '@/lib/types'
+import type { Change, TripOp as Op, TripPatch } from '@/lib/types'
 import { snapshot, stop } from './fixtures'
 
 const change = (op: Op, more: Partial<Change> = {}): Change => ({
@@ -8,6 +8,7 @@ const change = (op: Op, more: Partial<Change> = {}): Change => ({
 const { deleted: _, ...added } = stop('a', 'a0')
 const update = (patch: Extract<Op, { t: 'stop.update' }>['patch']): Op => ({ t: 'stop.update', id: 'a', patch })
 const dayUpdate = (patch: Extract<Op, { t: 'day.update' }>['patch']): Op => ({ t: 'day.update', id: 'd2', patch })
+const tripUpdate = (patch: TripPatch): Op => ({ t: 'trip.update', patch })
 const onDay2 = { label: '2027-02-11' }
 
 test.each<[Op, Partial<Change>, string]>([
@@ -34,6 +35,13 @@ test.each<[Op, Partial<Change>, string]>([
   [{ t: 'leg.set', fromStop: 'a', toStop: 'b', mode: 'walk', minutes: null }, { label: '甲地 → 乙地' }, '乙把「甲地 → 乙地」改成走路'],
   [update({ stayMin: 60 }), { undoOf: 'c0' }, '乙復原了「安平古堡」的修改'],
   [dayUpdate({ city: '' }), { ...onDay2, undoOf: 'c0' }, '乙復原了第 2 天的修改'],
+  [tripUpdate({ name: '東京五天' }), {}, '乙把旅程改名為「東京五天」'],
+  [tripUpdate({ tz: 'Asia/Tokyo' }), {}, '乙把時區改成日本'],
+  [tripUpdate({ startDate: '2027-02-11', endDate: '2027-02-13' }), {}, '乙把日期改成 2 月 11 日（四）到 2 月 13 日（六）'],
+  [tripUpdate({ name: '東京', tz: 'Asia/Tokyo', startDate: '2027-02-11', endDate: '2027-02-13' }), {}, '乙改了旅程的名稱、日期、時區'],
+  // 那一天後來被拿掉了
+  [{ t: 'day.update', id: '不在了', patch: { title: '老城' } }, { label: '2027-02-12' }, '乙把 2 月 12 日（五）的標題改成「老城」'],
+  [{ t: 'stop.move', id: 'a', dayId: '不在了', rank: 'a0' }, {}, '乙移動了「安平古堡」'],
 ])('%j %j → %s', (op, more, text) => {
   expect(say(change(op, more), snapshot())).toBe(text)
 })

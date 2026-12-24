@@ -51,3 +51,9 @@ test('鍵相同時，用 id 決定順序', () => {
   const s = snapshot({ stops: [stop('c', 'a1'), stop('a', 'a1'), stop('B', 'a1')] })
   expect(dayStops(s, 'd1').map((x) => x.id)).toEqual(['B', 'a', 'c'])
 })
+
+test('改旅程：名稱、日期、時區馬上看到，每天的內容等伺服器排好', () => {
+  const s = snapshot()
+  const next = applyOp(s, { t: 'trip.update', patch: { name: '東京五天', tz: 'Asia/Tokyo', startDate: '2027-03-01', endDate: '2027-03-02' }, keep: 'order', was: s.trip })
+  expect(next).toEqual({ ...s, trip: { ...s.trip, name: '東京五天', tz: 'Asia/Tokyo', startDate: '2027-03-01', endDate: '2027-03-02' } })
+})

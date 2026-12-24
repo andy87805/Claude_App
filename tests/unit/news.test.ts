@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { freshNews } from '@/lib/useNews'
+import { freshNews, stopOf } from '@/lib/useNews'
 import type { Change } from '@/lib/types'
 import { snapshot } from './fixtures'
 
@@ -17,4 +17,8 @@ test('一次來好幾筆，只看最新的那一筆', () => {
 
 test('看過的不再算一次', () => {
   expect(freshNews(3, snapshot({ changes: [change(3, 'm2')] }))).toBeNull()
+})
+
+test('改旅程跟哪一站都無關', () => {
+  expect(stopOf({ t: 'trip.update', patch: { name: '東京' } })).toBeNull()
 })

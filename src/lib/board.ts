@@ -19,15 +19,20 @@ export const dayTitle = (day: Pick<Day, 'title' | 'city'>, index: number): strin
 
 /** 家人改了什麼，寫成看板放得下的短句。完整的說明見 describe.ts */
 export function news({ op, memberName: who, label, sameDay, undoOf }: Change, { days }: Snapshot): string {
-  const dayNo = (id: string) => `第${days.findIndex((d) => d.id === id) + 1}天`
+  /** 改日期後，那一天可能已經不在 */
+  const dayNo = (id: string) => {
+    const index = days.findIndex((d) => d.id === id)
+    return index < 0 ? null : `第${index + 1}天`
+  }
   if (undoOf) return `${who}復原了修改`
 
   switch (op.t) {
     case 'stop.add':
       return `${who}加了${label}`
     case 'stop.move': {
-      const full = `${who}把${label}移到${dayNo(op.dayId)}`
-      return sameDay || split(full).length > NEWS_CELLS ? `${who}移動${label}` : full
+      const day = dayNo(op.dayId)
+      const full = `${who}把${label}移到${day}`
+      return sameDay || !day || split(full).length > NEWS_CELLS ? `${who}移動${label}` : full
     }
     case 'stop.remove':
       return `${who}刪了${label}`
@@ -36,7 +41,12 @@ export function news({ op, memberName: who, label, sameDay, undoOf }: Change, { 
     case 'stop.update':
       return op.patch.stamped ? `${who}蓋章${label}` : `${who}改了${label}`
     case 'day.update':
-      return `${who}改了${dayNo(op.id)}`
+      return `${who}改了${dayNo(op.id) ?? '行程'}`
+    case 'trip.update': {
+      const { name, tz, startDate } = op.patch
+      const [only, more] = [name && '旅程名稱', startDate && '日期', tz && '時區'].filter(Boolean)
+      return `${who}改了${more ? '旅程設定' : only}`
+    }
     case 'leg.set':
       return `${who}改了路上時間`
   }

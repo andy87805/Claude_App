@@ -12,7 +12,7 @@ class FakeServer {
   sent: { id: string; op: Op }[] = []
   gets = 0
   /** 每次送出前依序取用：'lost' 表示已生效但回應沒收到 */
-  sendPlan: ('ok' | 'network' | 'lost' | 'gone')[] = []
+  sendPlan: ('ok' | 'network' | 'lost' | 'gone' | 'trip_changed')[] = []
   getPlan: (() => Promise<Snapshot>)[] = []
   cb: { onChange(rev: number): void; onOnline(ids: string[]): void; onStatus(up: boolean): void; onFailed(): void } | null = null
   announces = true
@@ -37,7 +37,7 @@ class FakeServer {
     sendOp: async (_: string, id: string, op: Op) => {
       this.sent.push({ id, op })
       const plan = this.sendPlan.shift() ?? 'ok'
-      if (plan === 'network' || plan === 'gone') throw new ApiError(plan)
+      if (plan === 'network' || plan === 'gone' || plan === 'trip_changed') throw new ApiError(plan)
       const rev = this.apply(id, op)
       if (plan === 'lost') throw new ApiError('network')
       return rev
@@ -351,4 +351,19 @@ test('dispatch 回報有沒有存到', async () => {
   expect(await both).toEqual(['retry', 'retry'])
   onLine.mockReturnValue(false)
   expect(await store.dispatch(note('5'))).toBe('retry')
+})
+
+test('改日期時家人先改過了：說明原因，不套用', async () => {
+  server.sendPlan = ['trip_changed']
+  const { startDate, endDate } = server.snap.trip
+  const result = store.dispatch({ t: 'trip.update', patch: { startDate: '2027-03-01', endDate: '2027-03-02' }, keep: 'order', was: { startDate, endDate } })
+  await settle(100)
+  expect(await result).toBe('rejected')
+  expect(store.getState().notice).toBe('家人剛才也改了日期，請再看一次')
+})
+
+test('復原已經沒辦法做的修改（那一天被拿掉了）：說明原因', async () => {
+  server.deps.undoChange.mockRejectedValueOnce(new ApiError('invalid_input'))
+  expect(await store.undo('c1')).toBe('failed')
+  expect(store.getState().notice).toBe('這項修改已經沒辦法復原了')
 })

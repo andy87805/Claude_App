@@ -35,6 +35,8 @@ export function applyOp(s: Snapshot, op: Op): Snapshot {
       const { t: _, ...leg } = op
       return { ...s, legs: [...s.legs.filter((l) => l.fromStop !== op.fromStop || l.toStop !== op.toStop), leg] }
     }
+    case 'trip.update':
+      return { ...s, trip: { ...s.trip, ...op.patch } }
     case 'pack.add':
       return packs.some((p) => p.id === op.id) ? s : { ...s, packs: [...packs, { id: op.id, memberId: s.me, name: op.name, done: false }] }
     case 'pack.set':

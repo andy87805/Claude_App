@@ -26,6 +26,9 @@ export type PackItem = { id: string; memberId: string; name: string; done: boole
 
 export type StopPatch = Partial<Pick<Stop, 'name' | 'placeId' | 'stayMin' | 'fixedMin' | 'sticker' | 'note' | 'stamped'>>
 export type DayPatch = Partial<Pick<Day, 'title' | 'city' | 'startMin' | 'mode'>>
+export type TripPatch = Partial<Pick<Trip, 'name' | 'startDate' | 'endDate' | 'tz'>>
+/** 改日期時地點跟著誰：order 第 1 天還是第 1 天；dates 留在原本的日期 */
+export type Keep = 'order' | 'dates'
 
 /** 行程的修改，會列在「最近修改」 */
 export type TripOp =
@@ -36,6 +39,8 @@ export type TripOp =
   | { t: 'stop.restore'; id: string }
   | { t: 'day.update'; id: string; patch: DayPatch }
   | { t: 'leg.set'; fromStop: string; toStop: string; mode: Mode; minutes: number | null }
+  /** 改日期時四個都要給；was 是改之前看到的日期，家人先改過就不套用 */
+  | { t: 'trip.update'; patch: TripPatch; keep?: Keep; was?: Pick<Trip, 'startDate' | 'endDate'> }
 
 /** 打包清單的修改：只能改自己的，不列在「最近修改」 */
 export type PackOp =

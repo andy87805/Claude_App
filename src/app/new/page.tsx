@@ -7,17 +7,13 @@ import { RecoveryCode } from '@/components/RecoveryCode'
 import { ShareLink } from '@/components/ShareLink'
 import { createTrip, getTrip, type NewTrip, saveMember } from '@/lib/api'
 import { shrinkAvatar } from '@/lib/avatar'
-import { dayCount, errorText } from '@/lib/text'
+import { dateProblem } from '@/lib/redate'
+import { errorText } from '@/lib/text'
+import { ZONES } from '@/lib/zones'
 
 type Person = { key: string; name: string; avatar: string | null }
 
 const MAX_OTHERS = 9
-const ZONES = [
-  ['Asia/Taipei', '台灣'], ['Asia/Tokyo', '日本'], ['Asia/Seoul', '韓國'], ['Asia/Hong_Kong', '香港、澳門'],
-  ['Asia/Shanghai', '中國'], ['Asia/Singapore', '新加坡、馬來西亞'], ['Asia/Bangkok', '泰國、越南'],
-  ['Australia/Sydney', '澳洲東岸'], ['Europe/London', '英國'], ['Europe/Paris', '西歐'],
-  ['America/New_York', '美國東岸'], ['America/Los_Angeles', '美國西岸'],
-] as const
 
 export default function NewTripPage() {
   const [name, setName] = useState('')
@@ -49,9 +45,8 @@ export default function NewTripPage() {
   }
 
   function problem(): string {
-    const days = dayCount(start, end)
-    if (days < 1) return '結束日期不能早於開始日期'
-    if (days > 30) return '一趟旅程最多 30 天'
+    const wrongDates = dateProblem(start, end)
+    if (wrongDates) return wrongDates
     if (!name.trim()) return '請輸入旅程名稱'
     if (!me.name.trim()) return '請輸入你的名字'
     if (others.some((p) => p.avatar && !p.name.trim())) return '還有大頭貼沒有配上名字'
