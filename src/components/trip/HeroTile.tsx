@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { CatRider } from '@/components/Cat'
+import { Scene } from '@/components/Scene'
 import { Sticker } from '@/components/Sticker'
 import { play } from '@/lib/motion'
 import { daysUntil, localNow, nextStop } from '@/lib/next'
@@ -7,7 +8,6 @@ import { clock, type Timed } from '@/lib/schedule'
 import { durationText, MODE_LABEL } from '@/lib/text'
 import type { Day } from '@/lib/types'
 import { useTripContext } from './context'
-import { Scene } from './Scene'
 
 const TICK_MS = 30_000
 

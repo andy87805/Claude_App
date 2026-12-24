@@ -134,3 +134,36 @@ for (const width of [360, 390, 1280])
     await expect(b.getByLabel('救援碼')).toBeVisible()
     await expectNoSideScroll(b)
   })
+
+test('全新的手機在首頁貼上家人傳的整段訊息，就能加入', async ({ phone }) => {
+  const [a, b] = [await phone(), await phone({ width: 360 })]
+  const { invite } = await makeTrip(a)
+  await b.goto('/')
+  const box = b.getByLabel('貼上家人傳的連結')
+  await box.fill('你好')
+  await b.getByRole('button', { name: '加入旅程' }).click()
+  await expect(b.getByRole('alert').filter({ hasText: '這不是邀請連結' })).toBeVisible()
+  await expectNoSideScroll(b)
+  await box.fill(`一起排「測試旅程」的行程 ${invite}`)
+  await b.getByRole('button', { name: '加入旅程' }).click()
+  await b.getByRole('radio', { name: '乙' }).click()
+  await b.getByRole('button', { name: '進入行程' }).click()
+  await expect(b.getByRole('heading', { level: 1, name: '測試旅程' })).toBeVisible()
+})
+
+test('可以加到手機桌面：設定檔和圖示都打得開', async ({ phone }) => {
+  const a = await phone()
+  await a.goto('/')
+  const href = await a.locator('link[rel=manifest]').getAttribute('href')
+  const manifest = await (await a.request.get(href!)).json()
+  expect(manifest).toMatchObject({ name: '家庭旅遊', display: 'standalone', start_url: '/' })
+  const apple = await a.locator('link[rel=apple-touch-icon]').getAttribute('href')
+  const icons = [...manifest.icons.map((i: { src: string }) => i.src), apple!]
+  expect(icons).toHaveLength(4)
+  for (const src of icons) {
+    const r = await a.request.get(src)
+    expect([src, r.status(), r.headers()['content-type']]).toEqual([src, 200, 'image/png'])
+  }
+  await a.getByText('放到手機桌面').click()
+  await expect(a.getByText(/加入主畫面/)).toBeVisible()
+})

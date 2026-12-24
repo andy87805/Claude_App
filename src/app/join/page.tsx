@@ -78,7 +78,7 @@ export default function JoinPage() {
     <main className="page">
       <h1>{info.tripName}</h1>
       <form className="stack" onSubmit={submit}>
-        <section className="tile stack">
+        <section className="tile stack pink">
           <h2 id="who">你是誰？</h2>
           <div className="who-grid" role="radiogroup" aria-labelledby="who">
             {info.members.map((m) => (

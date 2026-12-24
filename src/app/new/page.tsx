@@ -113,7 +113,7 @@ export default function NewTripPage() {
           </label>
         </section>
 
-        <section className="tile stack">
+        <section className="tile stack pink">
           <h2>誰要一起去？</h2>
           <PersonRow person={me} label="你的名字" required onChange={(p) => setMe((m) => ({ ...m, ...p }))} onError={setError} />
           {others.map((p, i) => (
@@ -186,7 +186,7 @@ function Made({ trip, name }: { trip: NewTrip & { missing: string[] }; name: str
   return (
     <main className="page">
       <h1>「{name}」建立好了</h1>
-      <section className="tile stack">
+      <section className="tile stack sky">
         <h2>把連結傳給家人</h2>
         <p>點開後選自己的名字就能一起排。拿到連結的人都能看、能改，請只傳給家人。</p>
         <ShareLink code={trip.inviteCode} tripName={name} />

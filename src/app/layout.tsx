@@ -6,6 +6,8 @@ import './globals.css'
 export const metadata: Metadata = {
   title: '家庭旅遊',
   description: '全家一起排行程',
+  icons: { icon: '/icons/icon-192.png', apple: '/icons/apple-180.png' },
+  appleWebApp: { capable: true, title: '家庭旅遊', statusBarStyle: 'default' },
   robots: { index: false, follow: false },
 }
 export const viewport: Viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover', themeColor: '#ffffff' }

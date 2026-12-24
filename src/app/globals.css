@@ -33,6 +33,9 @@ button { background: none; border: 0; padding: 0; cursor: pointer; touch-action:
 .row { display: flex; gap: 10px; flex-wrap: wrap; }
 .row > * { flex: 1 1 130px; }
 .tile { background: var(--tile); border-radius: 24px; padding: 16px; }
+.tile.pink { background: var(--pk); }
+.tile.pink .note { color: var(--ink); }
+.tile.sky { background: var(--sk); }
 .tile.yellow { background: var(--ye); }
 .back { display: inline-flex; align-items: center; min-height: 44px; color: var(--mut); font-weight: 700; justify-self: start; }
 .trip-link { display: grid; gap: 2px; text-decoration: none; color: inherit; background: var(--sk); }
@@ -255,6 +258,14 @@ button { background: none; border: 0; padding: 0; cursor: pointer; touch-action:
   .cat { width: 216px; height: 262px; }
   .landmark { width: 170px; height: 170px; }
 }
+
+/* 首頁 */
+.home-hero { height: 230px; }
+.home-hero h1 { position: relative; z-index: 2; padding: 16px 18px; }
+.home-hero .cat { left: 50%; width: 150px; height: 182px; translate: -50% 0; }
+.paste { background: var(--ye); }
+.install summary { min-height: 44px; align-content: center; font-weight: 900; cursor: pointer; }
+.install p { color: var(--mut); }
 
 /* 布偶貓 */
 .cat-art { --sw: 2.8px; --line: #33241f; }
