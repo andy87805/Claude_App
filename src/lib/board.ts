@@ -34,7 +34,7 @@ export function news({ op, memberName: who, label, sameDay, undoOf }: Change, { 
     case 'stop.restore':
       return `${who}救回${label}`
     case 'stop.update':
-      return `${who}改了${label}`
+      return op.patch.stamped ? `${who}蓋章${label}` : `${who}改了${label}`
     case 'day.update':
       return `${who}改了${dayNo(op.id)}`
     case 'leg.set':

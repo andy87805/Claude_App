@@ -33,6 +33,7 @@ test('家人改了什麼，寫成看板放得下的短句', () => {
   expect(say({ t: 'stop.remove', id: 'x' })).toBe('乙刪了安平古堡')
   expect(say({ t: 'stop.restore', id: 'x' })).toBe('乙救回安平古堡')
   expect(say({ t: 'stop.update', id: 'x', patch: { stayMin: 90 } })).toBe('乙改了安平古堡')
+  expect(say({ t: 'stop.update', id: 'x', patch: { stamped: true } })).toBe('乙蓋章安平古堡')
   expect(say({ t: 'day.update', id: second.id, patch: { city: '台南' } }, { label: second.date })).toBe('乙改了第2天')
   expect(say({ t: 'leg.set', fromStop: 'a', toStop: 'b', mode: 'walk', minutes: 5 })).toBe('乙改了路上時間')
   expect(say({ t: 'stop.remove', id: 'x' }, { undoOf: 'c1' })).toBe('乙復原了修改')

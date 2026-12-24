@@ -15,6 +15,8 @@ export function applyOp(s: Snapshot, op: Op): Snapshot {
     stops: s.stops.map((x) => (x.id === id ? { ...x, ...patch } : x)),
   })
 
+  const packs = s.packs ?? []
+
   switch (op.t) {
     case 'stop.add':
       return s.stops.some((x) => x.id === op.stop.id) ? s : { ...s, stops: [...s.stops, { ...op.stop, stamped: false, deleted: false }] }
@@ -33,5 +35,11 @@ export function applyOp(s: Snapshot, op: Op): Snapshot {
       const { t: _, ...leg } = op
       return { ...s, legs: [...s.legs.filter((l) => l.fromStop !== op.fromStop || l.toStop !== op.toStop), leg] }
     }
+    case 'pack.add':
+      return packs.some((p) => p.id === op.id) ? s : { ...s, packs: [...packs, { id: op.id, memberId: s.me, name: op.name, done: false }] }
+    case 'pack.set':
+      return { ...s, packs: packs.map((p) => (p.id === op.id ? { ...p, done: op.done } : p)) }
+    case 'pack.remove':
+      return { ...s, packs: packs.filter((p) => p.id !== op.id) }
   }
 }

@@ -27,7 +27,8 @@ export type PackItem = { id: string; memberId: string; name: string; done: boole
 export type StopPatch = Partial<Pick<Stop, 'name' | 'placeId' | 'stayMin' | 'fixedMin' | 'sticker' | 'note' | 'stamped'>>
 export type DayPatch = Partial<Pick<Day, 'title' | 'city' | 'startMin' | 'mode'>>
 
-export type Op =
+/** 行程的修改，會列在「最近修改」 */
+export type TripOp =
   | { t: 'stop.add'; stop: Omit<Stop, 'deleted'> }
   | { t: 'stop.update'; id: string; patch: StopPatch }
   | { t: 'stop.move'; id: string; dayId: string; rank: string }
@@ -35,10 +36,14 @@ export type Op =
   | { t: 'stop.restore'; id: string }
   | { t: 'day.update'; id: string; patch: DayPatch }
   | { t: 'leg.set'; fromStop: string; toStop: string; mode: Mode; minutes: number | null }
-  // 打包：只能改自己的清單，不會出現在「最近修改」
+
+/** 打包清單的修改：只能改自己的，不列在「最近修改」 */
+export type PackOp =
   | { t: 'pack.add'; id: string; name: string }
   | { t: 'pack.set'; id: string; done: boolean }
   | { t: 'pack.remove'; id: string }
+
+export type Op = TripOp | PackOp
 
 export type Change = {
   id: string
@@ -47,7 +52,7 @@ export type Change = {
   /** 已移除的成員不在名單上，但紀錄仍要顯示名字 */
   memberName: string
   at: string
-  op: Op
+  op: TripOp
   /** 修改當時的地點或日期名稱 */
   label: string
   /** stop.move 才有意義：只是在同一天換順序 */

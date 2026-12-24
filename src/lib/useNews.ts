@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Change, Op, Snapshot } from './types'
+import type { Change, Snapshot, TripOp } from './types'
 
 /** 同一個人連續改同一項（例如打字自動存檔）時，算同一則 */
 const SAME_MS = 10_000
@@ -11,7 +11,7 @@ export const freshNews = (prev: number, { changes, me }: Snapshot): Change | nul
   changes.find((c) => c.rev > prev && c.memberId !== me) ?? null
 
 /** 這筆修改跟哪一站有關 */
-export function stopOf(op: Op): string | null {
+export function stopOf(op: TripOp): string | null {
   if (op.t === 'day.update') return null
   if (op.t === 'stop.add') return op.stop.id
   return op.t === 'leg.set' ? op.toStop : op.id

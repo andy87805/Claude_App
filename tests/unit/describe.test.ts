@@ -1,5 +1,5 @@
 import { describe as say } from '@/lib/describe'
-import type { Change, Op } from '@/lib/types'
+import type { Change, TripOp as Op } from '@/lib/types'
 import { snapshot, stop } from './fixtures'
 
 const change = (op: Op, more: Partial<Change> = {}): Change => ({
@@ -18,6 +18,8 @@ test.each<[Op, Partial<Change>, string]>([
   [update({ fixedMin: 1080 }), {}, '乙把「安平古堡」固定在 18:00'],
   [update({ fixedMin: null }), {}, '乙取消「安平古堡」的固定時間'],
   [update({ sticker: 'temple' }), {}, '乙換了「安平古堡」的貼紙'],
+  [update({ stamped: true }), {}, '乙在「安平古堡」蓋章了'],
+  [update({ stamped: false }), {}, '乙取消了「安平古堡」的蓋章'],
   [update({ stayMin: 90, note: '帶傘' }), {}, '乙改了「安平古堡」的內容'],
   [{ t: 'stop.move', id: 'a', dayId: 'd2', rank: 'a0' }, {}, '乙把「安平古堡」移到第 2 天'],
   [{ t: 'stop.move', id: 'a', dayId: 'd2', rank: 'a0' }, { sameDay: true }, '乙調整了「安平古堡」的順序'],

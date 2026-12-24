@@ -28,6 +28,7 @@ export function describe(change: Change, s: Snapshot): string {
 
 function stopText(what: string, p: StopPatch): string {
   if (Object.keys(p).length > 1) return `改了${what}的內容`
+  if (p.stamped !== undefined) return p.stamped ? `在${what}蓋章了` : `取消了${what}的蓋章`
   if (p.name !== undefined) return `把${what}改名為「${p.name}」`
   if (p.stayMin !== undefined) return `把${what}停留改成 ${durationText(p.stayMin)}`
   if (p.fixedMin === null) return `取消${what}的固定時間`

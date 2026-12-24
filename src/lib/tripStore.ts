@@ -233,7 +233,7 @@ export function createTripStore(tripId: string, deps: TripStoreDeps): TripStore 
         // 連不上時，後面排隊的修改也送不出去，一起退回
         const failed = pending.filter((p) => (code === 'network' ? p.rev === null : p.id === id))
         pending = pending.filter((p) => !failed.includes(p))
-        emit({ notice: OP_FAILED[code] ?? NOT_SAVED })
+        emit({ notice: (op.t.startsWith('stop') || op.t === 'leg.set' ? OP_FAILED[code] : undefined) ?? NOT_SAVED })
         failed.forEach((p) => p.done(code === 'network' ? 'retry' : 'rejected'))
         void refresh()
       }
