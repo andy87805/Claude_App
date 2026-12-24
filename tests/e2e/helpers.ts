@@ -64,3 +64,22 @@ export async function expectNoSideScroll(page: Page) {
   )
   expect(small, '按鈕至少 44px').toEqual([])
 }
+
+export async function addStops(page: Page, ...names: string[]) {
+  for (const name of names) {
+    await page.getByLabel('加一個地點').fill(name)
+    await page.getByLabel('加一個地點').press('Enter')
+    await expect(card(page, name)).toBeVisible()
+  }
+}
+
+/** 某個地點的卡片 */
+export const card = (page: Page, name: string) => page.getByRole('listitem', { name, exact: true })
+export const openCard = (page: Page, name: string) => card(page, name).getByRole('button', { name: /詳細/ }).click()
+export const order = (page: Page) => page.getByTestId('stop-name').allTextContents()
+
+export async function setLeg(page: Page, to: string, minutes: number) {
+  await card(page, to).getByRole('button', { name: /分鐘|填入時間/ }).click()
+  await card(page, to).getByLabel(/要幾分鐘/).fill(String(minutes))
+  await card(page, to).getByLabel(/要幾分鐘/).press('Enter')
+}

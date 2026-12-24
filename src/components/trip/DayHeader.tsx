@@ -1,0 +1,28 @@
+import { DraftField } from '@/components/DraftField'
+import { MODE_LABEL, toMinutes, toTime } from '@/lib/text'
+import type { Day, DayPatch, Mode } from '@/lib/types'
+import { useTripContext } from './context'
+
+export function DayHeader({ day }: { day: Day }) {
+  const { dispatch, editable } = useTripContext()
+  const update = (patch: DayPatch) => dispatch({ t: 'day.update', id: day.id, patch })
+  return (
+    <section className="tile day-head">
+      <DraftField label="當天標題" className="wide" value={day.title} maxLength={40} placeholder="例如：老城散步" disabled={!editable}
+        onCommit={(title) => update({ title })} />
+      <DraftField label="城市" value={day.city} maxLength={40} placeholder="例如：台南" disabled={!editable}
+        onCommit={(city) => update({ city })} />
+      <DraftField label="出發時間" type="time" required value={toTime(day.startMin)} disabled={!editable}
+        onCommit={(time) => {
+          const startMin = toMinutes(time)
+          if (startMin !== null) update({ startMin })
+        }} />
+      <label className="field">
+        <span>主要交通</span>
+        <select value={day.mode} disabled={!editable} onChange={(e) => update({ mode: e.target.value as Mode })}>
+          {Object.entries(MODE_LABEL).map(([mode, label]) => <option key={mode} value={mode}>{label}</option>)}
+        </select>
+      </label>
+    </section>
+  )
+}

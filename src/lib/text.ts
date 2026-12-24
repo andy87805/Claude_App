@@ -23,3 +23,21 @@ const MESSAGES: Partial<Record<ReturnType<typeof codeOf>, string>> = {
 }
 
 export const errorText = (e: unknown) => MESSAGES[codeOf(e)] ?? '剛才沒有成功，請再試一次'
+
+export const MODE_LABEL = { drive: '開車', transit: '大眾運輸', walk: '走路' } as const
+
+/** 90 → 1 小時 30 分 */
+export function durationText(min: number): string {
+  const h = Math.floor(min / 60)
+  const m = min % 60
+  return [h && `${h} 小時`, (m || !h) && `${m} 分`].filter(Boolean).join(' ')
+}
+
+/** '09:30' ↔ 570 */
+export const toMinutes = (time: string): number | null => {
+  const m = /^(\d{2}):(\d{2})$/.exec(time)
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null
+}
+export const toTime = (min: number): string => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`
+
+export const dayLabel = (date: string, index: number) => `第 ${index + 1} 天 ${dateText(date)}`
