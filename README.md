@@ -1,0 +1,54 @@
+# 家庭旅遊規劃
+
+全家一起排行程，每個人的修改會即時出現在其他人的手機上。每個地點都能用 Google 地圖打開和導航。
+
+設計文件在 `docs/superpowers/specs/`，施工計畫在 `docs/superpowers/plans/`。
+
+## 在自己的電腦啟動
+
+需要 Node.js 22 以上和 Docker。
+
+```bash
+npm install
+npx supabase start
+```
+
+把 `npx supabase status` 顯示的網址和 publishable key 填進 `.env.local`（格式見 `.env.example`），然後：
+
+```bash
+npm run dev
+```
+
+## 測試
+
+```bash
+npm run typecheck
+npm run test:unit
+```
+
+以下兩個要先執行 `npx supabase start`：
+
+```bash
+npm run test:db
+npm run test:e2e
+```
+
+- `test:db`：權限、邀請、兩人同時修改、復原
+- `test:e2e`：用瀏覽器模擬兩支手機；加上 `BASE_URL=https://…` 可以改測正式網址
+
+## 部署
+
+1. 建立 Supabase 專案，執行 `npx supabase link` 和 `npx supabase db push` 套用 `supabase/migrations/`。
+2. Supabase 後台 → Authentication → Sign In / Providers：開啟「Allow anonymous sign-ins」。
+3. Supabase 後台 → Realtime → Settings：關閉「Allow public access」。沒關的話，知道旅程編號的人可以收到「有人修改了」的通知（看不到內容）。
+4. 在 Vercel 匯入這個儲存庫，只設定兩個環境變數：`NEXT_PUBLIC_SUPABASE_URL`、`NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`。不要放 service_role 金鑰。
+
+免費的 Supabase 專案一週沒人用會暫停，要到後台按「Restore」才會恢復，資料不會不見。
+
+## 程式怎麼分
+
+- `supabase/migrations/`：資料表、權限，以及所有寫入用的函式。前端不能直接改資料表。
+- `src/lib/ops.ts`：把一個操作套用到行程上。畫面先套用，伺服器確認後再以伺服器為準。
+- `src/lib/tripStore.ts`：送出、重試、離線快取、收到通知後重讀。
+- `src/lib/api.ts`：唯一呼叫 Supabase 的檔案。
+- `src/components/trip/`：旅程頁的各個區塊。
