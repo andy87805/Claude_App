@@ -41,6 +41,8 @@ export type Change = {
   op: Op
   /** 修改當時的地點或日期名稱 */
   label: string
+  /** stop.move 才有意義：只是在同一天換順序 */
+  sameDay: boolean
   undone: boolean
   undoOf: string | null
 }

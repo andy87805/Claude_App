@@ -227,7 +227,7 @@ begin
         where m.trip_id = t.id and not m.removed),
       'changes', (select coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'rev', c.rev,
           'memberId', c.member_id, 'memberName', c.name, 'at', c.at, 'op', c.op, 'label', c.label,
-          'undone', c.undone, 'undoOf', c.undo_of) order by c.rev desc), '[]')
+          'sameDay', coalesce(c.before -> 'dayId' = c.after -> 'dayId', false), 'undone', c.undone, 'undoOf', c.undo_of) order by c.rev desc), '[]')
         from (
           select ch.*, m.name
           from public.changes ch

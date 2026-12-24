@@ -41,3 +41,10 @@ export const toMinutes = (time: string): number | null => {
 export const toTime = (min: number): string => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`
 
 export const dayLabel = (date: string, index: number) => `第 ${index + 1} 天 ${dateText(date)}`
+
+/** 手機當地時間：今天 15:20、12/24 15:20 */
+export function whenText(iso: string, now = new Date()): string {
+  const d = new Date(iso)
+  const time = toTime(d.getHours() * 60 + d.getMinutes())
+  return d.toDateString() === now.toDateString() ? `今天 ${time}` : `${d.getMonth() + 1}/${d.getDate()} ${time}`
+}

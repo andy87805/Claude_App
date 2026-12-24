@@ -113,3 +113,23 @@ button { background: none; border: 0; padding: 0; cursor: pointer; touch-action:
 
 .add { display: flex; align-items: end; gap: 10px; }
 .add .field { flex: 1; }
+
+/* 成員、提示、紀錄 */
+.btn.outline { background: var(--tile); }
+.faces li { position: relative; max-width: 100%; }
+.faces span:last-child { flex: 1; }
+.faces .here::before { content: ''; position: absolute; left: 32px; top: 32px; width: 14px; height: 14px; border: 2px solid #fff; border-radius: 50%; background: var(--gr); }
+.toast-area { position: fixed; left: 12px; right: 12px; bottom: calc(14px + env(safe-area-inset-bottom)); z-index: 10; display: grid; justify-content: center; pointer-events: none; }
+.toast { display: flex; align-items: center; gap: 6px; max-width: 520px; padding: 2px 4px 2px 18px; border-radius: 18px; background: var(--ink); color: #fff; font-weight: 700; pointer-events: auto; }
+.toast button { flex: none; width: 44px; height: 44px; }
+.changes { display: grid; gap: 4px; }
+.changes li { display: flex; align-items: center; gap: 10px; min-height: 52px; }
+.changes li > span { flex: 1; line-height: 1.35; }
+.changes li > :last-child { flex: none; }
+.changes small { color: var(--mut); font-size: 14px; }
+.changes span small { display: block; }
+.changes .chip { min-height: 44px; min-width: 56px; border-radius: 12px; background: #fff; }
+.chip:disabled { opacity: .5; }
+.add button { flex: none; }
+.confirm { width: min(400px, calc(100vw - 32px)); padding: 20px; border: 0; border-radius: 24px; color: inherit; }
+.confirm::backdrop { background: rgb(20 22 29 / .5); }

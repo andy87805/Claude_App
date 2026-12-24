@@ -1,8 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useMemo, useState } from 'react'
-import { Avatar } from '@/components/Avatar'
+import { useEffect, useMemo, useState } from 'react'
 import { dayUrls } from '@/lib/gmaps'
 import { dayStops } from '@/lib/ops'
 import { rankAt } from '@/lib/rank'
@@ -14,7 +13,11 @@ import { AddStop } from './AddStop'
 import { TripContext, type TripContextValue } from './context'
 import { DayHeader } from './DayHeader'
 import { DayTabs } from './DayTabs'
+import { OnlineBar } from './OnlineBar'
+import { RecentChanges } from './RecentChanges'
+import { StatusBanner } from './StatusBanner'
 import { StopList } from './StopList'
+import { TripSettings } from './TripSettings'
 
 const NOBODY: Member[] = []
 
@@ -31,8 +34,30 @@ export function TripScreen({ tripId }: { tripId: string }) {
   const editable = trip.status === 'live' || trip.status === 'loading'
   const context = useMemo<TripContextValue | null>(() => view && { ...trip, view, editable, avatars }, [trip, view, editable, avatars])
 
+  const gone = trip.status === 'gone'
+  useEffect(() => {
+    if (gone) for (const kind of ['avatars', 'invite']) localStorage.removeItem(`${kind}:${tripId}`)
+  }, [gone, tripId])
+
+  if (gone) {
+    return (
+      <main className="page">
+        <h1>你已經不在這趟旅程</h1>
+        <p>旅程可能已經刪除，或建立旅程的人把你移出名單。</p>
+        <p>如果你換了手機，或清掉過瀏覽器資料，再點一次家人傳的邀請連結，選自己的名字就能回來。</p>
+        <Link className="btn main" href="/">看我的旅程</Link>
+      </main>
+    )
+  }
   if (!context) {
-    return <main className="page"><p className="note" role="status">讀取中…</p></main>
+    if (trip.status === 'loading') return <main className="page"><p className="note" role="status">讀取中…</p></main>
+    return (
+      <main className="page">
+        <h1>行程暫時打不開</h1>
+        <p role="status">{trip.status === 'offline' ? '目前離線，這支手機也還沒存過這趟行程。連上網路後會自動打開。' : '現在連不上，會自動再試。'}</p>
+        <button type="button" className="btn main" onClick={trip.refresh}>再試一次</button>
+      </main>
+    )
   }
   return (
     <TripContext value={context}>
@@ -42,7 +67,8 @@ export function TripScreen({ tripId }: { tripId: string }) {
 }
 
 function Loaded({ context }: { context: TripContextValue }) {
-  const { view, dispatch, editable, avatars } = context
+  const { view, dispatch, editable } = context
+  const [settings, setSettings] = useState(false)
   const [picked, setPicked] = useState<string | null>(null)
   const day = view.days.find((d) => d.id === picked) ?? view.days.find((d) => d.date === today(view.trip)) ?? view.days[0]!
   const stops = dayStops(view, day.id)
@@ -61,11 +87,8 @@ function Loaded({ context }: { context: TripContextValue }) {
     <main className="page">
       <Link className="back" href="/">回到旅程列表</Link>
       <h1>{view.trip.name}</h1>
-      <ul className="faces">
-        {view.members.map((m) => (
-          <li key={m.id}><Avatar memberId={m.id} name={m.name} src={avatars[m.id]} /><span>{m.name}</span></li>
-        ))}
-      </ul>
+      <StatusBanner />
+      <OnlineBar />
       <DayTabs days={view.days} current={day.id} onSelect={setPicked} />
       <DayHeader key={day.id} day={day} />
       <section className="tile stack">
@@ -85,6 +108,8 @@ function Loaded({ context }: { context: TripContextValue }) {
       {day.mode === 'transit' && stops.length > 1 && (
         <p className="note">大眾運輸要一段一段查，請按每一段的「導航」。</p>
       )}
+      <RecentChanges />
+      {settings ? <TripSettings /> : <button type="button" className="btn outline" onClick={() => setSettings(true)}>旅程設定</button>}
     </main>
   )
 }

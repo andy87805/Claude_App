@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react'
-import { Avatar } from '@/components/Avatar'
+import { PicturePicker } from '@/components/PicturePicker'
 import { ShareLink } from '@/components/ShareLink'
 import { createTrip, getTrip, type NewTrip, saveMember } from '@/lib/api'
 import { shrinkAvatar } from '@/lib/avatar'
@@ -170,20 +170,8 @@ function PersonRow({ person, label, required = false, onChange, onRemove, onErro
   const id = useId()
   return (
     <div className="person">
-      <label className="pick" title="選大頭貼">
-        <Avatar memberId={person.key} name={person.name || '＋'} src={person.avatar} size={52} />
-        <span className="sr">{label.replace('的名字', '的大頭貼')}</span>
-        <input type="file" accept="image/*" onChange={async (e) => {
-          const file = e.target.files?.[0]
-          e.target.value = ''
-          if (!file) return
-          try {
-            onChange({ avatar: await shrinkAvatar(file) })
-          } catch {
-            onError('這張圖打不開，請換一張')
-          }
-        }} />
-      </label>
+      <PicturePicker memberId={person.key} name={person.name || '＋'} src={person.avatar}
+        label={label.replace('的名字', '的大頭貼')} onPick={(avatar) => onChange({ avatar })} onError={onError} />
       <div className="field">
         <label htmlFor={id}>{label}</label>
         <input id={id} value={person.name} onChange={(e) => onChange({ name: e.target.value })} maxLength={40} required={required} />

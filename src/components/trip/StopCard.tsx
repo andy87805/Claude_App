@@ -47,6 +47,11 @@ function Details({ id, timed: { stop, arrive, leave } }: { id: string; timed: Ti
     notify(`「${stop.name}」移到第 ${view.days.findIndex((d) => d.id === dayId) + 1} 天了`)
   }
 
+  const remove = () => {
+    dispatch({ t: 'stop.remove', id: stop.id })
+    notify(`「${stop.name}」刪除了，可以在「最近修改」復原`)
+  }
+
   return (
     <div className="details" id={id}>
       <dl>
@@ -85,7 +90,7 @@ function Details({ id, timed: { stop, arrive, leave } }: { id: string; timed: Ti
           </select>
         </label>
       </div>
-      <button type="button" className="btn" disabled={!editable} onClick={() => dispatch({ t: 'stop.remove', id: stop.id })}>刪除這個地點</button>
+      <button type="button" className="btn" disabled={!editable} onClick={remove}>刪除這個地點</button>
     </div>
   )
 }

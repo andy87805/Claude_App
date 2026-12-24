@@ -67,6 +67,15 @@ test('前端與伺服器結果一致', async () => {
   }
 })
 
+test('紀錄分得出換順序和移到別天', async () => {
+  const { get, send, day1, day2 } = await setup()
+  const x = add(day1, '安平古堡', 'a0')
+  await send(x)
+  await send({ t: 'stop.move', id: x.stop.id, dayId: day1, rank: 'a5' })
+  await send({ t: 'stop.move', id: x.stop.id, dayId: day2, rank: 'a5' })
+  expect((await get()).changes.map((c) => c.sameDay)).toEqual([false, true, false])
+})
+
 test('兩人同時改不同欄位，都保留', async () => {
   const { a, b, get, send, day1 } = await setup()
   const x = add(day1, '安平古堡', 'a0')
