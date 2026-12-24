@@ -105,10 +105,12 @@ export async function expectNoSideScroll(page: Page) {
   expect(small, '按鈕至少 44px').toEqual([])
 }
 
+/** 加地點，不選位置 */
 export async function addStops(page: Page, ...names: string[]) {
   for (const name of names) {
     await page.getByLabel('加一個地點').fill(name)
     await page.getByLabel('加一個地點').press('Enter')
+    await page.getByRole('dialog').getByRole('button', { name: '只加名稱' }).click()
     await expect(card(page, name)).toBeVisible()
   }
 }
@@ -117,6 +119,21 @@ export async function addStops(page: Page, ...names: string[]) {
 export const card = (page: Page, name: string) => page.getByRole('listitem', { name, exact: true })
 export const openCard = (page: Page, name: string) => card(page, name).getByRole('button', { name: /詳細/ }).click()
 export const order = (page: Page) => page.getByTestId('stop-name').allTextContents()
+
+/** 加地點，選清單的第一個 */
+export async function pickStops(page: Page, ...names: string[]) {
+  for (const name of names) {
+    await page.getByLabel('加一個地點').fill(name)
+    await page.getByLabel('加一個地點').press('Enter')
+    const box = page.getByRole('dialog')
+    await box.getByRole('list', { name: '搜尋結果' }).getByRole('button').first().click({ timeout: 15_000 })
+    await box.getByRole('button', { name: '加入行程' }).click()
+    await expect(card(page, name)).toBeVisible()
+  }
+}
+
+/** 「最近修改」平常收起來 */
+export const openChanges = (page: Page) => page.getByRole('button', { name: '最近修改' }).click()
 
 /** 展開當天的標題、城市、出發時間、主要交通 */
 export const openDay = (page: Page) => page.getByRole('button', { name: '當天設定' }).click()

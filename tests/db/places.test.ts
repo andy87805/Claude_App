@@ -68,3 +68,24 @@ test('不在旅程裡的人不能標；座標不合理會被拒絕', async () =>
   expect(await place(a, tripId, other.stop, [23, 120], true)).toBe(false)
   expect(await spot()).toEqual([null, null, false])
 })
+
+test('加地點時就選好位置：一次存好，不會被查到的蓋掉；復原再加回來也還在', async () => {
+  const { a, b, guest, tripId, stop } = await start()
+  const add = (at: unknown, id = crypto.randomUUID()) =>
+    send(a, tripId, { t: 'stop.add', stop: { id, dayId: stop.dayId, rank: 'b0', name: 'Xpark', placeId: null, stayMin: 60, fixedMin: null, sticker: 'aquarium', note: '' }, at } as Op).then(() => id)
+  const id = await add({ lat: 25.0172, lon: 121.2141, pinned: false })
+  const mine = async (u = a) => (await read(u, tripId)).stops.find((s) => s.id === id)!
+  expect(await mine(guest)).toMatchObject({ name: 'Xpark', lat: 25.0172, lon: 121.2141, pinned: false })
+  expect(await place(b, tripId, await mine(), [24.8, 121])).toBe(false)
+  // 重新挑一個：蓋掉舊的，但還是用名稱開 Google 地圖
+  expect(await call<boolean>(b, 'place_stop', { p_trip: tripId, p_stop: id, p_name: 'Xpark', p_lat: 25.1, p_lon: 121.3, p_pinned: false, p_replace: true })).toBe(true)
+  expect(await mine()).toMatchObject({ lat: 25.1, lon: 121.3, pinned: false })
+  const added = (await read(a, tripId)).changes[0]!
+  await call(a, 'undo_change', { p_trip: tripId, p_change: added.id, p_id: crypto.randomUUID(), p_force: false })
+  await call(a, 'undo_change', { p_trip: tripId, p_change: (await read(a, tripId)).changes[0]!.id, p_id: crypto.randomUUID(), p_force: false })
+  expect(await mine()).toMatchObject({ deleted: false, lat: 25.1, lon: 121.3 })
+  for (const at of [{ lat: 91, lon: 0, pinned: false }, { lat: 1, pinned: false }, { lat: '1', lon: 1, pinned: false }, { lat: 1, lon: 1 }, { lat: 1, lon: 1, pinned: false, x: 1 }, 'x']) {
+    await expect(add(at)).rejects.toThrow('invalid_input')
+  }
+  expect((await read(a, tripId)).stops).toHaveLength(2)
+})

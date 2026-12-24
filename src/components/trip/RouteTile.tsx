@@ -5,27 +5,27 @@ import { dayUrls, placeUrl } from '@/lib/gmaps'
 import { travelText } from '@/lib/road'
 import type { Timed } from '@/lib/schedule'
 import type { Day, Stop } from '@/lib/types'
-import { usePlaces } from '@/lib/usePlaces'
+import type { Spot } from '@/lib/places'
+import { spotOf } from '@/lib/useNear'
 import { useTurn } from '@/lib/useTurn'
 import { useTripContext } from './context'
 import { DayMap, type Pin } from './DayMap'
-import { PlacePicker } from './PlacePicker'
+import { StopPlacer } from './PlacePicker'
 import { TrafficPanel } from './TrafficPanel'
 
 /** 今天路線：每一站在地圖上的實際位置 */
-export function RouteTile({ day, timed }: { day: Day; timed: Timed[] }) {
+export function RouteTile({ day, timed, near }: { day: Day; timed: Timed[]; near: Spot | null }) {
   const { editable } = useTripContext()
   const tile = useTurn<HTMLElement>(day.id, 80)
   const stops = timed.map((t) => t.stop)
-  const { spots, busy, near } = usePlaces(day, stops)
   const [big, setBig] = useState(false)
   const [placing, setPlacing] = useState<Stop | null>(null)
   const urls = dayUrls(stops, day.mode)
   const pins = stops.flatMap((s, i): Pin[] => {
-    const spot = spots[s.id]
+    const spot = spotOf(s)
     return spot ? [{ id: s.id, name: s.name, sticker: s.sticker, number: i + 1, lat: spot.lat, lon: spot.lon, url: placeUrl(s) }] : []
   })
-  const lost = stops.filter((s) => !spots[s.id] && !busy.includes(s.id))
+  const lost = stops.filter((s) => !spotOf(s))
 
   return (
     <section className="tile route" ref={tile} aria-label="今天路線">
@@ -38,11 +38,10 @@ export function RouteTile({ day, timed }: { day: Day; timed: Timed[] }) {
         <DayMap pins={pins} near={near} />
       )}
       {pins.length > 0 && <p className="note">點地圖上的景點，會打開 Google 地圖。{pins.length > 1 && '虛線是順序，不是實際走的路。'}</p>}
-      {busy.length > 0 && <p className="note" role="status">正在找位置…</p>}
       {lost.map((s) => (
         <div key={s.id} className="lost">
-          <p>地圖上找不到「{s.name}」</p>
-          <button type="button" className="btn" disabled={!editable} aria-label={`標出${s.name}的位置`} onClick={() => setPlacing(s)}>標出位置</button>
+          <p>「{s.name}」還沒標位置</p>
+          <button type="button" className="btn" disabled={!editable} aria-label={`標出${s.name}的位置`} onClick={() => setPlacing(s)}>選位置</button>
         </div>
       ))}
       <div className="row tools">
@@ -60,7 +59,7 @@ export function RouteTile({ day, timed }: { day: Day; timed: Timed[] }) {
           <DayMap lively pins={pins} near={near} />
         </Sheet>
       )}
-      {placing && <PlacePicker stop={placing} near={near} onClose={() => setPlacing(null)} />}
+      {placing && <StopPlacer stop={placing} onClose={() => setPlacing(null)} />}
     </section>
   )
 }

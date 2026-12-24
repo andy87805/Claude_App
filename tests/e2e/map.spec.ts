@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { addStops, card, expect, expectNoSideScroll, joinAs, makeTrip, openCard, order, taiwan, test } from './helpers'
+import { addStops, card, expect, expectNoSideScroll, joinAs, makeTrip, openCard, order, pickStops, taiwan, test } from './helpers'
 
 const PLACES: Record<string, [number, number]> = { 安平古堡: [23.0016, 120.1606], 赤崁樓: [22.9975, 120.2025], 花園夜市: [23.0115, 120.2] }
 const TILE = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkqPr/HwAEOQKAZ1x9AAAAAABJRU5ErkJggg==', 'base64')
@@ -24,13 +24,12 @@ const labels = (p: Page) => pins(p).evaluateAll((l) => l.map((e) => e.getAttribu
 
 test('景點顯示在地圖的實際位置，點了開 Google 地圖；家人直接看到，不用再查', async ({ phone }) => {
   const [a, b] = [await phone(), await phone({ width: 1280, height: 900 })]
-  const [asked, askedB] = [await serve(a), await serve(b)]
+  const askedB = (await serve(a), await serve(b))
   const { family } = await makeTrip(a, { name: '台南行' })
   await expect(route(a)).toHaveCount(0)
-  await addStops(a, '安平古堡', '赤崁樓', '花園夜市')
+  await pickStops(a, '安平古堡', '赤崁樓', '花園夜市')
   await expect(pins(a)).toHaveCount(3, { timeout: 15_000 })
   expect(await labels(a)).toEqual(['第 1 站 安平古堡', '第 2 站 赤崁樓', '第 3 站 花園夜市'])
-  expect([...asked].sort()).toEqual(Object.keys(PLACES).sort())
   // 花園夜市在赤崁樓北邊，安平古堡在西邊
   const at = async (name: RegExp) => (await route(a).getByRole('link', { name }).boundingBox())!
   const [fort, tower, market] = [await at(/安平/), await at(/赤崁/), await at(/花園/)]
@@ -56,7 +55,7 @@ test('景點顯示在地圖的實際位置，點了開 Google 地圖；家人直
   await card(a, '花園夜市').getByLabel('名稱').fill('外婆家')
   await card(a, '花園夜市').getByLabel('名稱').blur()
   await expect(pins(b)).toHaveCount(2)
-  await expect(route(a)).toContainText('地圖上找不到「外婆家」', { timeout: 15_000 })
+  await expect(route(a)).toContainText('「外婆家」還沒標位置', { timeout: 15_000 })
 })
 
 test('找不到的地點可以搜尋後自己標，家人也看得到；放大的地圖可以拖', async ({ phone }) => {
@@ -65,7 +64,11 @@ test('找不到的地點可以搜尋後自己標，家人也看得到；放大�
   await serve(b)
   const { family } = await makeTrip(a, { name: '台南行' })
   await joinAs(b, family, '乙')
-  await addStops(a, '外婆家')
+  await addStops(a, '外婆家', '赤崁樓')
+  // 只加名稱：不會自己亂猜位置
+  await a.waitForTimeout(1500)
+  await expect(pins(a)).toHaveCount(0)
+  await expect(route(a)).toContainText('「赤崁樓」還沒標位置')
   await a.getByRole('button', { name: '標出外婆家的位置' }).click({ timeout: 15_000 })
   const box = a.getByRole('dialog', { name: '「外婆家」在哪裡？' })
   await box.getByLabel('搜尋地點或地址').fill('沒有這裡')
@@ -79,10 +82,22 @@ test('找不到的地點可以搜尋後自己標，家人也看得到；放大�
   await expect(box).toBeHidden()
   await expect(pins(a)).toHaveCount(1)
   await expect(pins(b)).toHaveCount(1)
-  // 自己標的，Google 地圖用座標打開
+  // 從清單選的，用名稱打開；拖動地圖自己對準的，用座標打開
+  expect(new URL((await pins(b).getAttribute('href'))!).searchParams.get('query')).toBe('外婆家')
+  await openCard(a, '外婆家')
+  await card(a, '外婆家').getByRole('button', { name: '改地圖上的位置' }).click()
+  const map = (await box.getByRole('group', { name: /拖動/ }).boundingBox())!
+  await a.mouse.move(map.x + 120, map.y + 120)
+  await a.mouse.down()
+  await a.mouse.move(map.x + 125, map.y + 160, { steps: 8 })
+  await a.mouse.up()
+  await expect(box.getByRole('status')).toContainText('圖釘尖端')
+  await box.getByRole('button', { name: '放在這裡' }).click()
+  await expect(box).toBeHidden()
+  await expect(pins(b)).toHaveAttribute('href', /query=22\.\d+/)
   const [lat, lon] = new URL((await pins(b).getAttribute('href'))!).searchParams.get('query')!.split(',').map(Number)
-  expect(lat).toBeCloseTo(22.9975, 3)
-  expect(lon).toBeCloseTo(120.2025, 3)
+  expect(lat).toBeCloseTo(22.998, 2)
+  expect(lon).toBeCloseTo(120.2025, 2)
 
   await a.getByRole('button', { name: '放大地圖' }).click()
   const big = a.getByRole('dialog', { name: '今天路線' })
@@ -104,12 +119,66 @@ test('找不到的地點可以搜尋後自己標，家人也看得到；放大�
   await expect(big).toBeHidden()
 })
 
+test('加地點時先選是哪一個：空格寫法也找得到，同名的看地址選，家人直接看到正確位置', async ({ phone }) => {
+  const [a, b] = [await phone({ width: 360 }), await phone()]
+  const row = (name: string, lat: number, lon: number, where: string) => ({ name, lat: String(lat), lon: String(lon), importance: 0.05, display_name: `${name}, ${where}, 臺灣` })
+  const found: Record<string, unknown[]> = {
+    'X park': [row('竹科X基地 Park', 24.8086, 120.9915, '東區, 新竹市')],
+    Xpark: [row('Xpark', 25.0172, 121.2141, '春德路, 中壢區, 桃園市')],
+    度小月: [row('度小月', 22.9922, 120.2, '中正路, 中西區, 臺南市'), row('度小月', 25.0416, 121.5535, '忠孝東路, 大安區, 臺北市')],
+  }
+  for (const p of [a, b]) await p.context().route(/openstreetmap\.org/, (r) => {
+    const url = new URL(r.request().url())
+    return url.hostname.startsWith('tile') ? r.fulfill({ contentType: 'image/png', body: TILE }) : r.fulfill({ json: found[url.searchParams.get('q')!] ?? [], headers: { 'access-control-allow-origin': '*' } })
+  })
+  const { family } = await makeTrip(a, { name: '桃園行' })
+  await joinAs(b, family, '乙')
+  const field = a.getByLabel('加一個地點')
+  const ask = async (name: string) => {
+    await field.fill(name)
+    await field.press('Enter')
+    return a.getByRole('dialog', { name: `要加哪一個「${name}」？` })
+  }
+  let box = await ask('X park')
+  await expect(box.getByRole('button', { name: '加入行程' })).toBeDisabled()
+  const right = box.getByRole('button', { name: /^Xpark.*桃園市中壢區/ })
+  await expect(right).toBeVisible({ timeout: 15_000 })
+  await expect(box.getByRole('list', { name: '搜尋結果' }).getByRole('listitem')).toHaveCount(1)
+  // 關掉就不加，打的字還在
+  await box.getByRole('button', { name: '關閉' }).click()
+  await expect(field).toHaveValue('X park')
+  expect(await order(a)).toEqual([])
+  box = await ask('X park')
+  await right.click({ timeout: 15_000 })
+  await expect(right).toHaveAttribute('aria-pressed', 'true')
+  await expectNoSideScroll(a)
+  await box.getByRole('button', { name: '加入行程' }).click()
+  await expect(field).toHaveValue('')
+  await expect(pins(b)).toHaveCount(1)
+  // 只有一個叫這個名字，Google 地圖用名稱打開才有店家資料
+  const query = async (name: RegExp) => new URL((await route(b).getByRole('link', { name }).getAttribute('href'))!).searchParams.get('query')
+  expect(await query(/X park/)).toBe('X park')
+
+  box = await ask('度小月')
+  await box.getByRole('button', { name: /臺南市中西區.*離X park \d+ 公里/ }).click({ timeout: 15_000 })
+  await box.getByRole('button', { name: '加入行程' }).click()
+  await expect(pins(b)).toHaveCount(2)
+  expect(await query(/度小月/)).toBe('22.9922,120.2')
+
+  // 標錯的可以重新選
+  await openCard(b, '度小月')
+  await card(b, '度小月').getByRole('button', { name: '改地圖上的位置' }).click()
+  await b.getByRole('button', { name: /臺北市大安區/ }).click({ timeout: 15_000 })
+  await b.getByRole('button', { name: '放在這裡' }).click()
+  await expect.poll(() => a.evaluate(() => [...document.querySelectorAll<HTMLAnchorElement>('.route .spot a')].map((l) => new URL(l.href).searchParams.get('query')))).toContain('25.0416,121.5535')
+})
+
 test('按了才查路況；結果可以一次填進行程', async ({ phone }) => {
   const a = await phone({ width: 360 })
   await serve(a)
   let asked = 0
   await makeTrip(a, { name: '台南行' })
-  await addStops(a, '安平古堡', '赤崁樓', '花園夜市')
+  await pickStops(a, '安平古堡', '赤崁樓', '花園夜市')
   await expect(pins(a)).toHaveCount(3, { timeout: 15_000 })
   const button = a.getByRole('button', { name: '查路況和開車時間' })
   // 沒有設定金鑰的伺服器：說清楚還不能用

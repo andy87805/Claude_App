@@ -18,19 +18,22 @@ import { rankAt } from '@/lib/rank'
 import { schedule } from '@/lib/schedule'
 import { guessSticker } from '@/lib/stickers'
 import { dateText, toTime } from '@/lib/text'
-import type { Member, Trip } from '@/lib/types'
+import type { At, Member, Trip } from '@/lib/types'
 import { useFaces } from '@/lib/useFaces'
 import { useNews } from '@/lib/useNews'
 import { useTrip } from '@/lib/useTrip'
 import { useTurn } from '@/lib/useTurn'
 import { useWeather } from '@/lib/useWeather'
+import { spotOf, useNear } from '@/lib/useNear'
 import { AddField } from './AddField'
 import { TripContext, type TripContextValue } from './context'
 import { DayHeader } from './DayHeader'
 import { DayTabs } from './DayTabs'
 import { HeroTile } from './HeroTile'
 import { PackPage } from './PackPage'
+import { Backdrop, Landmarks } from './Backdrop'
 import { PassportTile } from './PassportTile'
+import { PlacePicker } from './PlacePicker'
 import { RecentChanges } from './RecentChanges'
 import { RouteTile } from './RouteTile'
 import { StatusBanner } from './StatusBanner'
@@ -127,14 +130,28 @@ function Loaded({ context }: { context: TripContextValue }) {
   const stops = dayStops(view, day.id)
   const timed = schedule(day, stops, view.legs)
 
-  const add = (name: string) =>
+  const add = (name: string, at?: At) =>
     dispatch({
-      t: 'stop.add',
+      t: 'stop.add', at,
       stop: {
         id: crypto.randomUUID(), dayId: day.id, rank: rankAt(stops, stops.length), name,
         placeId: null, stayMin: 60, fixedMin: null, sticker: guessSticker(name), note: '',
       },
     })
+
+  // 加地點時先選好是哪一個，才不會標到同名的地方
+  const [adding, setAdding] = useState<{ name: string; done(added: boolean): void } | null>(null)
+  const finish = (at?: At) => {
+    add(adding!.name, at)
+    adding!.done(true)
+    setAdding(null)
+  }
+  const cancel = () => {
+    adding?.done(false)
+    setAdding(null)
+  }
+  const before = stops.map(spotOf).findLast(Boolean) ?? null
+  const near = useNear(day.id, stops) ?? null
 
   const weather = useWeather(view)
   const news = useNews(view, status === 'live')
@@ -166,41 +183,48 @@ function Loaded({ context }: { context: TripContextValue }) {
   }
 
   return (
-    <main className={packing ? 'grid packing' : 'grid'}>
-      <header className="head">
-        <Link className="round" href="/" aria-label="回到旅程列表"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" /></svg></Link>
-        <h1>{view.trip.name}</h1>
-        <StatusBanner />
-        <WhoTile />
-      </header>
-      {packing
-        ? <FlipBoard title="打包行李" message={view.members.some((m) => m.id === view.me) ? packBoard(packOf(view, view.me)) : '看看大家的行李'} spoken="" />
-        : <FlipBoard title={day.title || day.city || view.trip.name}
-            message={headline ? shortNews(headline, view) : `第${dayIndex + 1}天 ${toTime(day.startMin)}出發`}
-            spoken={headline ? describe(headline, view) : ''} />}
-      {packing ? <PackPage rainy={weather.rainy} /> : (
-        <>
-          <HeroTile day={day} timed={timed} sky={weather.info[day.id]!.day?.sky ?? 'sun'} />
-          <WeatherTile info={weather.info[day.id]!} />
-          <section className="tile stack list" ref={listTile}>
-            <header className="list-head">
-              <div>
-                <h2>{title}</h2>
-                <p>{dateText(day.date)}</p>
-              </div>
-              <button type="button" className="btn" aria-expanded={editDay} aria-controls={dayPanel} onClick={() => setEditDay(!editDay)}>當天設定</button>
-            </header>
-            {editDay && <DayHeader key={`head ${day.id}`} id={dayPanel} day={day} />}
-            <StopList key={`list ${day.id}`} day={day} stops={stops} timed={timed} openId={openId} onOpen={setOpenId} badge={badge} />
-            <AddField label="加一個地點" placeholder="例如：安平古堡" onAdd={add} disabled={!editable} />
-          </section>
-          {timed.length > 0 && <RouteTile day={day} timed={timed} />}
-          <PassportTile onPick={(stop) => pick(stop.id, stop.dayId)} />
-          <RecentChanges />
-          <TripSettings open={settings} onToggle={setSettings} />
-        </>
-      )}
-      <DayTabs days={view.days} current={packing ? null : day.id} onSelect={chooseDay} onPack={() => turnTo(true)} />
-    </main>
+    <Backdrop tz={view.trip.tz}>
+      <main className={packing ? 'grid packing' : 'grid'}>
+        <header className="head">
+          <Link className="round" href="/" aria-label="回到旅程列表"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" /></svg></Link>
+          <h1>{view.trip.name}</h1>
+          <StatusBanner />
+          <WhoTile />
+          <Landmarks tz={view.trip.tz} />
+        </header>
+        {packing
+          ? <FlipBoard title="打包行李" message={view.members.some((m) => m.id === view.me) ? packBoard(packOf(view, view.me)) : '看看大家的行李'} spoken="" />
+          : <FlipBoard title={day.title || day.city || view.trip.name}
+              message={headline ? shortNews(headline, view) : `第${dayIndex + 1}天 ${toTime(day.startMin)}出發`}
+              spoken={headline ? describe(headline, view) : ''} />}
+        {packing ? <PackPage rainy={weather.rainy} /> : (
+          <>
+            <HeroTile day={day} timed={timed} sky={weather.info[day.id]!.day?.sky ?? 'sun'} />
+            <WeatherTile info={weather.info[day.id]!} />
+            <section className="tile stack list" ref={listTile}>
+              <header className="list-head">
+                <div>
+                  <h2>{title}</h2>
+                  <p>{dateText(day.date)}</p>
+                </div>
+                <button type="button" className="btn" aria-expanded={editDay} aria-controls={dayPanel} onClick={() => setEditDay(!editDay)}>當天設定</button>
+              </header>
+              {editDay && <DayHeader key={`head ${day.id}`} id={dayPanel} day={day} />}
+              <StopList key={`list ${day.id}`} day={day} stops={stops} timed={timed} openId={openId} onOpen={setOpenId} badge={badge} />
+              <AddField label="加一個地點" placeholder="例如：安平古堡" onAdd={(name) => new Promise((done) => setAdding({ name, done }))} disabled={!editable} />
+              {adding && (
+                <PlacePicker title={`要加哪一個「${adding.name}」？`} name={adding.name} sticker={guessSticker(adding.name)} near={near} from={before} action="加入行程"
+                  onPick={(at) => finish(at)} onSkip={() => finish()} onClose={cancel} />
+              )}
+            </section>
+            {timed.length > 0 && <RouteTile day={day} timed={timed} near={near} />}
+            <PassportTile onPick={(stop) => pick(stop.id, stop.dayId)} />
+            <RecentChanges />
+            <TripSettings open={settings} onToggle={setSettings} />
+          </>
+        )}
+        <DayTabs days={view.days} current={packing ? null : day.id} onSelect={chooseDay} onPack={() => turnTo(true)} />
+      </main>
+    </Backdrop>
   )
 }

@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { addStops, card, expect, expectNoSideScroll, joinAs, makeTrip, openCard, order, test } from './helpers'
+import { addStops, card, expect, expectNoSideScroll, joinAs, makeTrip, openCard, order, test, openChanges } from './helpers'
 
 type Phone = (opts?: { width?: number; height?: number }) => Promise<Page>
 
@@ -21,6 +21,8 @@ test('甲新增地點，乙 2 秒內看到', async ({ phone }) => {
   const { a, b } = await two(phone)
   await addStops(a, '安平古堡')
   await expect(card(b, '安平古堡')).toBeVisible({ timeout: 2000 })
+  await expect(changes(b).getByText('甲加了「安平古堡」')).toHaveCount(0) // 平常收起來
+  await openChanges(b)
   await expect(changes(b).getByText('甲加了「安平古堡」')).toBeVisible()
 })
 
@@ -48,6 +50,7 @@ test('乙刪除地點，甲從最近修改復原，兩邊都回來', async ({ ph
   await openCard(b, '安平古堡')
   await card(b, '安平古堡').getByRole('button', { name: '刪除這個地點' }).click()
   await expect(card(a, '安平古堡')).toBeHidden()
+  await openChanges(a)
   await changes(a).getByRole('listitem').filter({ hasText: '乙刪除了「安平古堡」' }).getByRole('button', { name: '復原' }).click()
   await expect(card(a, '安平古堡')).toBeVisible()
   await expect(card(b, '安平古堡')).toBeVisible()
@@ -65,6 +68,7 @@ test('復原後來又被改過的項目，先跳出確認', async ({ phone }) =>
   await stay(b).selectOption('120')
   await expect(stay(a)).toHaveValue('120')
   const undo = () => changes(a).getByRole('listitem').filter({ hasText: '停留改成 1 小時 30 分' }).getByRole('button', { name: '復原' }).click()
+  await openChanges(a)
   await undo()
   await confirm(a, '取消')
   await expect(stay(a)).toHaveValue('120')
@@ -105,6 +109,7 @@ for (const width of [360, 390, 1280])
     const long = 'W'.repeat(40)
     await makeTrip(a, { me: long, others: ['很長的名字'.repeat(8), '丙'] })
     await addStops(a, long)
+    await openChanges(a)
     await openSettings(a)
     await expect(settings(a).getByRole('button', { name: '刪除旅程' })).toBeVisible()
     await expectNoSideScroll(a)

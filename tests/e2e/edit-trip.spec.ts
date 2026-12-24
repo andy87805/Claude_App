@@ -1,5 +1,6 @@
+import { LANDMARKS } from '../../src/art/landmarks'
 import type { Page } from '@playwright/test'
-import { addStops, expect, expectNoSideScroll, joinAs, makeTrip, order, taiwan, test } from './helpers'
+import { addStops, expect, expectNoSideScroll, joinAs, makeTrip, order, taiwan, test, openChanges } from './helpers'
 
 const settings = async (page: Page) => {
   await page.getByRole('button', { name: '旅程設定' }).click()
@@ -12,13 +13,18 @@ test('家人改名稱和時區，建立者馬上看到；最近修改有寫、�
   const [a, b] = [await phone(), await phone()]
   const { family } = await makeTrip(a)
   await joinAs(b, family, '乙')
+  const bar = a.locator('meta[name="theme-color"]')
+  await expect(bar).toHaveAttribute('content', LANDMARKS['Asia/Taipei']!.sky)
   const form = await settings(b)
   await expect(form.getByRole('button', { name: '儲存' })).toBeDisabled()
   await form.getByLabel('旅程名稱').fill('東京五天')
   await form.getByLabel('去哪裡').selectOption({ label: '日本' })
   await form.getByRole('button', { name: '儲存' }).click()
   await expect(a.getByRole('heading', { level: 1, name: '東京五天' })).toBeVisible()
+  // 背景換成那個國家的
+  await expect(bar).toHaveAttribute('content', LANDMARKS['Asia/Tokyo']!.sky)
   await expect(form.getByRole('button', { name: '儲存' })).toBeDisabled()
+  await openChanges(a)
   const change = a.getByRole('region', { name: '最近修改' }).getByRole('listitem').first()
   await expect(change).toContainText('乙改了旅程的名稱、時區')
   await expect(change.getByRole('button', { name: '復原' })).toHaveCount(0)

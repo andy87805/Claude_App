@@ -1,6 +1,5 @@
-// @vitest-environment jsdom
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
-import { distanceKm, findPlace, parseHits, searchPlaces } from '@/lib/geo'
+import { distanceKm, parseHits, searchPlaces, unique } from '@/lib/geo'
 
 const TAINAN = { name: '台南', lat: 22.99, lon: 120.21 }
 const row = (name: string, lat: number, lon: number, importance = 0.05, address = '中西區, 臺南市, 700, 臺灣') =>
@@ -12,7 +11,6 @@ let answers: (unknown[] | number)[]
 beforeAll(() => void vi.useFakeTimers().setTimerTickMode('nextTimerAsync'))
 afterAll(() => void vi.useRealTimers())
 beforeEach(() => {
-  localStorage.clear()
   asked = []
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
     asked.push(new URL(url))
@@ -21,63 +19,47 @@ beforeEach(() => {
   }))
 })
 afterEach(() => void vi.unstubAllGlobals())
-const find = async (name: string, near: typeof TAINAN | null = TAINAN) => {
-  const spot = await findPlace(name, 'Asia/Taipei', near)
-  return spot && [spot.lat, spot.lon]
-}
+const names = async (name: string, near: typeof TAINAN | null = TAINAN) => (await searchPlaces(name, 'Asia/Taipei', near)).map((h) => h.name)
+const queries = () => asked.map((u) => u.searchParams.get('q'))
 
-test('同名的挑離城市近的；明顯有名的優先', async () => {
-  answers = [[row('神農街', 22.65, 120.42), row('神農街', 22.9978, 120.196)]]
-  expect(await find('神農街')).toEqual([22.9978, 120.196])
-  answers = [[row('奇美', 22.99, 120.2, 0.01), row('奇美博物館', 22.934, 120.226, 0.4)]]
-  expect(await find('奇美')).toEqual([22.934, 120.226])
-})
-
-test('附近沒有時查全國，夠有名才相信', async () => {
-  answers = [[], [row('台北車站', 25.048, 121.517, 0.5)]]
-  expect(await find('台北車站')).toEqual([25.048, 121.517])
-  expect([asked[0]!.searchParams.get('bounded'), asked[1]!.searchParams.get('countrycodes')]).toEqual(['1', 'tw'])
-  answers = [[], [row('外婆家', 25, 121, 0.05)]]
-  expect(await find('外婆家')).toBeNull()
-})
-
-test('不知道城市時，只有一個答案才相信', async () => {
-  answers = [[row('度小月', 25, 121), row('度小月', 23, 120)]]
-  expect(await find('度小月', null)).toBeNull()
-  answers = [[row('四草綠色隧道', 23.02, 120.13)]]
-  expect(await find('四草綠色隧道', null)).toEqual([23.02, 120.13])
-})
-
-test('同一個地方只查一次；查不到的一天後才再查；括號裡的字不拿去查', async () => {
-  answers = [[row('林百貨', 22.99, 120.2)]]
-  await Promise.all([find('林百貨（集合）'), find('林百貨（集合）')])
-  await find('林百貨（集合）')
-  expect(asked.map((u) => u.searchParams.get('q'))).toEqual(['林百貨'])
-  answers = [[], [], [], []]
-  await find('不存在')
-  await find('不存在')
-  expect(asked).toHaveLength(3)
-  vi.setSystemTime(Date.now() + 25 * 3600_000)
-  await find('不存在')
-  expect(asked).toHaveLength(5)
-})
-
-test('對方暫時出錯會再試一次；還是不行就是失敗，不會記成找不到', async () => {
+test('對方暫時出錯會再試一次；還是不行就是失敗，不會說成找不到', async () => {
   answers = [503, [row('安平古堡', 23, 120.16)]]
-  expect(await find('安平古堡')).toEqual([23, 120.16])
+  expect(await names('安平古堡', null)).toEqual(['安平古堡'])
   answers = [503, 503]
-  await expect(find('赤崁樓')).rejects.toThrow('geo 503')
-  answers = [[row('赤崁樓', 22.997, 120.2)]]
-  expect(await find('赤崁樓')).toEqual([22.997, 120.2])
+  await expect(names('赤崁樓')).rejects.toThrow('geo 503')
 })
 
-test('每次查詢至少隔一秒', async () => {
-  answers = [[row('甲', 23, 120.2)], [row('乙', 23, 120.2)]]
+test('每次查詢至少隔一秒；括號裡的字不拿去查', async () => {
   const when: number[] = []
+  answers = []
   const inner = fetch
   vi.stubGlobal('fetch', (url: string) => (when.push(Date.now()), inner(url)))
-  await Promise.all([find('甲地'), find('乙地')])
+  await Promise.all([names('林百貨（集合）', null), names('乙地', null)])
   expect(when[1]! - when[0]!).toBeGreaterThanOrEqual(1000)
+  expect(queries()).toEqual(['林百貨', '乙地'])
+})
+
+test('有空格的連起來再查，不列不相干的；同名的排前面', async () => {
+  const junk = row('竹科X基地 Park', 24.8, 120.99, 0.4)
+  const parts: string[][] = []
+  answers = [[junk], [row('Xpark', 25.017, 121.214)], []]
+  expect((await searchPlaces('X park', 'Asia/Taipei', TAINAN, (l) => parts.push(l.map((h) => h.name)))).map((h) => h.name)).toEqual(['Xpark'])
+  expect(queries()).toEqual(['X park', 'Xpark', 'X park'])
+  expect(parts[0]).toEqual(['Xpark'])
+  // 多寫了字：只查第一段
+  answers = [[], [], [], [], [row('Xpark', 25.017, 121.214)]]
+  expect(await names('Xpark 水族館')).toEqual(['Xpark'])
+  // 查地址時名稱不會一樣，照列
+  answers = [[], [row('105', 25.017, 121.214)]]
+  expect(await names('春德路105號')).toEqual(['105'])
+  answers = [[row('奇美博物館', 22.934, 120.226, 0.4), row('奇美', 22.99, 120.2, 0.01), row('奇美醫院', 23.02, 120.22)]]
+  expect((await names('奇美'))[0]).toBe('奇美')
+})
+
+test('同名但不同地方才算分不清楚', () => {
+  const [a, near, far] = parseHits([row('度小月', 22.99, 120.2), row('度小月', 22.991, 120.2), row('度小月', 25, 121.5)])
+  expect(unique([a!, near!], a!)).toBe(true)
+  expect(unique([a!, far!], a!)).toBe(false)
 })
 
 test('自己搜尋時，附近的在前，也看得到其他地方的', async () => {

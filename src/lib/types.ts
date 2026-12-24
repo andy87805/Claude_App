@@ -38,7 +38,8 @@ export type Keep = 'order' | 'dates'
 
 /** 行程的修改，會列在「最近修改」 */
 export type TripOp =
-  | { t: 'stop.add'; stop: Omit<Stop, 'deleted' | 'lat' | 'lon' | 'pinned'> }
+  /** at 是加入時就選好的位置 */
+  | { t: 'stop.add'; stop: Omit<Stop, 'deleted' | 'lat' | 'lon' | 'pinned'>; at?: At }
   | { t: 'stop.update'; id: string; patch: StopPatch }
   | { t: 'stop.move'; id: string; dayId: string; rank: string }
   | { t: 'stop.remove'; id: string }
@@ -53,6 +54,9 @@ export type PackOp =
   | { t: 'pack.add'; id: string; name: string }
   | { t: 'pack.set'; id: string; done: boolean }
   | { t: 'pack.remove'; id: string }
+
+/** 地圖上的位置。pinned：自己對準的，或同名的有好幾個，Google 地圖要用座標打開才不會跑錯 */
+export type At = { lat: number; lon: number; pinned: boolean }
 
 export type Op = TripOp | PackOp
 

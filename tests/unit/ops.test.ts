@@ -7,6 +7,7 @@ const { deleted: _, ...fresh } = stop('n', 'a05')
 
 const cases: [Op, (s: Snapshot) => void][] = [
   [{ t: 'stop.add', stop: fresh }, (s) => expect(dayStops(s, 'd1').map((x) => x.id)).toEqual(['a', 'n', 'b'])],
+  [{ t: 'stop.add', stop: fresh, at: { lat: 25, lon: 121, pinned: false } }, (s) => expect(find(s, 'n')).toMatchObject({ lat: 25, lon: 121, pinned: false })],
   [
     { t: 'stop.update', id: 'a', patch: { note: '帶傘', fixedMin: 600 } },
     (s) => expect(find(s, 'a')).toEqual(stop('a', 'a0', { note: '帶傘', fixedMin: 600 })),

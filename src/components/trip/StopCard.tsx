@@ -5,7 +5,6 @@ import { DraftField } from '@/components/DraftField'
 import { draftKey } from '@/lib/drafts'
 import { placeUrl } from '@/lib/gmaps'
 import { canStamp } from '@/lib/next'
-import { knownPlace } from '@/lib/places'
 import { rankAt } from '@/lib/rank'
 import { dayStops } from '@/lib/ops'
 import { clock, type Timed } from '@/lib/schedule'
@@ -13,9 +12,8 @@ import { dayLabel, durationText, toMinutes, toTime } from '@/lib/text'
 import type { StopPatch } from '@/lib/types'
 import { usePause } from '@/lib/usePause'
 import { useToday } from '@/lib/useToday'
-import { cities } from '@/lib/weather'
 import { useTripContext } from './context'
-import { PlacePicker } from './PlacePicker'
+import { StopPlacer } from './PlacePicker'
 import { StampButton } from './StampButton'
 import { StickerPicker } from './StickerPicker'
 import type { Badge } from './useBadge'
@@ -56,8 +54,7 @@ function Details({ id, timed: { stop, arrive, leave } }: { id: string; timed: Ti
   const today = useToday(view.trip.tz)
   const paused = usePause(stop.stamped)
   const [placing, setPlacing] = useState(false)
-  const { days, trip } = view
-  const city = cities(days)[days.findIndex((d) => d.id === stop.dayId)]
+  const { days } = view
   const date = view.days.find((d) => d.id === stop.dayId)!.date
   const stays = STAYS.includes(stop.stayMin) ? STAYS : [...STAYS, stop.stayMin].sort((a, b) => a - b)
 
@@ -86,7 +83,7 @@ function Details({ id, timed: { stop, arrive, leave } }: { id: string; timed: Ti
       )}
       <a className="btn dark" href={placeUrl(stop)} target="_blank" rel="noopener noreferrer">用 Google 地圖打開</a>
       <button type="button" className="btn" disabled={!editable} onClick={() => setPlacing(true)}>{stop.lat == null ? '在地圖上標出位置' : '改地圖上的位置'}</button>
-      {placing && <PlacePicker stop={stop} near={knownPlace(city ?? trip.name, trip.tz)} onClose={() => setPlacing(false)} />}
+      {placing && <StopPlacer stop={stop} onClose={() => setPlacing(false)} />}
       <div className="pair">
         <label className="field">
           <span>停留</span>

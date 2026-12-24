@@ -6,17 +6,13 @@ export type Hit = Spot & { where: string; fame: number }
 
 type Row = { name?: string; display_name?: string; lat?: string; lon?: string; importance?: number }
 
-// 規定：每秒最多 1 次、結果要存起來、不能邊打字邊查、要標出處
+// 規定：每秒最多 1 次、不能邊打字邊查、要標出處；挑好的位置存進行程，不會每次重查
 // https://operations.osmfoundation.org/policies/nominatim/
 const SEARCH = 'https://nominatim.openstreetmap.org/search'
 const GAP_MS = 1100
 const TIMEOUT_MS = 10_000
-/** 查不到的，一天內不再查 */
-const MISS_MS = 24 * 60 * 60_000
 /** 在城市附近找：上下左右大約 50 公里 */
 const NEARBY = 0.5
-/** 不在附近時，夠有名才相信。例如「台北車站」 */
-const FAMOUS = 0.3
 
 export function distanceKm(a: Pick<Spot, 'lat' | 'lon'>, b: Pick<Spot, 'lat' | 'lon'>): number {
   const rad = Math.PI / 180
@@ -25,7 +21,7 @@ export function distanceKm(a: Pick<Spot, 'lat' | 'lon'>, b: Pick<Spot, 'lat' | '
 }
 
 /** 又有名又近的排前面：遠 40 公里，抵掉很有名和沒沒無聞的差別 */
-export const rank = (hits: Hit[], near: Spot | null): Hit[] => {
+const rank = (hits: Hit[], near: Spot | null): Hit[] => {
   const score = (h: Hit) => h.fame - (near ? distanceKm(h, near) / 40 : 0)
   return [...hits].sort((a, b) => score(b) - score(a))
 }
@@ -68,47 +64,45 @@ const nearby = (name: string, near: Spot) =>
   ask({ q: plain(name), bounded: '1', viewbox: [near.lon - NEARBY, near.lat + NEARBY, near.lon + NEARBY, near.lat - NEARBY].map((n) => n.toFixed(2)).join() })
 const anywhere = (name: string, tz: string) => ask({ q: plain(name), ...(COUNTRY[tz] && { countrycodes: COUNTRY[tz].toLowerCase() }) })
 
-/** 讓人自己挑：附近的在前，再來是全國的 */
-export async function searchPlaces(name: string, tz: string, near: Spot | null): Promise<Hit[]> {
-  const close = near ? rank(await nearby(name, near), near) : []
-  if (close.length >= 3) return close
-  const far = await anywhere(name, tz)
-  return [...close, ...far.filter((f) => close.every((c) => distanceKm(c, f) > 0.05))].slice(0, 6)
+/** 比對名稱用：不管大小寫、空格和符號，「X park」等於「Xpark」 */
+const norm = (text: string) => text.normalize('NFKC').toLowerCase().replaceAll('臺', '台').replace(/[^\p{L}\p{N}]/gu, '')
+const same = (h: Hit, name: string) => norm(h.name) === norm(plain(name))
+/** 其中一個包含另一個，例如「奇美」和「奇美博物館」。一個字不算 */
+const alike = (h: Hit, name: string) => {
+  const [a, b] = [norm(h.name), norm(plain(name))].sort((x, y) => x.length - y.length) as [string, string]
+  return a.length > 1 && b.includes(a)
+}
+/** 有空格的，連起來再查一次；還是沒有就只查第一段，例如「Xpark 水族館」 */
+const spellings = (name: string) => {
+  const words = plain(name).split(' ')
+  return words.length < 2 ? [plain(name)] : [plain(name), words.join(''), ...(words[0]!.length > 1 ? [words[0]!] : [])]
 }
 
-const asking = new Map<string, Promise<Spot | null>>()
-
-/** 自動找一個有把握的位置；沒把握就回傳 null，不要標錯。同一個地方正在查時不會再查一次 */
-export function findPlace(name: string, tz: string, near: Spot | null): Promise<Spot | null> {
-  const key = `place:${tz}:${near ? `${near.lat.toFixed(1)},${near.lon.toFixed(1)}` : ''}:${name}`
-  const job = asking.get(key) ?? find(key, name, tz, near).finally(() => asking.delete(key))
-  asking.set(key, job)
-  return job
+/** 同名的在前，再來是名稱像的；有像的就不列不相干的 */
+function tidy(hits: Hit[], name: string, near: Spot | null): Hit[] {
+  const some = hits.filter((h) => alike(h, name))
+  const list = rank(some.length > 0 ? some : hits, near)
+  const one = list.filter((h, i) => list.findIndex((o) => distanceKm(o, h) < 0.05) === i)
+  return [...one.filter((h) => same(h, name)), ...one.filter((h) => !same(h, name))].slice(0, 6)
 }
 
-async function find(key: string, name: string, tz: string, near: Spot | null): Promise<Spot | null> {
-  const saved = read(key)
-  if (saved && (saved.spot || Date.now() - saved.at < MISS_MS)) return saved.spot
-  let hit = near ? rank(await nearby(name, near), near)[0] : undefined
-  if (!hit) {
-    const far = await anywhere(name, tz)
-    const top = rank(far, null)[0]
-    // 沒有城市可以比對時，只有一個答案也可以相信
-    if (top && (top.fame >= FAMOUS || (!near && far.every((f) => distanceKm(f, top) < 5)))) hit = top
+/** 讓人自己挑。附近的先給 onPart，再加上全國的 */
+export async function searchPlaces(name: string, tz: string, near: Spot | null, onPart?: (hits: Hit[]) => void): Promise<Hit[]> {
+  let hits: Hit[] = []
+  const found = () => hits.some((h) => alike(h, name))
+  const add = (more: Hit[]) => {
+    hits = [...hits, ...more]
+    if (found()) onPart?.(tidy(hits, name, near))
   }
-  const spot = hit ? { name: hit.name, lat: hit.lat, lon: hit.lon } : null
-  try {
-    localStorage.setItem(key, JSON.stringify({ at: Date.now(), spot }))
-  } catch {
-    // 空間不足：下次再查一次就好
+  for (const q of near ? spellings(name).slice(0, 2) : []) {
+    if (!found()) add(await nearby(q, near!))
   }
-  return spot
+  if (tidy(hits, name, near).filter((h) => alike(h, name)).length >= 3) return tidy(hits, name, near)
+  for (const [i, q] of spellings(name).entries()) {
+    if (i === 0 || !found()) add(await anywhere(q, tz))
+  }
+  return tidy(hits, name, near)
 }
 
-function read(key: string): { at: number; spot: Spot | null } | null {
-  try {
-    return JSON.parse(localStorage.getItem(key) ?? 'null')
-  } catch {
-    return null
-  }
-}
+/** 只有一個地方叫這個名字（同一個地方可能有好幾筆） */
+export const unique = (hits: Hit[], hit: Hit): boolean => hits.every((h) => norm(h.name) !== norm(hit.name) || distanceKm(h, hit) < 1)

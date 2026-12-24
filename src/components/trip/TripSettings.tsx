@@ -13,6 +13,7 @@ import { errorText } from '@/lib/text'
 import type { SaveResult } from '@/lib/tripStore'
 import type { Member } from '@/lib/types'
 import { useTripContext } from './context'
+import { FoldHead } from './FoldHead'
 import { TripBasics } from './TripBasics'
 
 type Ask = { title: string; action: string; body: ReactNode; run(): Promise<unknown> }
@@ -27,13 +28,8 @@ export function TripSettings({ open, onToggle }: { open: boolean; onToggle(open:
     head.current!.scrollIntoView({ block: 'center', behavior: calm() ? 'auto' : 'smooth' })
   }
   return (
-    <section className={open ? 'tile setup open' : 'tile setup'} aria-label="旅程設定">
-      <h2>
-        <button type="button" ref={head} aria-expanded={open} aria-controls={panel} onClick={() => onToggle(!open)}>
-          旅程設定
-          <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M5 9l7 7 7-7" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
-        </button>
-      </h2>
+    <section className={open ? 'tile folds setup open' : 'tile folds setup'} aria-label="旅程設定">
+      <FoldHead title="旅程設定" open={open} panel={panel} onToggle={onToggle} ref={head} />
       {open && (
         <div className="stack" id={panel}>
           <Panel />

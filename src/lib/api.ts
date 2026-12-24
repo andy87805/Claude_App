@@ -1,7 +1,7 @@
 import { createClient, type RealtimeChannel, type SupabaseClient } from '@supabase/supabase-js'
 import { toApiError } from './apiError'
 import type { TrafficAnswer } from './traffic'
-import type { Op, Snapshot } from './types'
+import type { At, Op, Snapshot } from './types'
 
 export type TripSummary = { id: string; name: string; startDate: string; endDate: string }
 /** guests 是以前用這條連結加入過的客人 */
@@ -115,9 +115,9 @@ export const sendOp = (tripId: string, id: string, op: Op) => call<number>('appl
 export const undoChange = (tripId: string, changeId: string, id: string, force: boolean) =>
   call<number>('undo_change', { p_trip: tripId, p_change: changeId, p_id: id, p_force: force })
 
-/** 存地點在地圖上的位置。name 是查的時候的名稱；沒存（家人先存了、剛改名或刪除）時回傳 false */
-export const placeStop = (tripId: string, stop: { id: string; name: string }, at: { lat: number; lon: number }, pinned: boolean) =>
-  call<boolean>('place_stop', { p_trip: tripId, p_stop: stop.id, p_name: stop.name, p_lat: at.lat, p_lon: at.lon, p_pinned: pinned })
+/** 存地點在地圖上的位置。name 是查的時候的名稱；沒存（家人先存了、剛改名或刪除）時回傳 false。replace：蓋掉舊的 */
+export const placeStop = (tripId: string, stop: { id: string; name: string }, at: At, replace: boolean) =>
+  call<boolean>('place_stop', { p_trip: tripId, p_stop: stop.id, p_name: stop.name, p_lat: at.lat, p_lon: at.lon, p_pinned: at.pinned, p_replace: replace })
 
 /** 查當天每段開車要多久。由我們的伺服器去查，金鑰才不會外流 */
 export async function askTraffic(tripId: string, dayId: string): Promise<TrafficAnswer> {

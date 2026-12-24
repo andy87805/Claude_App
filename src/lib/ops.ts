@@ -19,7 +19,7 @@ export function applyOp(s: Snapshot, op: Op): Snapshot {
 
   switch (op.t) {
     case 'stop.add':
-      return s.stops.some((x) => x.id === op.stop.id) ? s : { ...s, stops: [...s.stops, { ...op.stop, stamped: false, lat: null, lon: null, pinned: false, deleted: false }] }
+      return s.stops.some((x) => x.id === op.stop.id) ? s : { ...s, stops: [...s.stops, { ...op.stop, stamped: false, lat: null, lon: null, pinned: false, ...op.at, deleted: false }] }
     case 'stop.update': {
       if (!alive(op.id)) return s
       // 改了名字就是別的地方，位置要重新找

@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { addStops, card, expect, expectNoSideScroll, joinAs, makeTrip, openCard, openDay, settled, order, setLeg, test } from './helpers'
+import { addStops, card, expect, expectNoSideScroll, joinAs, makeTrip, openCard, openDay, settled, order, setLeg, test, openChanges } from './helpers'
 
 const EIGHT = ['乙', '丙', '丁', '戊', '己', '庚', '辛']
 
@@ -160,6 +160,7 @@ test('乙改了地點：甲的看板說明，那張卡貼上乙的大頭貼', as
 test('乙連續改同一個地點，大頭貼只飛一次', async ({ phone }) => {
   const [a, b] = await pair(phone, { height: 1600 })
   await openCard(b, '安平古堡')
+  await openChanges(a)
   for (const label of ['30 分', '45 分', '1 小時 30 分']) {
     await card(b, '安平古堡').getByLabel('停留').selectOption({ label })
     await expect(a.getByRole('list').getByText(`停留改成 ${label}`).first()).toBeVisible()

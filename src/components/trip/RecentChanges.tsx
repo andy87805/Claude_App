@@ -1,13 +1,26 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { Avatar } from '@/components/Avatar'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { describe } from '@/lib/describe'
 import { whenText } from '@/lib/text'
 import { useTripContext } from './context'
+import { FoldHead } from './FoldHead'
 
 const FIRST = 5
 
+/** 最近的修改，平常收起來 */
 export function RecentChanges() {
+  const [open, setOpen] = useState(false)
+  const panel = useId()
+  return (
+    <section className={open ? 'tile folds changes-tile open' : 'tile folds changes-tile'} aria-label="最近修改">
+      <FoldHead title="最近修改" open={open} panel={panel} onToggle={setOpen} />
+      {open && <div className="stack" id={panel}><Changes /></div>}
+    </section>
+  )
+}
+
+function Changes() {
   const { view, undo, notify, editable, avatars } = useTripContext()
   const [all, setAll] = useState(false)
   const [conflict, setConflict] = useState<string | null>(null)
@@ -23,8 +36,7 @@ export function RecentChanges() {
   }
 
   return (
-    <section className="tile stack changes-tile" aria-label="最近修改">
-      <h2>最近修改</h2>
+    <>
       {shown.length === 0 && <p className="note">還沒有人改過行程。</p>}
       <ul className="changes">
         {shown.map((c) => (
@@ -50,6 +62,6 @@ export function RecentChanges() {
           <p>現在復原，會蓋掉後來的修改。</p>
         </ConfirmDialog>
       )}
-    </section>
+    </>
   )
 }
