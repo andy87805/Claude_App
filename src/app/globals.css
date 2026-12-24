@@ -436,14 +436,22 @@ button.who { width: 100%; height: 100%; }
 /* 票根的缺口。畫在底下那層，選到時的外框才不會被切掉 */
 .ticket::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: 16px; background: linear-gradient(to left, var(--end, var(--paper)) var(--stub), var(--paper) 0); mask: radial-gradient(circle at calc(100% - var(--stub)) 0, #0000 10px, #000 10.5px), radial-gradient(circle at calc(100% - var(--stub)) 100%, #0000 10px, #000 10.5px); mask-composite: intersect; }
 .ticket-main { display: grid; align-content: center; gap: 2px; padding: 12px 14px 12px 18px; }
-.ticket-main b { font-size: 19px; font-weight: 900; line-height: 1.25; }
+.ticket-name { display: flex; align-items: center; gap: 2px; }
+.ticket-name a { color: inherit; font-size: 19px; font-weight: 900; line-height: 1.25; text-decoration: none; outline-offset: 4px; }
+/* 整張車票都能點，鉛筆疊在上面 */
+.ticket-name a::after { content: ''; position: absolute; inset: 0; border-radius: 16px; }
+.ticket-name button { position: relative; flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin-block: -8px; border-radius: 50%; }
+.rename { display: grid; gap: 8px; }
+.rename input { width: 100%; min-height: 48px; padding: 6px 12px; border: 2px solid var(--ink); border-radius: 14px; background: #fff; font-size: 18px; font-weight: 700; }
+.rename div { display: flex; gap: 8px; }
+.rename .btn { min-height: 44px; flex: 1; padding-inline: 8px; }
 .ticket-main span { font-size: 15px; text-wrap: balance; }
 .stub { display: grid; align-content: center; justify-items: center; margin: 14px 0; border-left: 3px dotted var(--ink); font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .stub b { font-size: 30px; font-weight: 900; line-height: 1.05; }
 .stub small { font-size: 14px; }
 .ticket[data-when='next'] { --paper: var(--sk); }
 .ticket.first { --stub: 112px; --paper: var(--ye); --end: var(--ink); min-height: 148px; }
-.ticket.first .ticket-main b { font-size: 27px; line-height: 1.2; }
+.ticket.first .ticket-name a { font-size: 27px; line-height: 1.2; }
 .ticket.first .ticket-main small { font-size: 15px; font-weight: 900; }
 .ticket.first .stub { border-color: #fff; color: #fff; }
 .ticket.first .stub b { font-size: 48px; color: var(--ye); }

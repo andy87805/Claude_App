@@ -98,7 +98,7 @@ export async function expectNoSideScroll(page: Page) {
   const small = await page.evaluate(() =>
     [...document.querySelectorAll<HTMLElement>('button, a, input:not([type=file]):not([type=radio]):not([type=checkbox]), select, textarea')]
       .filter((e) => e.offsetParent !== null && !e.closest('.leaflet-control-attribution')) // 地圖出處是一行小字裡的連結
-      .map((e) => ({ what: e.getAttribute('aria-label') ?? e.textContent ?? e.tagName, box: e.getBoundingClientRect() }))
+      .map((e) => ({ what: e.getAttribute('aria-label') ?? e.textContent ?? e.tagName, box: (e.closest('.ticket-name a') ? e.closest('.ticket')! : e).getBoundingClientRect() })) // 車票整張都能點
       .filter(({ box }) => box.height < 43.5 || box.width < 43.5)
       .map(({ what, box }) => `${what} ${Math.round(box.width)}×${Math.round(box.height)}`),
   )

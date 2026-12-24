@@ -8,7 +8,7 @@ import { PasteInvite } from '@/components/PasteInvite'
 import { Scene } from '@/components/Scene'
 import { SignIn } from '@/components/SignIn'
 import { TripTicket, whenOf } from '@/components/TripTicket'
-import type { Person, TripSummary } from '@/lib/api'
+import { type Person, sendOp, type TripSummary } from '@/lib/api'
 import { type Home, loadHome } from '@/lib/home'
 import { usePeopleFaces } from '@/lib/useFaces'
 
@@ -28,6 +28,14 @@ export default function HomePage() {
   const me = home?.family?.people.find((p) => p.id === home.family!.me)
   const today = new Date().toLocaleDateString('sv-SE') // 這支手機的日期，格式是 2027-02-10
   const { past, coming } = sorted(home?.trips ?? [], today)
+  const ticket = (trip: TripSummary, first = false) => (
+    <li key={trip.id}>
+      <TripTicket trip={trip} today={today} first={first} onRename={home!.stale ? undefined : async (name, id) => {
+        await sendOp(trip.id, id, { t: 'trip.update', patch: { name } })
+        setHome((h) => h && { ...h, trips: h.trips.map((t) => (t.id === trip.id ? { ...t, name } : t)) })
+      }} />
+    </li>
+  )
   const guest = home !== null && !home.family && home.trips.length > 0
 
   return (
@@ -57,14 +65,14 @@ export default function HomePage() {
           {home!.trips.length === 0 && <section className="blank"><h2>還沒有旅程</h2><p>建立一趟，全家打開就看得到。</p></section>}
           {coming.length > 0 && (
             <ul className="tickets" aria-label="旅程">
-              {coming.map((t, i) => <li key={t.id}><TripTicket trip={t} today={today} first={i === 0} /></li>)}
+              {coming.map((t, i) => ticket(t, i === 0))}
             </ul>
           )}
           {me && <Link className="btn main" href="/new">建立新旅程</Link>}
           {past.length > 0 && (
             <details className="past" open={coming.length === 0}>
               <summary>去過的旅程（{past.length}）</summary>
-              <ul className="tickets">{past.map((t) => <li key={t.id}><TripTicket trip={t} today={today} /></li>)}</ul>
+              <ul className="tickets">{past.map((t) => ticket(t))}</ul>
             </details>
           )}
         </>
