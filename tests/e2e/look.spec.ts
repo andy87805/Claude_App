@@ -1,4 +1,4 @@
-import { addStops, expect, expectNoSideScroll, makeTrip, openDay, test } from './helpers'
+import { addStops, card, expect, expectNoSideScroll, makeTrip, openCard, openDay, order, setLeg, test } from './helpers'
 
 const EIGHT = ['乙', '丙', '丁', '戊', '己', '庚', '辛']
 
@@ -46,6 +46,37 @@ test('寬螢幕分成三欄', async ({ phone }) => {
   const a = await phone({ width: 1280 })
   await makeTrip(a)
   const left = async (name: string) => Math.round((await a.locator(`.grid > .${name}`).boundingBox())!.x)
-  const xs = [await left('list'), await left('setup'), await left('who-tile')]
+  const xs = [await left('list'), await left('hero'), await left('who-tile')]
   expect(new Set(xs).size).toBe(3)
+})
+
+test('主角卡顯示第一站，按貓不會改到行程', async ({ phone }) => {
+  const a = await phone()
+  await makeTrip(a)
+  const hero = a.locator('.hero')
+  await expect(hero).toContainText('這天還沒有地點')
+  await expect(hero).toContainText(/還有 \d+ 天出發/)
+  await addStops(a, '安平古堡', '赤崁樓')
+  await expect(hero.getByTestId('next')).toHaveText('安平古堡')
+  await expect(hero).toContainText('09:00')
+  const before = await order(a)
+  await hero.getByRole('button', { name: '摸摸布偶貓' }).click()
+  expect(await order(a)).toEqual(before)
+  await card(a, '安平古堡').getByRole('button', { name: /移動/ }).press('ArrowDown')
+  await expect(hero.getByTestId('next')).toHaveText('赤崁樓')
+})
+
+test('旅程當天，主角卡換成接下來要去的那一站', async ({ phone }) => {
+  const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Taipei' }).format(new Date())
+  const a = await phone()
+  await makeTrip(a, { start: today, end: today })
+  await openDay(a)
+  await a.getByLabel('出發時間').fill('00:00')
+  await a.getByLabel('出發時間').blur()
+  await addStops(a, '安平古堡', '赤崁樓')
+  await setLeg(a, '赤崁樓', 30)
+  await openCard(a, '安平古堡')
+  await card(a, '安平古堡').getByLabel('停留').selectOption({ label: '不停留' }) // 00:00 就離開，一定已經過了
+  await expect(a.locator('.hero').getByTestId('next')).toHaveText('赤崁樓')
+  await expect(a.locator('.hero')).toContainText('開車 30 分')
 })

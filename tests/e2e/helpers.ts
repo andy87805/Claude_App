@@ -25,11 +25,11 @@ export { expect }
 export type Made = { tripUrl: string; invite: string; recovery: string }
 
 /** 用畫面建立一趟 2027-02-10 開始、預設三天的旅程，最後停在行程頁 */
-export async function makeTrip(page: Page, opts: { name?: string; me?: string; others?: string[]; end?: string } = {}): Promise<Made> {
-  const { name = '測試旅程', me = '甲', others = ['乙', '丙'], end = '2027-02-12' } = opts
+export async function makeTrip(page: Page, opts: { name?: string; me?: string; others?: string[]; start?: string; end?: string } = {}): Promise<Made> {
+  const { name = '測試旅程', me = '甲', others = ['乙', '丙'], start = '2027-02-10', end = '2027-02-12' } = opts
   await page.goto('/new')
   await page.getByLabel('旅程名稱').fill(name)
-  await page.getByLabel('開始日期').fill('2027-02-10')
+  await page.getByLabel('開始日期').fill(start)
   await page.getByLabel('結束日期').fill(end)
   await page.getByLabel('你的名字').fill(me)
   for (const [i, other] of others.entries()) {

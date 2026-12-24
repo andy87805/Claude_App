@@ -6,8 +6,10 @@ import { FlipBoard } from '@/components/FlipBoard'
 import { dayTitle } from '@/lib/board'
 import { resendDrafts } from '@/lib/drafts'
 import { dayUrls } from '@/lib/gmaps'
+import { localNow } from '@/lib/next'
 import { dayStops } from '@/lib/ops'
 import { rankAt } from '@/lib/rank'
+import { schedule } from '@/lib/schedule'
 import { guessSticker } from '@/lib/stickers'
 import { dateText, toTime } from '@/lib/text'
 import type { Member, Trip } from '@/lib/types'
@@ -17,6 +19,7 @@ import { AddStop } from './AddStop'
 import { TripContext, type TripContextValue } from './context'
 import { DayHeader } from './DayHeader'
 import { DayTabs } from './DayTabs'
+import { HeroTile } from './HeroTile'
 import { RecentChanges } from './RecentChanges'
 import { StatusBanner } from './StatusBanner'
 import { StopList } from './StopList'
@@ -27,8 +30,8 @@ const NOBODY: Member[] = []
 
 /** 旅程期間打開時，先看今天 */
 function today({ startDate, endDate, tz }: Trip): string {
-  const now = new Intl.DateTimeFormat('sv-SE', { timeZone: tz }).format(new Date())
-  return now >= startDate && now <= endDate ? now : startDate
+  const { date } = localNow(tz)
+  return date >= startDate && date <= endDate ? date : startDate
 }
 
 export function TripScreen({ tripId }: { tripId: string }) {
@@ -105,6 +108,7 @@ function Loaded({ context }: { context: TripContextValue }) {
         <StatusBanner />
       </header>
       <FlipBoard title={day.title || day.city || view.trip.name} message={`第${dayIndex + 1}天 ${toTime(day.startMin)}出發`} spoken="" />
+      <HeroTile day={day} timed={schedule(day, stops, view.legs)} />
       <WhoTile />
       <section className="tile stack list">
         <header className="list-head">
