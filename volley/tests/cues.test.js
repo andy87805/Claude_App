@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import { createMatch, stepMatch } from '../src/sim/match.js';
 import { emptyCommand, knockDown, stepPlayer } from '../src/sim/player.js';
 import { poseCue } from '../src/render/cues.js';
-import { locomotionWeights, chooseAction } from '../src/render/action.js';
-import { moveAxes, isSprint } from '../src/input/keys.js';
+import { locomotionWeights, chooseAction, floorTime } from '../src/render/action.js';
+import { moveAxes, isStrafe, createSprint, shoutOf, SHOUTS } from '../src/input/keys.js';
 import { announce, scoreSituation } from '../src/ui/announce.js';
 import { playerInfo, ROSTER } from '../src/data/roster.js';
 
@@ -39,8 +39,23 @@ test('用按鍵位置碼判斷：注音輸入法或大寫鎖定下也能移動',
   assert.deepEqual(moveAxes(new Set(['KeyW', 'KeyD'])), { forward: 1, right: 1 });
   assert.deepEqual(moveAxes(new Set(['KeyW', 'KeyS', 'KeyA'])), { forward: 0, right: -1 });
   assert.deepEqual(moveAxes(new Set(['ArrowUp', 'ArrowLeft'])), { forward: 1, right: -1 });
-  assert.equal(isSprint(new Set(['ShiftRight'])), true);
-  assert.equal(isSprint(new Set(['KeyW'])), false);
+  assert.equal(isStrafe(new Set(['ShiftRight'])), true);
+  assert.equal(isStrafe(new Set(['KeyW'])), false);
+  assert.equal(shoutOf('Digit1'), 1); assert.equal(shoutOf('Numpad9'), 9); assert.equal(shoutOf('KeyE'), 0);
+  assert.equal(SHOUTS.length, 10);
+});
+
+test('衝刺：按住 Ctrl 或連按兩下方向鍵，放開方向鍵才停', () => {
+  const s = createSprint();
+  assert.equal(s.active(new Set(['KeyW', 'ControlLeft'])), true);
+  assert.equal(s.active(new Set(['KeyW'])), false);
+  s.press('KeyW', 1); s.press('KeyW', 1.6);
+  assert.equal(s.active(new Set(['KeyW'])), false, '按太慢不算');
+  s.press('KeyW', 1.7);
+  assert.equal(s.active(new Set(['KeyW'])), true);
+  assert.equal(s.active(new Set(['KeyD'])), true, '換方向繼續衝');
+  assert.equal(s.active(new Set()), false);
+  assert.equal(s.active(new Set(['KeyW'])), false);
 });
 
 test('姿勢：球往自己掉→準備接球；第二球→準備舉球；離球遠的隊友只是待命', () => {
@@ -60,7 +75,7 @@ test('姿勢：球往自己掉→準備接球；第二球→準備舉球；離�
   assert.equal(poseCue(m, a, { ...land, t: 2 }).anticipate, undefined); // 還早
 });
 
-test('姿勢：網前跳起依持球方分扣球與攔網；得分後一隊歡呼一隊沮喪', () => {
+test('姿勢：自己隊持球時跳起準備扣球，舉手才是攔網；得分後一隊歡呼一隊沮喪', () => {
   const m = make();
   m.phase = 'rally';
   const p = m.players[0];
@@ -68,7 +83,10 @@ test('姿勢：網前跳起依持球方分扣球與攔網；得分後一隊歡�
   m.rally.possession = 0;
   assert.equal(poseCue(m, p, null).attacking, true);
   m.rally.possession = 1;
-  assert.equal(poseCue(m, p, null).blocking, true);
+  assert.equal(poseCue(m, p, null).attacking, undefined);
+  assert.equal(chooseAction(p, 1, poseCue(m, p, null)).clip, 'air');
+  p.blockTime = 0;
+  assert.equal(chooseAction(p, 1, poseCue(m, p, null)).clip, 'block');
   m.phase = 'point-pause';
   assert.equal(poseCue(m, p, null, { pointTeam: 0 }).mood, 'cheer');
   assert.equal(poseCue(m, p, null, { pointTeam: 1 }).mood, 'sad');
@@ -97,7 +115,7 @@ test('全身動作：撞倒、魚躍、擊球、發球各自對應', () => {
 test('公告：得分原因、局末、比賽結束都有文字', () => {
   const m = make({ format: 'standard' });
   assert.match(announce({ type: 'point', team: 1, reason: 'out' }, m).sub, /出界/);
-  for (const reason of ['in', 'out', 'net', 'antenna', 'double-contact', 'four-hits', 'serve-touch']) {
+  for (const reason of ['in', 'out', 'under-net', 'foot-fault', 'serve-drop', 'antenna', 'double-contact', 'four-hits', 'serve-touch']) {
     assert.ok(announce({ type: 'point', team: 0, reason }, m).sub.length > 1, reason);
   }
   m.score.history = [[25, 18]]; m.score.sets = [1, 0]; m.score.setIndex = 1;
@@ -129,4 +147,12 @@ test('整場 AI 對打時，每一步的姿勢提示都對應到存在的動作'
     for (const p of m.players) { const a = chooseAction(p, m.time, { serving: m.phase === 'serving' && m.serverId === p.id, ...poseCue(m, p, null, { pointTeam: 0 }) }); if (a) seen.add(a.clip); }
   }
   assert.ok(seen.size > 0);
+});
+
+test('倒地動作配合躺的時間：短的加快起身，長的多躺一會兒，最後都會站好', () => {
+  for (const total of [0.55, 0.9, 2.2]) {
+    let last = -1;
+    for (let t = 0; t <= total + 1e-9; t += total / 40) { const at = floorTime(t, total); assert.ok(at >= last - 1e-9); last = at; }
+    assert.ok(Math.abs(last - 0.9) < 1e-6, `${total} 秒 → ${last}`);
+  }
 });

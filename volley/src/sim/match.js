@@ -1,9 +1,14 @@
 // 整場比賽：發球流程、擊球、得分、局與比賽，以固定步長推進
-import { FIXED_DT, COURT_HALF_LEN, COURT_HALF_WID, RUN_SPEED, KNOCK_RADIUS } from './constants.js';
+import {
+  FIXED_DT, COURT_HALF_LEN, COURT_HALF_WID, KNOCK_RADIUS, BODY_RADIUS, BALL_RADIUS, NET_HEIGHT, HEAD_TOP,
+  SERVE_ZONE, TOSS_CHARGE_TIME, HIT_CHARGE_TIME, SET_CHARGE_TIME, DUMP_HOLD, HIT_STOP, SPRINT_SPEED,
+} from './constants.js';
 import { createRng } from './rng.js';
-import { createBall, stepBall } from './ball.js';
-import { createPlayer, stepPlayer, emptyCommand, knockDown } from './player.js';
-import { classifyContact, contactQuality, resolveHit, serveTiming, snapSetAim } from './hit.js';
+import { createBall, stepBall, bounceBall, copyBall } from './ball.js';
+import { createPlayer, stepPlayer, emptyCommand, knockDown, freshAction } from './player.js';
+import {
+  inReach, aboutToLeave, contactQuality, receiveVelocity, setVelocity, dumpVelocity, attackHit, underhandServe, tossVelocity, inServeZone, blockHit,
+} from './hit.js';
 import { distXZ } from './vec.js';
 import { createRally, registerTouch, registerNetCross, judgeLanding, createScore, awardPoint } from './rules.js';
 
@@ -13,12 +18,15 @@ const NUMBERS = [[7, 4, 12, 21, 5], [3, 8, 15]]; // 與 src/data/roster.js 一�
 const HOMES = {
   1: [[4.5, 0]],
   2: [[2.5, -1.2], [6.0, 1.2]],
-  3: [[2.0, 0], [6.0, -2.4], [6.0, 2.4]],
+  3: [[5.5, 0], [3.4, -2.6], [3.4, 2.6]],
 };
-const HIT_BUFFER = 0.25;
+const RECEIVE_BUFFER = 0.25; // 點一下左鍵：這段時間內球進到範圍就接
+const SPIKE_BUFFER = 0.2; // 放開左鍵後，球稍晚一點進到範圍也算
+const SET_QUEUE = 1.2; // 先按好舉球，球到了自動出手
+const RECEIVE_Y = 1.4; // 球掉到這個高度才接（量測）
+const BLOCK_HALF = 0.5; // 雙手蓋住的半寬
 const PRE_SERVE = 1.0;
 const POINT_PAUSE = 2.0;
-const SERVE_Z_LIMIT = COURT_HALF_WID - 0.2;
 
 export const sideSign = (team) => (team === 0 ? -1 : 1);
 
@@ -55,7 +63,7 @@ export function createMatch(config) {
     humanId: players.find((p) => p.isHuman)?.id ?? null,
     phase: 'pre-serve', phaseTime: 0, time: 0,
     events: [], rng: createRng(config.seed),
-    hitBuffer: {}, jumpServe: false, winner: null,
+    hitStop: 0, stopId: null, touchNo: 0, calls: {}, winner: null,
   };
   placeForServe(m);
   return m;
@@ -70,24 +78,25 @@ export function takeEvents(m) {
 const byId = (m, id) => m.players.find((p) => p.id === id);
 
 function placeForServe(m) {
-  m.hitBuffer = {}; // 上一球殘留的按鍵不能帶到下一球
+  m.hitStop = 0;
+  m.calls = {};
   for (const p of m.players) {
     const i = m.serveOrder[p.team].indexOf(p.id);
     Object.assign(p.pos, homePosition(p.team, i, m.size));
     p.vel = { x: 0, y: 0, z: 0 };
-    p.onGround = true; p.state = 'idle'; p.stateTime = 0; p.serveCharge = 0; p.knocked = false;
+    p.onGround = true; p.state = 'idle'; p.stateTime = 0; p.knocked = false;
     p.facing = p.team === 0 ? 0 : Math.PI;
+    Object.assign(p, freshAction()); // 上一球殘留的按鍵不能帶到下一球
   }
   const s = byId(m, m.serverId);
-  s.pos.x = sideSign(s.team) * (COURT_HALF_LEN + 0.6);
+  s.pos.x = sideSign(s.team) * (COURT_HALF_LEN + 1.6);
   s.pos.z = 0;
   s.state = 'serve';
   holdBall(m, s);
 }
 
 function holdBall(m, s) {
-  m.ball.pos = { x: s.pos.x - sideSign(s.team) * 0.3, y: s.pos.y + 1.1, z: s.pos.z + 0.2 };
-  m.ball.vel = { x: 0, y: 0, z: 0 };
+  Object.assign(m.ball, { pos: { x: s.pos.x - sideSign(s.team) * 0.3, y: s.pos.y + 0.95, z: s.pos.z + 0.12 }, vel: { x: 0, y: 0, z: 0 }, spin: null, wobble: null });
 }
 
 function setPhase(m, phase) {
@@ -96,7 +105,6 @@ function setPhase(m, phase) {
 }
 
 function scorePoint(m, team, reason) {
-  m.hitBuffer = {};
   m.events.push({ type: 'point', team, reason });
   const res = awardPoint(m.score, team);
   if (res.setWon !== null) m.events.push({ type: 'set-end', winner: res.setWon });
@@ -113,50 +121,191 @@ function scorePoint(m, team, reason) {
   setPhase(m, 'point-pause');
 }
 
-function serve(m, s, cmd) {
-  const jump = m.jumpServe;
-  m.ball.pos = { x: s.pos.x - sideSign(s.team) * 0.3, y: jump ? 3.0 : 2.4, z: s.pos.z };
-  // 站立發球：蓄力就是力道；跳發：放開的時機決定準度與力道
-  const quality = jump ? serveTiming(s.serveCharge) : s.serveCharge;
-  m.ball.vel = resolveHit(s, m.ball, 'serve', cmd.aim, quality, m.rng, { jumpServe: jump });
-  m.rally = createRally(s.team);
-  registerTouch(m.rally, s, 'serve');
-  s.hitKind = 'serve'; s.hitTime = m.time;
-  s.state = 'idle';
-  if (jump) { s.vel.y = 3.0; s.onGround = false; s.state = 'jump'; }
-  m.events.push({ type: 'hit', playerId: s.id, kind: 'serve', quality, jump });
-  s.serveCharge = 0;
-  m.jumpServe = false;
-  setPhase(m, 'rally');
+const live = (m) => m.phase === 'rally' || m.phase === 'toss';
+
+/** 球員碰到球：登記觸球、送出事件、處理犯規。回傳是否可以繼續（沒犯規） */
+function touch(m, p, kind, info) {
+  m.touchNo += 1;
+  p.hitKind = kind === 'serve' && p.onGround ? 'receive' : kind; // 低手發球的姿勢跟接球一樣
+  p.hitTime = m.time;
+  p.receiveBuffer = 0; p.spikeReady = null; p.setQueue = null; p.setting = false; p.setCharge = 0; p.charging = false; p.hitCharge = 0;
+  if (kind === 'serve') {
+    m.rally = createRally(p.team);
+    const line = p.onGround ? p.pos : p.takeoff ?? p.pos;
+    registerTouch(m.rally, p, 'serve');
+    m.events.push({ type: 'hit', playerId: p.id, kind, ...info });
+    setPhase(m, 'rally');
+    if (Math.abs(line.x) < COURT_HALF_LEN) { scorePoint(m, 1 - p.team, 'foot-fault'); return false; }
+    return true;
+  }
+  const { fault } = registerTouch(m.rally, p, kind);
+  m.events.push({ type: 'hit', playerId: p.id, kind, ...info });
+  if (fault) { scorePoint(m, 1 - p.team, fault); return false; }
+  return true;
 }
 
-function tryContacts(m, cmds) {
+function launch(m, p, { vel, spin = null, wobble = null }, power = 0) {
+  Object.assign(m.ball, { vel, spin, wobble });
+  if (power >= 0.45) { m.hitStop = HIT_STOP; m.stopId = p.id; }
+}
+
+/** 蓄力與放開：把按鍵變成「準備好的動作」，球進到範圍時才真的出手 */
+function prepare(p, cmd, dt, m) {
+  if (cmd.shout) m.calls[p.id] = { shout: cmd.shout, time: m.time };
+  const down = p.state === 'down' || p.state === 'dive';
+  // 左鍵：地上＝接球（可以一直按著）；空中＝蓄力、放開扣球
+  p.receiveBuffer = cmd.hit ? RECEIVE_BUFFER : Math.max(0, p.receiveBuffer - dt);
+  if (p.spikeReady && (p.spikeReady.left -= dt) <= 0) p.spikeReady = null;
+  if (p.onGround || down) { p.charging = false; p.hitCharge = 0; p.spikeReady = null; } else if (cmd.hitHeld) {
+    p.charging = true;
+    p.hitCharge = Math.min(1, p.hitCharge + dt / HIT_CHARGE_TIME);
+  } else if (p.charging || cmd.hit) {
+    p.spikeReady = { charge: p.hitCharge, left: SPIKE_BUFFER };
+    p.charging = false; p.hitCharge = 0;
+  }
+  // 空中按住前進一小段時間，舉球就變成二次進攻
+  const toward = -cmd.move.x * sideSign(p.team);
+  p.forwardHold = !p.onGround && toward > 0.38 ? p.forwardHold + dt : 0;
+  // 舉球：按住蓄力、放開排入
+  if (p.setQueue && (p.setQueue.left -= dt) <= 0) p.setQueue = null;
+  if (down || m.phase !== 'rally') { p.setting = false; p.setCharge = 0; p.setQueue = null; } else if (cmd.setHeld) {
+    p.setCharge = p.setting ? Math.min(1, p.setCharge + dt / SET_CHARGE_TIME) : 0;
+    p.setting = true;
+  } else if (p.setting || cmd.set) {
+    p.setQueue = { level: p.setCharge, left: SET_QUEUE };
+    p.setting = false; p.setCharge = 0;
+  }
+  // 攔網：空中按住右鍵，A／D 把手往兩邊移
+  if (!p.onGround && cmd.diveHeld && !down) {
+    p.blockTime = p.blockTime < 0 ? 0 : p.blockTime + dt;
+    const want = Math.abs(cmd.move.z) > 0.3 ? Math.sign(cmd.move.z) * 0.42 : 0;
+    p.blockShift += (want - p.blockShift) * Math.min(1, dt * 14);
+  } else { p.blockTime = -1; p.blockShift = 0; }
+}
+
+/** 發球前拿著球：在發球區按住左鍵蓄力，放開把球拋出去 */
+function holdServe(m, s, cmd, dt) {
+  if (cmd.call) s.serveCharge = 0; // 重新拿好
+  const ok = s.onGround && inServeZone(s, SERVE_ZONE);
+  if (cmd.hitHeld && ok) s.serveCharge = Math.min(1, s.serveCharge + dt / TOSS_CHARGE_TIME);
+  else if (s.serveCharge > 0) {
+    holdBall(m, s);
+    if (ok && !cmd.hitHeld) {
+      m.ball.vel = tossVelocity(m.ball.pos, cmd.aim, s.serveCharge);
+      m.events.push({ type: 'toss', playerId: s.id });
+      s.hitKind = 'toss'; s.hitTime = m.time;
+      setPhase(m, 'toss');
+    }
+    s.serveCharge = 0;
+    return;
+  }
+  holdBall(m, s);
+}
+
+/** 助跑速度在擊球方向上的分量 */
+const runUp = (p, aim) => {
+  const dx = aim.x - p.pos.x, dz = aim.z - p.pos.z, l = Math.hypot(dx, dz) || 1;
+  return Math.max(0, Math.min(SPRINT_SPEED, (p.vel.x * dx + p.vel.z * dz) / l));
+};
+
+function tryContacts(m, cmds, dt) {
   const ball = m.ball;
-  const ballSide = ball.pos.x < 0 ? 0 : 1;
   for (const p of m.players) {
-    if (!(m.hitBuffer[p.id] > 0)) continue;
-    if (p.state === 'down') continue;
-    // 只有對方持球時，網前空中擊球才是攔網；己方持球就是扣球
-    const nearNet = Math.abs(p.pos.x) < 1.0 && m.rally.possession !== p.team;
-    const kind = classifyContact(p, ball, nearNet);
-    if (!kind) continue;
-    // 只能碰自己這一側的球；攔網則是對方持球、球在網附近
-    if (kind === 'block') {
-      if (m.rally.possession === p.team || Math.abs(ball.pos.x) > 1.0) continue;
-    } else if (ballSide !== p.team) {
+    if (p.state === 'down' || !inReach(p, ball.pos, p.state === 'dive' ? 0.1 : 0)) continue;
+    if (ball.pos.x * sideSign(p.team) < -0.15) continue; // 只能碰自己這一側的球
+    const c = cmds[p.id];
+    if (m.phase === 'toss') {
+      if (p.id !== m.serverId) continue;
+      if (!p.onGround && p.spikeReady) {
+        const quality = contactQuality(p, ball, 'serve');
+        const h = attackHit(ball.pos, c.aim, { charge: p.spikeReady.charge, run: runUp(p, c.aim), move: c.move, serve: true, phase: m.rng() * 6.28 });
+        if (touch(m, p, 'serve', { quality, jump: true, power: h.power, float: !!h.wobble })) launch(m, p, h, h.power);
+        return;
+      }
+      if (p.onGround && ball.vel.y < 0 && (p.receiveBuffer > 0 || c.hitHeld) && ball.pos.y < 2.1) {
+        if (touch(m, p, 'serve', { quality: 0.4, jump: false, power: 0 })) launch(m, p, { vel: underhandServe(ball.pos, c.aim) });
+        return;
+      }
       continue;
     }
-    const quality = contactQuality(p, ball, kind);
-    const { fault } = registerTouch(m.rally, p, kind);
-    m.hitBuffer[p.id] = 0;
-    p.hitKind = kind; p.hitTime = m.time;
-    m.events.push({ type: 'hit', playerId: p.id, kind, quality });
-    if (fault) { scorePoint(m, 1 - p.team, fault); return; }
-    let aim = cmds[p.id].aim;
-    if (kind === 'set') aim = snapSetAim(p, m.players, aim, quality, m.config.difficulty);
-    ball.vel = resolveHit(p, ball, kind, aim, quality, m.rng);
-    return; // 一步只處理一次觸球
+    // 同一個人不能連續碰；自己隊的發球還沒過網也不能碰
+    if (m.rally.lastToucherId === p.id) continue;
+    if (m.rally.serveInFlight && m.rally.lastTeam === p.team) continue;
+    const leaving = aboutToLeave(p, ball, dt);
+    if (p.state === 'dive') {
+      if (touch(m, p, 'receive', { quality: 0.6, dive: true, power: 0 })) launch(m, p, { vel: receiveVelocity(ball.pos, c.aim, true) });
+      return;
+    }
+    if (p.setQueue || (p.setting && leaving)) {
+      if (ball.pos.y > p.pos.y + 2.0 && !leaving) continue; // 再等它掉下來一點
+      const level = p.setQueue?.level ?? p.setCharge;
+      const dump = p.forwardHold >= DUMP_HOLD;
+      const quality = contactQuality(p, ball, 'set');
+      if (touch(m, p, 'set', { quality, dump, power: 0 })) launch(m, p, { vel: dump ? dumpVelocity(ball.pos, c.aim, level) : setVelocity(ball.pos, c.aim, level) });
+      return;
+    }
+    if (!p.onGround && p.spikeReady) {
+      const quality = contactQuality(p, ball, 'spike');
+      const { charge } = p.spikeReady;
+      const h = attackHit(ball.pos, c.aim, { charge, run: runUp(p, c.aim), move: c.move });
+      if (touch(m, p, 'spike', { quality, power: h.power, tip: charge < 0.15 })) launch(m, p, h, h.power);
+      return;
+    }
+    if (p.onGround && !p.setting && (p.receiveBuffer > 0 || c.hitHeld) && (ball.pos.y <= RECEIVE_Y || leaving)) {
+      const quality = contactQuality(p, ball, 'receive');
+      if (touch(m, p, 'receive', { quality, power: 0 })) launch(m, p, { vel: receiveVelocity(ball.pos, c.aim) });
+      return;
+    }
   }
+}
+
+/** 攔網：球這一步會不會穿過某人舉在網前的手。@returns 有沒有攔到 */
+function tryBlocks(m, cmds, dt) {
+  const { pos, vel } = m.ball;
+  for (const p of m.players) {
+    if (p.blockTime < 0 || Math.abs(p.pos.x) > 1.1 || m.rally.lastTeam === p.team) continue;
+    const s = -sideSign(p.team); // 往對方
+    if (vel.x * s >= 0) continue; // 球要往自己這邊飛
+    const plane = p.pos.x + s * 0.3;
+    const next = pos.x + vel.x * dt;
+    if ((pos.x - plane) * s < 0 || (next - plane) * s > BALL_RADIUS) continue;
+    const z = p.pos.z + p.blockShift, off = Math.abs(pos.z - z);
+    if (off > BLOCK_HALF + BALL_RADIUS || pos.y < p.pos.y + HEAD_TOP - 0.25 || pos.y > p.pos.y + HEAD_TOP + 0.85) continue;
+    const aim = cmds[p.id].aim;
+    // 雙手朝著游標；跟來球方向越吻合越不會被打穿
+    const fl = Math.hypot(aim.x - p.pos.x, aim.z - p.pos.z) || 1, vl = Math.hypot(vel.x, vel.z) || 1;
+    const dot = -((aim.x - p.pos.x) * vel.x + (aim.z - p.pos.z) * vel.z) / (fl * vl);
+    const r = blockHit(m.ball, p.team, aim, {
+      offset: Math.min(1, off / (BLOCK_HALF + BALL_RADIUS)), aligned: Math.max(0, Math.min(1, (dot - 0.6) / 0.35)), fresh: Math.max(0, 1 - p.blockTime / 0.5),
+    });
+    touch(m, p, 'block', { quality: r.quality, result: r.result, power: r.result === 'stuff' ? 0.8 : 0 });
+    launch(m, p, r, r.result === 'stuff' ? 1 : 0);
+    // 攔死的球已經在對方那一側，其餘落回自己這邊
+    const over = r.result === 'stuff';
+    m.ball.pos.x = s * (over ? 0.22 : -0.22);
+    m.ball.pos.y = Math.max(m.ball.pos.y, NET_HEIGHT + 0.05);
+    if (over) registerNetCross(m.rally, Math.max(-4, Math.min(4, pos.z)), 1 - p.team);
+    return true;
+  }
+  return false;
+}
+
+/** 球在 maxT 秒內最快能撲到的位置（魚躍自動朝向） */
+export function diveTarget(p, ball) {
+  if (inReach(p, ball.pos)) return { x: ball.pos.x, z: ball.pos.z };
+  const b = copyBall(ball);
+  let best = null;
+  for (let t = 0; t < 1.2; t += FIXED_DT) {
+    const r = stepBall(b, FIXED_DT);
+    if (r.crossedNet || r.hitNet || r.under) { if (r.hitNet) break; }
+    if (b.pos.x * sideSign(p.team) > 0 && b.pos.y < 1.3) {
+      const d = distXZ(p.pos, b.pos);
+      best = { x: b.pos.x, z: b.pos.z };
+      if (d - 0.9 < 5.5 * t) return best;
+    }
+    if (r.landed) break;
+  }
+  return best;
 }
 
 // 魚躍的人撞到站著的隊友，隊友會被撞倒
@@ -166,10 +315,33 @@ function tryKnockdowns(m) {
     for (const p of m.players) {
       if (p === d || p.team !== d.team || !p.onGround || p.state === 'dive' || p.state === 'down') continue;
       if (distXZ(p.pos, d.pos) > KNOCK_RADIUS) continue;
-      knockDown(p);
+      knockDown(p, 0.9);
       m.events.push({ type: 'knockdown', playerId: p.id, byId: d.id });
     }
   }
+}
+
+/** 同隊的人不能疊在一起 */
+function separate(m) {
+  for (let i = 0; i < m.players.length; i++) for (let j = i + 1; j < m.players.length; j++) {
+    const a = m.players[i], b = m.players[j];
+    if (a.team !== b.team || !a.onGround || !b.onGround || a.state === 'dive' || b.state === 'dive') continue;
+    const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, d = Math.hypot(dx, dz);
+    if (d >= BODY_RADIUS * 2 || d < 1e-6) continue;
+    const k = (BODY_RADIUS * 2 - d) / d / 2;
+    a.pos.x -= dx * k; a.pos.z -= dz * k; b.pos.x += dx * k; b.pos.z += dz * k;
+  }
+}
+
+function movePlayers(m, cmds, dt) {
+  const frozen = m.hitStop > 0 ? m.stopId : null;
+  for (const p of m.players) {
+    if (p.id === frozen) continue; // 擊球定格：打的人停在空中
+    const c = cmds[p.id];
+    stepPlayer(p, c, dt, c.dive && p.onGround && live(m) ? diveTarget(p, m.ball) : null);
+    if (p.concussed) { knockDown(p); m.events.push({ type: 'concussed', playerId: p.id }); }
+  }
+  separate(m);
 }
 
 export function stepMatch(m, commands, dt = FIXED_DT) {
@@ -189,24 +361,18 @@ export function stepMatch(m, commands, dt = FIXED_DT) {
   }
 
   if (m.phase === 'serving') {
-    const s = byId(m, m.serverId);
-    for (const p of m.players) if (p !== s) stepPlayer(p, cmds[p.id], dt);
-    const c = cmds[s.id];
-    // 發球前可以沿底線左右移動（不能往場內走）
-    s.pos.z = Math.max(-SERVE_Z_LIMIT, Math.min(SERVE_Z_LIMIT, s.pos.z + c.move.z * RUN_SPEED * 0.6 * dt));
-    if (c.hitHeld) {
-      s.serveCharge = Math.min(1, s.serveCharge + dt);
-      if (c.jump) m.jumpServe = true;
-    } else if (s.serveCharge > 0) {
-      serve(m, s, c);
-      return;
-    }
-    holdBall(m, s);
+    movePlayers(m, cmds, dt);
+    for (const p of m.players) if (cmds[p.id].shout) m.calls[p.id] = { shout: cmds[p.id].shout, time: m.time };
+    holdServe(m, byId(m, m.serverId), cmds[m.serverId], dt);
     return;
   }
 
   if (m.phase === 'point-pause') {
-    for (const p of m.players) stepPlayer(p, emptyCommand(), dt);
+    // 得分後還可以走動，球在地上彈
+    for (const p of m.players) cmds[p.id] = { ...emptyCommand(), move: cmds[p.id].move, aim: cmds[p.id].aim };
+    m.hitStop = 0;
+    movePlayers(m, cmds, dt);
+    bounceBall(m.ball, dt);
     if (m.phaseTime >= POINT_PAUSE) {
       if (m.winner !== null) { setPhase(m, 'match-over'); return; }
       placeForServe(m);
@@ -215,33 +381,36 @@ export function stepMatch(m, commands, dt = FIXED_DT) {
     return;
   }
 
-  // rally
-  for (const p of m.players) {
-    const c = cmds[p.id];
-    if (c.hit) m.hitBuffer[p.id] = HIT_BUFFER;
-    else if (m.hitBuffer[p.id] > 0) m.hitBuffer[p.id] -= dt;
-    stepPlayer(p, c, dt);
-    // 觸網：在空中往網的方向衝、撞上網子（stepPlayer 在夾住位置時回報）
-    if (p.netTouch) {
-      scorePoint(m, 1 - p.team, 'net');
-      return;
-    }
+  // toss（發球拋出去、還沒打）與 rally
+  for (const p of m.players) prepare(p, cmds[p.id], dt, m);
+  movePlayers(m, cmds, dt);
+  tryKnockdowns(m);
+  if (m.hitStop > 0) { // 強力擊球：球定格一下，打的人停在擊球的姿勢
+    m.hitStop -= dt;
+    byId(m, m.stopId).hitTime += dt;
+    return;
   }
 
-  tryKnockdowns(m);
-
+  if (m.phase === 'rally' && tryBlocks(m, cmds, dt)) return;
   const r = stepBall(m.ball, dt);
   if (r.hitNet) m.events.push({ type: 'net-touch', pos: { ...m.ball.pos } });
+  if (m.phase === 'toss') {
+    if (r.landed) { scorePoint(m, 1 - byId(m, m.serverId).team, 'serve-drop'); return; }
+    tryContacts(m, cmds, dt);
+    return;
+  }
+  if (r.under) { scorePoint(m, 1 - m.rally.lastTeam, 'under-net'); return; }
   if (r.crossedNet) {
     const { fault } = registerNetCross(m.rally, r.crossedNet.z, r.crossedNet.toTeam);
     if (fault) { scorePoint(m, 1 - m.rally.lastTeam, fault); return; }
   }
   if (r.landed) {
     const j = judgeLanding(m.rally, r.landed.x, r.landed.z);
+    m.events.push({ type: 'landed', x: r.landed.x, z: r.landed.z, in: j.reason === 'in' });
     scorePoint(m, j.winner, j.reason);
     return;
   }
-  tryContacts(m, cmds);
+  tryContacts(m, cmds, dt);
 }
 
 // 固定步長推進：每幀最多 5 步，避免卡頓後一次狂跑

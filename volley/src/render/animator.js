@@ -34,6 +34,7 @@ export function createAnimator(root, bones, clips, seed = 0, girth = 1) {
   const weight = Object.fromEntries(clips.map((c) => [c.name, 0]));
   weight.idle = 1;
   let yaw = null;
+  let scale = 1; // 角色被縮小時，速度與長度的門檻要跟著換算
 
   // 尾巴鏈：每節記住上一幀的世界位置，做彈簧
   const tails = [];
@@ -57,20 +58,21 @@ export function createAnimator(root, bones, clips, seed = 0, girth = 1) {
       t.bone.updateMatrixWorld(true);
       t.bone.getWorldPosition(_a);
       t.bone.getWorldQuaternion(_m);
-      const goal = _tip.copy(t.axis).applyQuaternion(_m).multiplyScalar(t.len).add(_a);
-      if (!t.cur || t.cur.distanceTo(goal) > 1.5) { t.cur = goal.clone(); t.prev = goal.clone(); }
+      const len = t.len * scale;
+      const goal = _tip.copy(t.axis).applyQuaternion(_m).multiplyScalar(len).add(_a);
+      if (!t.cur || t.cur.distanceTo(goal) > 1.5 * scale) { t.cur = goal.clone(); t.prev = goal.clone(); }
       const vel = t.cur.clone().sub(t.prev).multiplyScalar(0.86);
       t.prev.copy(t.cur);
       t.cur.add(vel).lerp(goal, Math.min(1, t.stiff * step));
-      t.cur.y -= 0.0022 * step;
+      t.cur.y -= 0.0022 * step * scale;
       for (const c of colliders) { // 不要穿過脖子、頭和背
         bones[c.bone].getWorldPosition(_b);
-        _b.y += c.up;
+        _b.y += c.up * scale;
         _v.copy(t.cur).sub(_b);
-        const d = _v.length();
-        if (d < c.r * girth && d > 1e-5) t.cur.addScaledVector(_v, (c.r * girth - d) / d);
+        const d = _v.length(), r = c.r * girth * scale;
+        if (d < r && d > 1e-5) t.cur.addScaledVector(_v, (r - d) / d);
       }
-      t.cur.sub(_a).normalize().multiplyScalar(t.len).add(_a);
+      t.cur.sub(_a).normalize().multiplyScalar(len).add(_a);
       aimTail(t, goal);
     }
   }
@@ -86,11 +88,12 @@ export function createAnimator(root, bones, clips, seed = 0, girth = 1) {
   return {
     mixer, addTail,
     get yaw() { return yaw; },
+    set scale(k) { scale = k; for (const t of tails) t.cur = null; },
     /** @param dt 已含慢動作的影格時間 */
     update(p, dt, time, extra) {
       const act = chooseAction(p, time, extra);
       // 面向：魚躍與衝刺看移動方向，其餘看球（至少大致面向網）
-      const sp = Math.hypot(p.vel.x, p.vel.z);
+      const sp = Math.hypot(p.vel.x, p.vel.z) / scale; // 換算成真人尺寸的速度
       let want = p.facing;
       const net = p.team === 0 ? 0 : Math.PI;
       if (p.state !== 'dive' && p.state !== 'down' && (sp < 5.3 || act)) {
@@ -108,8 +111,8 @@ export function createAnimator(root, bones, clips, seed = 0, girth = 1) {
       root.rotation.y = Math.PI / 2 - yaw; // 模型面向 +Z
 
       // 目標權重
-      const fwd = p.vel.x * Math.cos(yaw) + p.vel.z * Math.sin(yaw);
-      const rgt = -p.vel.x * Math.sin(yaw) + p.vel.z * Math.cos(yaw);
+      const fwd = (p.vel.x * Math.cos(yaw) + p.vel.z * Math.sin(yaw)) / scale;
+      const rgt = (-p.vel.x * Math.sin(yaw) + p.vel.z * Math.cos(yaw)) / scale;
       const loco = act ? null : locomotionWeights(fwd, rgt);
       const fast = act && !act.loop ? 26 : 11;
       const k = 1 - Math.exp(-dt * fast);
@@ -140,8 +143,8 @@ export function createAnimator(root, bones, clips, seed = 0, girth = 1) {
         const w = Math.min(1, 1.25 * (1 - since / 0.2));
         const both = p.hitKind !== 'spike' && p.hitKind !== 'serve';
         for (const side of both ? ['Left', 'Right'] : ['Right']) {
-          const off = both ? (side === 'Left' ? 1 : -1) * 0.07 : 0;
-          const goal = _tip.set(extra.contact.x + Math.sin(yaw) * off, extra.contact.y - (p.hitKind === 'receive' ? 0.1 : 0), extra.contact.z - Math.cos(yaw) * off).clone();
+          const off = both ? (side === 'Left' ? 1 : -1) * 0.09 : 0;
+          const goal = _tip.set(extra.contact.x + Math.sin(yaw) * off, extra.contact.y - (p.hitKind === 'receive' ? 0.14 : 0), extra.contact.z - Math.cos(yaw) * off).clone();
           for (let i = 0; i < 3; i++) {
             aimBone(bones[`${side}ForeArm`], bones[`${side}Hand`], goal, w * 0.6);
             aimBone(bones[`${side}Arm`], bones[`${side}Hand`], goal, w * 0.8);

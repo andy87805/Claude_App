@@ -22,6 +22,7 @@ export function createCast(scene, model, heroes = {}, detail = 0) {
     members, referee,
     find: (p) => members[p.team][ROSTER[p.team].findIndex((r) => r.number === p.number)],
     all: members.flat(),
+    setScale(k) { for (const c of [...members.flat(), referee]) c.setScale(k); },
     /** 每幀呼叫：近的人換精細模型，遠處的人省掉描邊與倒影 */
     updateReflections(camera) {
       const all = [...members.flat(), referee], far = all.map((c) => c.root.position.distanceTo(camera.position));

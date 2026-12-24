@@ -2,7 +2,7 @@
 import { TEAM_STYLE } from '../data/roster.js';
 
 const REASON = {
-  in: '落地得分', out: '對手擊球出界', net: '對手觸網', antenna: '對手的球從標誌桿外過網',
+  in: '落地得分', out: '對手擊球出界', 'under-net': '對手的球從網下穿過', 'foot-fault': '對手發球踩線', 'serve-drop': '對手拋球後沒打到', antenna: '對手的球從標誌桿外過網',
   'double-contact': '對手連擊', 'four-hits': '對手四次擊球', 'serve-touch': '對手發球未過網就觸球',
 };
 

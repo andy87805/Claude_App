@@ -1,5 +1,6 @@
 // 遊戲進入點：選單（體育館裡的選角）→ 比賽 → 結算
 // 網址參數：?demo 只看 AI 對打；?quickstart 直接用預設設定開打（真人先發），&pick=0–3 指定球員；?quality=low|medium|high；?debug 提供測試用掛鉤
+import * as THREE from 'three';
 import { createView, createBall3D } from './render/scene.js';
 import { buildArena } from './render/arena.js';
 import { QUALITY } from './render/quality.js';
@@ -7,11 +8,11 @@ import { loadPlayerModel } from './render/player-model.js';
 import { createCast, prop } from './render/cast.js';
 import { loadHero } from './render/hero.js';
 import { poseCue } from './render/cues.js';
-import { createDirector } from './render/camera.js';
+import { createDirector, CAMERA_NAMES } from './render/camera.js';
 import { createEffects } from './render/effects.js';
 import { createAudio } from './audio/audio.js';
 import { createInput } from './input/keyboard-mouse.js';
-import { createHud, rating } from './ui/hud.js';
+import { createHud } from './ui/hud.js';
 import { announce } from './ui/announce.js';
 import { showMenu, showResult, showPause } from './ui/menu.js';
 import { DEFAULT_CONFIG, validCharacter } from './ui/choice.js';
@@ -19,7 +20,7 @@ import { loadSettings, saveSettings } from './settings.js';
 import { createMatch, stepMatch, takeEvents, advanceFixed } from './sim/match.js';
 import { predictLanding } from './sim/ball.js';
 import { createBrain, brainCommand } from './ai/ai.js';
-import { FIXED_DT } from './sim/constants.js';
+import { FIXED_DT, BALL_RADIUS, CHAR_SCALE } from './sim/constants.js';
 import { ROSTER } from './data/roster.js';
 
 const canvas = document.getElementById('game');
@@ -32,6 +33,8 @@ const progress = (v, text) => {
   boot.querySelector('.bar i').style.transform = `scaleX(${v})`;
   boot.querySelector('p').textContent = text;
 };
+const LOBBY_BALL = 0.105 / BALL_RADIUS; // 選單裡的人是真人尺寸，球也縮回真實大小
+const BENCH_LIFT = 0.12; // 比賽裡的人比較小，坐在同一張板凳上要墊高一點
 const mix = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t });
 
 async function start() {
@@ -77,7 +80,7 @@ async function start() {
       for (const c of cast.members[t]) {
         const on = playing.has(c);
         c.root.visible = true;
-        if (!on) bench.push({ c, p: prop(t, (t === 0 ? -1 : 1) * (4.2 + 0.95 * k++), 0, 7.02) });
+        if (!on) bench.push({ c, p: prop(t, (t === 0 ? -1 : 1) * (4.2 + 0.95 * k++), BENCH_LIFT, 7.02) });
       }
     }
     const ref = prop(0, 0, 1.2, -6.35);
@@ -97,8 +100,10 @@ async function start() {
     let team = 0, pick = 0, t = 0;
     const ps = [0, 1].map((k) => ROSTER[k].map(() => prop(k, 0, 0, 0)));
     const extras = createExtras(new Set(cast.all));
+    cast.setScale(1);
     effects.reset();
     ball3D.visible = true;
+    ball3D.scale.setScalar(LOBBY_BALL);
     return {
       select(a, b) { if (a !== team) director.cut(); team = a; pick = b; },
       update(dt) {
@@ -129,10 +134,15 @@ async function start() {
   function createSession(config) {
     const match = createMatch({ firstServe: 0, ...config, seed: Date.now() % 1000000 });
     const brains = Object.fromEntries(match.players.filter((p) => !p.isHuman).map((p) => [p.id, createBrain(p.id, config.difficulty)]));
-    const actors = match.players.map((p) => ({ p, c: cast.find(p), wasDown: false, air: false, v: { x: 0, z: 0 }, contact: null }));
+    const actors = match.players.map((p) => ({ p, c: cast.find(p), wasDown: false, air: false, bam: false, v: { x: 0, z: 0 }, contact: null }));
     const extras = createExtras(new Set(actors.map((a) => a.c)));
     const human = match.players.find((p) => p.isHuman) ?? null;
-    const input = human ? createInput(canvas) : null;
+    cast.setScale(CHAR_SCALE);
+    ball3D.scale.setScalar(1);
+    const input = human ? createInput(canvas, {
+      cycle: () => hud.flash(`${CAMERA_NAMES[director.cycle()]}視角`, 'note'),
+      zoom: (step) => director.zoom(step),
+    }) : null;
     const viewSide = human?.team === 1 ? -1 : 1; // 鏡頭右方對應的 z 正負
     let humanAim = null, pointTeam = null, squeakWait = 0;
     let ballOffset = { x: 0, y: 0, z: 0 }; // 球從手上交接給模擬時，用來抹平位置差
@@ -145,24 +155,26 @@ async function start() {
     effects.reset();
     director.cut();
     hud.start(match);
+    const _p = new THREE.Vector3();
+    /** 世界座標 → 畫面像素 */
+    const project = (pos, up) => {
+      _p.set(pos.x, pos.y + up, pos.z).project(view.camera);
+      return { x: (_p.x * 0.5 + 0.5) * innerWidth, y: (0.5 - _p.y * 0.5) * innerHeight };
+    };
     const pan = (pos) => (pos.z / 9) * viewSide;
 
     function handle(e) {
       events.push(e);
-      const { closeUp, player } = effects.onEvent(e, match);
+      effects.onEvent(e, match);
       const who = match.players.find((p) => p.id === e.playerId);
       audio.event(e, who ? pan(who.pos) : 0);
+      if (e.type === 'toss') ballOffset = { x: ball3D.position.x - match.ball.pos.x, y: ball3D.position.y - match.ball.pos.y, z: ball3D.position.z - match.ball.pos.z };
       if (e.type === 'hit') {
         actors.find((a) => a.p === who).contact = { ...match.ball.pos };
-        const strong = e.kind === 'spike' || e.kind === 'block' || (e.kind === 'serve' && e.jump);
-        if (strong) director.shake(0.25 + e.quality * 0.6);
-        if (strong && e.quality >= 0.8) arena.crowd.cheer(who.team, 1.1);
-        if (closeUp && !director.inCloseUp) director.closeUp(player.pos, player.team, closeUp);
-        if (e.kind === 'serve') ballOffset = { x: ball3D.position.x - match.ball.pos.x, y: ball3D.position.y - match.ball.pos.y, z: ball3D.position.z - match.ball.pos.z };
-        if (who === human) {
-          if (e.kind !== 'serve' || e.jump) { const r = rating(e.quality); hud.flash(r.text, r.cls); }
-        }
+        if (match.hitStop > 0) director.shake(0.4 + e.power * 0.6);
+        if (e.power >= 0.75) arena.crowd.cheer(who.team, 1.1);
       }
+      if (e.type === 'landed') hud.flash(e.in ? '界內' : '界外', e.in ? 'in' : 'out');
       if (e.type === 'net-touch') arena.net.hit(e.pos.z, Math.min(1.4, Math.hypot(match.ball.vel.x, match.ball.vel.z) * 0.12 + 0.5));
       if (e.type === 'point') {
         pointTeam = e.team;
@@ -178,7 +190,7 @@ async function start() {
       prev = curr;
       const commands = {};
       for (const p of match.players) {
-        commands[p.id] = p.isHuman ? input.sample(view.camera, director.inCloseUp) : brainCommand(brains[p.id], match);
+        commands[p.id] = p.isHuman ? input.sample(view.camera) : brainCommand(brains[p.id], match);
       }
       if (human) humanAim = commands[human.id].aim;
       stepMatch(match, commands, FIXED_DT);
@@ -193,12 +205,14 @@ async function start() {
       squeakWait -= dt;
       for (const a of actors) {
         const p = a.p;
+        if (p.bam && !a.bam) { effects.dust(p.pos.x, p.pos.z, 2); audio.play('perfect', { gain: 0.4, pan: pan(p.pos) }); if (p === human) hud.flash('BAM!', 'bam'); }
+        a.bam = p.bam;
         if (a.air && p.onGround) effects.dust(p.pos.x, p.pos.z, 0.9);
         a.air = !p.onGround;
         if (p.state === 'dive' && !a.wasDown) { audio.play('slide', { gain: 0.7, pan: pan(p.pos) }); effects.dust(p.pos.x, p.pos.z, 1.4); }
         a.wasDown = p.state === 'dive';
         const jerk = Math.hypot(p.vel.x - a.v.x, p.vel.z - a.v.z);
-        if (squeakWait <= 0 && p.onGround && jerk > 0.55 && Math.hypot(a.v.x, a.v.z) > 3.4 && p.state !== 'dive' && p.state !== 'down') {
+        if (squeakWait <= 0 && p.onGround && jerk > 0.55 && Math.hypot(a.v.x, a.v.z) > 2.8 && p.state !== 'dive' && p.state !== 'down') {
           audio.play('squeak', { gain: 0.35, rate: 0.85 + Math.random() * 0.4, pan: pan(p.pos) });
           squeakWait = 0.45;
         }
@@ -209,23 +223,23 @@ async function start() {
     return {
       match, human, ended, input,
       update(realDt, paused) {
-        const dt = paused ? 0 : realDt * effects.timeScale;
+        const dt = paused ? 0 : realDt;
         if (!paused && match.phase !== 'match-over') acc = advanceFixed(acc, dt, step);
         const alpha = acc / FIXED_DT;
         const bp = mix(prev.ball, curr.ball, alpha);
         const holding = match.phase === 'serving' || match.phase === 'pre-serve';
         const landing = match.phase === 'rally' ? predictLanding(match.ball) : null;
-        let humanPos = null;
+        const positions = prev.players.map((q, i) => mix(q, curr.players[i], alpha));
+        const humanPos = human && positions[match.players.indexOf(human)];
         actors.forEach(({ p, c, contact }, i) => {
-          const pos = mix(prev.players[i], curr.players[i], alpha);
-          if (p === human) humanPos = pos;
+          const pos = positions[i];
           const serving = holding && match.serverId === p.id;
           c.update({ ...p, pos }, dt, match.time, { serving, lookAt: serving ? null : bp, contact, ...poseCue(match, p, landing, { pointTeam }) });
           if (serving) {
             // 發球前球拿在左手上
             const hand = c.bones.LeftHand.matrixWorld.elements;
             const s = p.team === 0 ? 1 : -1;
-            Object.assign(bp, { x: hand[12] + s * 0.07, y: hand[13] + 0.13, z: hand[14] });
+            Object.assign(bp, { x: hand[12] + s * 0.05, y: hand[13] + BALL_RADIUS + 0.03, z: hand[14] });
           }
         });
         const k = Math.exp(-dt * 22);
@@ -233,16 +247,18 @@ async function start() {
         ball3D.position.set(bp.x, bp.y, bp.z);
         if (!holding) {
           const v = match.ball.vel;
-          ball3D.rotation.x += v.z * dt * 1.6; ball3D.rotation.z -= v.x * dt * 1.6;
+          const spin = match.hitStop > 0 ? 0 : dt * 1.2;
+          ball3D.rotation.x += v.z * spin; ball3D.rotation.z -= v.x * spin;
         }
         if (dt > 0) footwork(dt);
         extras.update(dt, match.time, bp, (t) => (pointTeam === null || match.phase !== 'point-pause' ? undefined : t === pointTeam ? 'cheer' : 'sad'));
         arena.updateScore(match);
-        if (human) director.follow(humanPos, human.team, paused ? 0 : realDt, bp);
+        const live = paused ? 0 : realDt;
+        if (human) director.follow({ target: humanPos, team: human.team, ball: bp, turn: input.ndc, serving: match.serverId === human.id && (holding || match.phase === 'toss') }, live);
         else director.cinematic(realDt, bp);
-        effects.update(match, paused ? 0 : realDt, human && { pos: humanPos, aim: humanAim }, bp, view.camera, dt > 0);
-        hud.cinema(director.inCloseUp);
-        hud.update(match, paused ? 0 : realDt);
+        view.camera.updateMatrixWorld();
+        effects.update(match, live, human && { p: human, pos: humanPos, aim: humanAim }, bp, view.camera, dt > 0);
+        hud.update(match, live, { project, pointer: input?.pointer, positions });
       },
       dispose() { input?.dispose(); },
     };
@@ -257,10 +273,10 @@ async function start() {
     const realDt = window.__volleyStep ?? Math.max(0, Math.min(0.25, (now - last) / 1000));
     last = now;
     current.update(realDt, paused);
-    arena.update(paused ? 0 : realDt * effects.timeScale);
+    arena.update(paused ? 0 : realDt);
     if (held) director.still(held);
     cast.updateReflections(view.camera);
-    view.impact.value = effects.timeScale < 1 ? 1 : view.impact.value * Math.exp(-realDt * 8);
+    view.impact.value = current.match?.hitStop > 0 ? 0.7 : view.impact.value * Math.exp(-realDt * 8);
     view.render(realDt);
     window.__volleyReady = true;
   }
@@ -297,17 +313,16 @@ async function start() {
         s.points = [0, 0];
         s.points[team] = std ? 24 : 14;
         m.phase = 'rally';
-        m.phaseTime = 0;
+        m.phaseTime = m.hitStop = 0;
         m.rally.possession = 1 - team;
         m.rally.lastTeam = team;
-        // 落在對方場內離對手最遠的點，高度低於任何人碰得到的 0.2 m，保證這球直接得分
+        // 貼著地面放在對方場內離對手最遠的點，下一步就落地，保證這球直接得分
         const sx = team === 0 ? 1 : -1;
         const spots = [[2, -3.5], [2, 3.5], [7.5, -3.5], [7.5, 3.5]].map(([x, z]) => ({ x: sx * x, z }));
         const opp = m.players.filter((p) => p.team !== team);
         const far = (q) => Math.min(...opp.map((p) => Math.hypot(p.pos.x - q.x, p.pos.z - q.z)));
         const spot = spots.reduce((a, b) => (far(a) >= far(b) ? a : b));
-        m.ball.pos = { x: spot.x, y: 0.15, z: spot.z };
-        m.ball.vel = { x: 0, y: -3, z: 0 };
+        Object.assign(m.ball, { pos: { x: spot.x, y: BALL_RADIUS + 0.01, z: spot.z }, vel: { x: 0, y: -3, z: 0 }, spin: null, wobble: null });
       },
     };
   }
@@ -343,9 +358,14 @@ async function start() {
   }
 
   gameLoop().catch((e) => { console.error(e); window.bootFail('遊戲發生錯誤，請重新整理再試一次。'); });
-  progress(0.85, '編譯畫面…');
+  progress(0.85, '編譯畫面…（第一次開會久一點）');
   await new Promise((r) => setTimeout(r)); // 先讓 gameLoop 建立第一個畫面
-  await view.warmUp([...cast.all, cast.referee].flatMap((c) => c.faceMaps));
+  const people = [...cast.all, cast.referee];
+  const pose = (near) => () => {
+    for (const c of people) { c.root.visible = true; c.setDistance(near ? 0 : 99, near ? 1 : 0); c.setReflected(true); }
+    for (const o of effects.hidden) o.visible = true;
+  };
+  await view.warmUp(people.flatMap((c) => c.faceMaps), [pose(true), pose(false)]);
   view.renderer.setAnimationLoop(frame);
   progress(1, '準備完成');
   boot.classList.add('done');

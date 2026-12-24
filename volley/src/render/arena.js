@@ -10,10 +10,11 @@ import { toonMaterial, toonLight, addOutline } from './toon.js';
 import { drawCrest } from './outfit.js';
 import { DETAIL_LAYER, REFLECT_LAYER } from './layers.js';
 import { TEAM_STYLE } from '../data/roster.js';
-import { COURT_HALF_LEN, COURT_HALF_WID, NET_HEIGHT, ATTACK_LINE } from '../sim/constants.js';
+import { COURT_HALF_LEN, COURT_HALF_WID, NET_HEIGHT, NET_BOTTOM, ATTACK_LINE } from '../sim/constants.js';
 
 const LM_SCALE = 3.0; // 與 blender/build_arena.py 一致
 const HALF_X = 18, HALF_Z = 13.5;
+const POST_BASE = 0.09, POST_TOP = 2.5; // 與 blender/build_arena.py 一致
 const FONT = '"Noto Sans TC", "Microsoft JhengHei", "PingFang TC", "Hiragino Sans", sans-serif';
 const asset = (p) => new URL(`../../assets/${p}`, import.meta.url).href;
 
@@ -78,24 +79,24 @@ function floorMaterial(wood, light, quality) {
 // ── 球網 ──
 function buildNet() {
   const g = new THREE.Group();
-  const width = COURT_HALF_WID * 2 + 1.0;
+  const width = COURT_HALF_WID * 2 + 1.0, deep = NET_HEIGHT - NET_BOTTOM, mid = (NET_HEIGHT + NET_BOTTOM) / 2;
   const mesh = canvasTexture(128, 128, (c) => {
     c.clearRect(0, 0, 128, 128);
     c.strokeStyle = '#1c2030'; c.lineWidth = 11;
     c.strokeRect(0, 0, 128, 128);
   });
   mesh.wrapS = mesh.wrapT = THREE.RepeatWrapping;
-  mesh.repeat.set(width / 0.1, 10);
+  mesh.repeat.set(width / 0.1, Math.round(deep / 0.1));
   const mat = new THREE.MeshBasicNodeMaterial({ transparent: true, side: THREE.DoubleSide, depthWrite: false });
   const sway = uniform(0); // 球打到網時的晃動
   const swayZ = uniform(0);
   const near = float(1).sub(smoothstep(0, 1.6, abs(positionLocal.x.add(swayZ))));
-  mat.positionNode = positionLocal.add(vec3(0, 0, near.mul(sway).mul(smoothstep(-0.6, 0.45, positionLocal.y.negate()).add(0.35))));
+  mat.positionNode = positionLocal.add(vec3(0, 0, near.mul(sway).mul(smoothstep(-0.6, 0.45, positionLocal.y.negate().div(deep)).add(0.35))));
   const t = texture(mesh);
   mat.colorNode = vec4(t.rgb, t.a.mul(0.9));
-  const net = new THREE.Mesh(new THREE.PlaneGeometry(width, 1.0, 40, 6), mat);
+  const net = new THREE.Mesh(new THREE.PlaneGeometry(width, deep, 40, 6), mat);
   net.rotation.y = Math.PI / 2;
-  net.position.set(0, NET_HEIGHT - 0.5, 0);
+  net.position.set(0, mid, 0);
   g.add(net);
   const band = (y, h) => {
     const b = new THREE.Mesh(new THREE.BoxGeometry(0.028, h, width), toonMaterial('#ffffff'));
@@ -105,19 +106,19 @@ function buildNet() {
     g.add(b);
   };
   band(NET_HEIGHT - 0.035, 0.07);
-  band(NET_HEIGHT - 1.0, 0.045);
+  band(NET_BOTTOM, 0.035);
   for (const z of [-1, 1]) {
-    const side = new THREE.Mesh(new THREE.BoxGeometry(0.03, 1.0, 0.05), toonMaterial('#ffffff'));
-    side.position.set(0, NET_HEIGHT - 0.5, z * COURT_HALF_WID);
+    const side = new THREE.Mesh(new THREE.BoxGeometry(0.03, deep, 0.05), toonMaterial('#ffffff'));
+    side.position.set(0, mid, z * COURT_HALF_WID);
     g.add(side);
-    for (const y of [NET_HEIGHT - 0.03, NET_HEIGHT - 0.98]) { // 拉繩
+    for (const y of [NET_HEIGHT - 0.03, NET_BOTTOM + 0.01]) { // 拉繩
       const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.55, 6), toonMaterial('#e8ecf2'));
       rope.rotation.x = Math.PI / 2;
       rope.position.set(0, y, z * (width / 2 + 0.25));
       g.add(rope);
     }
     const stripes = [];
-    for (let i = 0; i < 9; i++) stripes.push(new THREE.CylinderGeometry(0.011, 0.011, 0.2, 8).translate(0, NET_HEIGHT - 0.9 + i * 0.2, z * (COURT_HALF_WID + 0.03)));
+    for (let i = 0; i < 9; i++) stripes.push(new THREE.CylinderGeometry(0.011, 0.011, 0.15, 8).translate(0, NET_BOTTOM + 0.075 + i * 0.15, z * (COURT_HALF_WID + 0.03)));
     g.add(new THREE.Mesh(mergeGeometries(stripes.filter((_, i) => i % 2 === 0)), toonMaterial('#e8344e')));
     g.add(new THREE.Mesh(mergeGeometries(stripes.filter((_, i) => i % 2 === 1)), toonMaterial('#ffffff')));
   }
@@ -339,6 +340,17 @@ function buildShafts(scene) {
   scene.add(mesh);
 }
 
+/** 場館模型裡的球柱是照 2.24 公尺的網做的：把 (0, ±5.5) 那兩根連同底座以上的部分壓矮 */
+function lowerPosts(geometry) {
+  const p = geometry.attributes.position;
+  const k = (NET_HEIGHT + 0.12 - POST_BASE) / (POST_TOP - POST_BASE);
+  for (let i = 0; i < p.count; i++) {
+    const y = p.getY(i);
+    if (Math.abs(p.getX(i)) < 0.2 && Math.abs(Math.abs(p.getZ(i)) - 5.5) < 0.2 && y > POST_BASE && y <= POST_TOP + 0.01) p.setY(i, POST_BASE + (y - POST_BASE) * k);
+  }
+  p.needsUpdate = true;
+}
+
 /** @param quality src/render/quality.js 的設定 */
 export async function buildArena(scene, quality) {
   const [gltf, light, floorLight, wood] = await Promise.all([
@@ -359,7 +371,11 @@ export async function buildArena(scene, quality) {
   mats.Lamp = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
   mats.Lamp.colorNode = vec4(1.9, 1.8, 1.6, 1);
   for (const m of gltf.scene.children.slice()) {
-    m.traverse((o) => { if (o.isMesh) o.material = mats[o.material.name] ?? mats.Struct; });
+    m.traverse((o) => {
+      if (!o.isMesh) return;
+      o.material = mats[o.material.name] ?? mats.Struct;
+      if (o.material === mats.Struct) lowerPosts(o.geometry);
+    });
     m.matrixAutoUpdate = false;
     scene.add(m);
   }

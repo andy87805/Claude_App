@@ -28,7 +28,8 @@ export function createCharacter(model, { style, info, hero = null }) {
   root.name = info.name;
   const { root: hips, skeleton, bones } = cloneSkeleton(hero?.art ? hero.skeleton : model.skeleton); // 穿自己衣服的角色有自己的身材，骨頭名稱與方向相同
   root.add(hips);
-  root.scale.setScalar(info.height * 1.03);
+  const size = info.height * 1.03;
+  root.scale.setScalar(size);
   const owned = []; // 這個角色專屬、dispose 時要釋放的資源
   const own = (x) => { owned.push(x); return x; };
   const solid = []; // 會出現在地板倒影裡的網格
@@ -59,6 +60,8 @@ export function createCharacter(model, { style, info, hero = null }) {
     root, bones, faceMaps: [...(look.maps ?? []), ...(fine?.maps ?? [])], animator: anim,
     hasDetail: !!fine,
     get near() { return near; },
+    /** 比賽裡的人比選單小（CHAR_SCALE），頭髮的彈簧與腳步要跟著換算 */
+    setScale(k) { root.scale.setScalar(size * k); anim.scale = k; },
     /** 依鏡頭距離切換精細模型；limit 公尺內使用 */
     setDistance(d, limit, lined = true) {
       outline.visible = lined;
@@ -102,8 +105,8 @@ function createPlainLook(model, ctx, hero) {
     Shoe: style.shoe, Sole: style.sole, Jersey: style.jersey, Shorts: style.shorts, Hair: info.hairColor, Tie: style.accent,
   };
   const maps = MOODS.map((m) => own(faceTexture(info, m)));
-  const faces = Object.fromEntries(MOODS.map((m, i) => [m, own(toonTextured(maps[i], { edge: -0.5, rim: 0.2 }))]));
-  const face = add(model.face, faces.normal);
+  const faceMat = own(toonTextured(maps[MOODS.indexOf('normal')], { edge: -0.5, rim: 0.2 }));
+  const face = add(model.face, faceMat);
   const solid = [
     face,
     add(own(toned(parts.flat, colors)), toonPalette()),
@@ -115,6 +118,6 @@ function createPlainLook(model, ctx, hero) {
     solid, maps, shadow: parts.shadow,
     outline: add(own(toned(parts.shell, colors)), outlineMaterial(0.0036, true)),
     fine: hero && createHeroBody(hero, ctx),
-    setMood(mood) { face.material = faces[mood]; },
+    setMood(mood) { faceMat.userData.map.value = maps[MOODS.indexOf(mood)]; },
   };
 }

@@ -1,17 +1,27 @@
-// 轉播風格的比賽畫面：比分條、球員卡、發球蓄力、時機評價、公告橫幅
-import { STAMINA_MAX, JUMP_SERVE_SWEET, JUMP_SERVE_WINDOW } from '../sim/constants.js';
+// 比賽畫面：比分條、球員卡、角色旁與準星旁的量表、喊話、界內界外、公告橫幅、操作提示
+import { STAMINA_MAX } from '../sim/constants.js';
 import { TEAM_STYLE, playerInfo } from '../data/roster.js';
+import { SHOUTS } from '../input/keys.js';
 import { scoreSituation } from './announce.js';
+import { gauges, hintKey, hintsFor } from './gauges.js';
 import { crestIcon } from './crest.js';
 import { h } from './dom.js';
 
-export function rating(quality) {
-  if (quality >= 0.8) return { text: '完美！', cls: 'perfect' };
-  if (quality >= 0.5) return { text: '不錯', cls: 'good' };
-  return { text: '勉強', cls: 'poor' };
+/** 圓環量表：用 conic-gradient 填滿 level */
+function dial(cls) {
+  const el = h('div', `dial ${cls}`);
+  let shown = '';
+  return (level, state, x, y) => {
+    const next = level === null ? 'off' : `${Math.round(level * 100)}|${state}`;
+    if (next !== shown) {
+      shown = next;
+      el.className = `dial ${cls} ${level === null ? '' : `show ${state}`}`;
+      if (level !== null) el.style.setProperty('--v', `${level * 360}deg`);
+    }
+    if (level !== null) el.style.transform = `translate(${x}px, ${y}px)`;
+    return el;
+  };
 }
-
-const KEYS = [['W A S D', '移動'], ['滑鼠', '瞄準'], ['左鍵', '擊球・按住蓄力發球'], ['空白鍵', '起跳'], ['右鍵', '魚躍'], ['Shift', '衝刺'], ['Esc', '暫停']];
 
 export function createHud(root) {
   const hud = h('div', 'hud');
@@ -37,33 +47,26 @@ export function createHud(root) {
   const stamina = h('i');
   const card = h('div', 'card', cardNum, h('div', 'card-body', h('div', 'card-top', cardName, cardRole), h('div', 'card-bar', stamina), h('small', '', '體力')));
 
-  // 發球蓄力：跳發要在亮區放開
-  const chargeFill = h('i'), sweet = h('em');
-  const chargeText = h('small');
-  const charge = h('div', 'charge', h('div', 'charge-bar', chargeFill, sweet), chargeText);
-  sweet.style.left = `${(JUMP_SERVE_SWEET - JUMP_SERVE_WINDOW / 4) * 100}%`;
-  sweet.style.width = `${Math.min(1 - (JUMP_SERVE_SWEET - JUMP_SERVE_WINDOW / 4), JUMP_SERVE_WINDOW / 2) * 100}%`;
-
+  const jumpDial = dial('jump'), hitDial = dial('hit');
   const judge = h('div', 'judge');
   const bannerTitle = h('strong'), bannerSub = h('span');
   const banner = h('div', 'banner', h('div', 'banner-in', bannerTitle, bannerSub));
-  const hint = h('div', 'keys', ...KEYS.map(([k, v]) => h('span', '', h('kbd', '', k), v)));
-  hud.append(bug, card, charge, judge, banner, hint);
+  const hint = h('div', 'keys');
+  const bubbles = Array.from({ length: 6 }, () => h('div', 'bubble'));
+  hud.append(bug, card, jumpDial(null), hitDial(null), judge, banner, hint, ...bubbles);
 
-  let judgeLeft = 0, bannerLeft = 0, hintLeft = 0;
+  let judgeLeft = 0, bannerLeft = 0;
   const shown = {};
   const set = (key, value, apply) => { if (shown[key] !== value) { shown[key] = value; apply(value); } };
 
   return {
-    /** 特寫時收起球員卡與操作提示 */
-    cinema(v) { set('cinema', v, (x) => hud.classList.toggle('cinema', x)); },
     visible(v) { hud.style.display = v ? '' : 'none'; },
-    /** 新比賽開始：重設訊息、顯示操作提示 */
+    /** 新比賽開始：重設訊息 */
     start(m) {
       judge.className = 'judge'; banner.classList.remove('show');
       judgeLeft = bannerLeft = 0;
       const me = m.players.find((p) => p.isHuman);
-      hintLeft = me ? 14 : 0;
+      hint.classList.toggle('show', !!me);
       card.style.display = me ? '' : 'none';
       if (me) {
         const info = playerInfo(me);
@@ -72,7 +75,8 @@ export function createHud(root) {
         card.style.setProperty('--dark', TEAM_STYLE[me.team].dark);
       }
     },
-    update(m, dt = 0) {
+    /** @param at {project(pos) → {x, y} 畫面座標, pointer 滑鼠位置, positions 每個球員插值後的位置} */
+    update(m, dt = 0, at = null) {
       for (const t of [0, 1]) {
         set(`p${t}`, m.score.points[t], (v) => {
           teams[t].pts.textContent = String(v);
@@ -95,19 +99,21 @@ export function createHud(root) {
         stamina.style.transform = `scaleX(${me.stamina / STAMINA_MAX})`;
         set('winded', me.winded, (v) => card.classList.toggle('winded', v));
       }
-      const serving = !!me && m.phase === 'serving' && m.serverId === me.id;
-      set('charge', serving, (v) => charge.classList.toggle('show', v));
-      if (serving) {
-        chargeFill.style.transform = `scaleX(${me.serveCharge})`;
-        set('jump', m.jumpServe, (v) => charge.classList.toggle('jump', v));
-        set('ct', me.serveCharge === 0 ? '按住左鍵蓄力，放開發球' : m.jumpServe ? '跳發：在亮區放開' : '蓄力中按空白鍵可以跳發', (v) => { chargeText.textContent = v; });
+      if (me && at) {
+        const g = gauges(m, me), p = at.project(at.positions[m.players.indexOf(me)], 0.75);
+        jumpDial(g.jump ? g.jump.level : null, g.jump?.bam ? 'bam' : '', p.x + 46, p.y);
+        hitDial(g.hit ? g.hit.level : null, g.hit?.kind ?? '', at.pointer.x, at.pointer.y);
+        set('keys', hintKey(m, me), (k) => hint.replaceChildren(...hintsFor(k).map(([key, v]) => h('span', '', h('kbd', '', key), v))));
       }
+      m.players.forEach((p, i) => {
+        const c = m.calls[p.id], text = c && m.time - c.time < 1.6 ? SHOUTS[c.shout] : '';
+        set(`b${i}`, text, (v) => { bubbles[i].textContent = v; bubbles[i].classList.toggle('show', !!v); });
+        if (text && at) { const q = at.project(at.positions[i], 1.55); bubbles[i].style.transform = `translate(${q.x}px, ${q.y}px) translate(-50%, -100%)`; }
+      });
       if (judgeLeft > 0 && (judgeLeft -= dt) <= 0) judge.classList.remove('show');
       if (bannerLeft > 0 && (bannerLeft -= dt) <= 0) banner.classList.remove('show');
-      if (hintLeft > 0) hintLeft -= dt;
-      set('hint', hintLeft > 0, (v) => hint.classList.toggle('show', v));
     },
-    /** 觸球時機評價 */
+    /** 畫面中上方的短訊息（界內、界外、BAM、換鏡頭） */
     flash(text, cls = '') {
       judge.textContent = text;
       judge.className = 'judge';

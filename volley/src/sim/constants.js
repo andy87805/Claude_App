@@ -1,43 +1,74 @@
-// 比賽模擬的所有數值常數（單位：公尺、秒）
+// 比賽模擬的所有數值常數（時間：秒；長度：場地單位，球場 18×9）
+// 標「量測」的是從公開遊玩影片逐格反推，標「估計」的是影片量不出來、依教學說明抓的手感值
 
-// 時間與物理
 export const FIXED_DT = 1 / 60;
-export const GRAVITY = 9.81;
-export const BALL_RADIUS = 0.105;
-export const AIR_DRAG = 0.05; // 每秒速度衰減比例
-export const NET_BOUNCE = 0.3; // 撞網後水平速度保留比例
 
-// 場地：x 為長邊（網在 x = 0），z 為寬邊，y 朝上
+// ── 球 ──
+export const GRAVITY = 7; // 量測：接球、拋球、舉球、發球各自擬合都是 6.95～6.97，沒有空氣阻力
+export const BALL_RADIUS = 0.19; // 量測
+export const NET_BOUNCE = 0.18; // 估計：撞到網身後水平速度保留比例
+export const FLOOR_BOUNCE = 0.62; // 估計：得分後球在地上彈
+
+// ── 場地：x 為長邊（網在 x = 0），z 為寬邊，y 朝上 ──
 export const COURT_HALF_LEN = 9;
 export const COURT_HALF_WID = 4.5;
-export const NET_HEIGHT = 2.24; // 女子網高
+export const NET_HEIGHT = 1.39; // 量測
+export const NET_BOTTOM = 0.8; // 量測
+export const TAPE = 0.1; // 網帶厚度：打在這裡會擦過去或彈回來
 export const ATTACK_LINE = 3;
+export const SERVE_ZONE = 3.2; // 底線後可以發球的深度
 
-// 觸球與擊球
-export const REACH = 1.1; // 水平觸球距離
-export const SET_HEIGHT = 1.6; // 站著時球高於此＝舉球
-export const HEAD_TOP = 1.7; // 站立時頭頂高度
-export const ARM_REACH_UP = 1.0; // 頭頂以上手搆得到的高度
-export const RECEIVE_APEX = 4.5;
-export const SET_APEX = 4.0;
-export const SPIKE_SPEED = [16, 26]; // 依時機評價內插
-export const SERVE_SPEED = [11, 20];
-export const JUMP_SERVE_SWEET = 0.85; // 跳發的甜蜜點（蓄力值）
-export const JUMP_SERVE_WINDOW = 0.3; // 離甜蜜點多遠就完全失準
-export const JUMP_SERVE_ERROR = [0.5, 4.5]; // 落點誤差：抓準 ~ 完全失準
-export const HIT_ERROR = { receive: 2.5, set: 1.5, spike: 2.0, serve: 2.0 }; // 評價 0 時的最大落點誤差
+// ── 球員 ──
+export const CHAR_SCALE = 0.74; // 模型是真人尺寸，縮到頭頂 1.26（量測）
+export const HEAD_TOP = 1.26;
+export const PLAYER_GRAVITY = 15.5; // 量測：最高點落地約 0.42 秒
+export const RUN_SPEED = 3.3; // 量測
+export const SPRINT_SPEED = 4.9; // 量測：衝刺起跳後的水平速度
+export const ACCEL = 24;
+export const REACH = 1.0; // 球心離身體多近碰得到
 
-// 球員移動
-export const RUN_SPEED = 4.5;
-export const SPRINT_SPEED = 7.0;
-export const ACCEL = 30;
+// 跳躍：按住蓄力、放開起跳
+export const JUMP_CHARGE_TIME = 0.45; // 估計
+export const JUMP_HEIGHT = [0.8, 1.43]; // 量測：1/3 約 1.0、2/3 約 1.2、滿 1.43
+export const BAM_HEIGHT = 1.85; // 量測：蓄滿發光的瞬間放開
+export const BAM_WINDOW = 0.1; // 估計
+export const BAM_STAMINA = 60; // 估計：體力要有這麼多才跳得出來，跳完清空
+
+// 體力
 export const STAMINA_MAX = 100;
-export const SPRINT_COST = 22; // 每秒
-export const STAMINA_REGEN = 12; // 每秒（沒衝刺且在地上）
-export const JUMP_SPEED = 4.2;
-export const SPRINT_RECOVER = 20; // 體力用光後，要回到這個值才能再衝刺
-export const DIVE_COST = 30;
-export const DIVE_SPEED = 6.5;
-export const DIVE_TIME = 0.45;
-export const DOWN_TIME = 0.9;
-export const KNOCK_RADIUS = 0.75; // 魚躍時撞到隊友的距離
+export const SPRINT_COST = 9; // 估計，每秒
+export const STAMINA_REGEN = 20; // 估計，每秒（在地上、沒衝刺）
+export const SPRINT_RECOVER = 15;
+export const DIVE_COST = 50; // 官方公告：魚躍用掉一半體力
+
+// 魚躍與倒地
+export const DIVE_SPEED = [2.4, 6.2]; // 依球的遠近
+export const DIVE_TIME = 0.42; // 量測：滑行加起身共約 1 秒
+export const DOWN_TIME = 0.55;
+export const GROGGY_TIME = 2.2; // 估計：體力不夠還硬撲
+export const CONCUSS_TIME = 1.6; // 估計：高速撞網、被隊友撞倒
+export const KNOCK_RADIUS = 0.55;
+export const CONCUSS_SPEED = 3; // 往網的速度超過這個值就會撞暈
+export const BODY_RADIUS = 0.27;
+
+// ── 擊球 ──
+export const RECEIVE_APEX = 4.6; // 量測
+export const DIVE_APEX = 3.5; // 官方公告：弧線一定比一般接球低
+export const SET_POINT = 2.4; // 舉球是「幾秒後到目標上空這個高度」
+export const SET_TIME = 1.5; // 量測：輕點 1.5 秒、滿量表 0.37 秒
+export const SET_CHARGE_TIME = 0.6; // 估計
+export const DUMP_HOLD = 0.15; // 官方公告：空中按住前進這麼久就變二次進攻
+export const HIT_CHARGE_TIME = 0.4; // 量測
+export const HIT_SPEED = [7, 21]; // 扣球／發球水平速度：輕點 ~ 蓄滿
+export const RUN_POWER = 0.16; // 全速助跑加成；滿力＋助跑＋前壓＝28（量測）
+export const TOPSPIN_POWER = 1.15;
+export const SLOW_POWER = 0.45;
+export const FLOAT_SPEED = 8.5; // 量測
+export const FLOAT_WOBBLE = 0.35; // 估計：飄球左右晃的幅度
+export const FLOAT_PERIOD = 1.3; // 估計
+export const CURVE = 15; // 量測：A／D 彎球的側向加速度
+export const CURVE_TIGHT = 21; // 估計：同時前壓
+export const HIT_STOP = 0.2; // 量測：強力擊球時球定格
+export const TOSS_CHARGE_TIME = 0.8; // 估計
+export const TOSS_SPEED = [4.2, 7.4]; // 量測上限
+export const TOSS_REACH = 4.2; // 拋球最遠的水平距離

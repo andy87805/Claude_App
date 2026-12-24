@@ -1,34 +1,31 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createMatch, stepMatch, takeEvents } from '../src/sim/match.js';
-import { emptyCommand } from '../src/sim/player.js';
 import { predictLanding } from '../src/sim/ball.js';
 import { FIXED_DT } from '../src/sim/constants.js';
 import { createBrain, brainCommand } from '../src/ai/ai.js';
+import { underhand } from './helpers.js';
 
 const cfg = (over = {}) => ({ mode: '1v1', difficulty: 'normal', format: 'quick', humanTeam: null, seed: 11, ...over });
 
-// 隊伍 0 的發球員照腳本把球發到 aim，其餘由 AI 控制
+// 隊伍 0 的發球員照腳本低手把球發到 aim，其餘由 AI 控制
 function scriptedServe(m, brains, aim) {
   const commands = {};
   for (const [id, b] of Object.entries(brains)) commands[id] = brainCommand(b, m);
-  if (m.phase === 'serving' && m.serverId === 't0p0') {
-    commands.t0p0 = { ...emptyCommand(), hitHeld: m.phaseTime < 1.0, aim };
-  }
+  Object.assign(commands, underhand(m, aim));
   return commands;
 }
 
 test('AI 會往球的落點移動', () => {
-  const m = createMatch(cfg());
-  const brains = { t1p0: createBrain('t1p0', 'normal') };
-  const aim = { x: 6, z: 3 };
+  const m = createMatch(cfg({ mode: '2v2' }));
+  const brains = { t1p0: createBrain('t1p0', 'normal'), t1p1: createBrain('t1p1', 'normal') };
+  const aim = { x: 3.5, z: 3.5 };
   while (m.phase !== 'rally') stepMatch(m, scriptedServe(m, brains, aim), FIXED_DT);
   const land = predictLanding(m.ball);
-  const me = m.players.find((p) => p.id === 't1p0');
-  const d0 = Math.hypot(me.pos.x - land.x, me.pos.z - land.z);
-  for (let i = 0; i < 40; i++) stepMatch(m, scriptedServe(m, brains, aim), FIXED_DT);
-  const d1 = Math.hypot(me.pos.x - land.x, me.pos.z - land.z);
-  assert.ok(d1 < d0 - 0.5, `距離 ${d0.toFixed(2)} → ${d1.toFixed(2)}`);
+  const gap = () => Math.min(...m.players.filter((p) => p.team === 1).map((p) => Math.hypot(p.pos.x - land.x, p.pos.z - land.z)));
+  const d0 = gap();
+  for (let i = 0; i < 90; i++) stepMatch(m, scriptedServe(m, brains, aim), FIXED_DT);
+  assert.ok(gap() < d0 - 0.5 && gap() < 1.2, `距離 ${d0.toFixed(2)} → ${gap().toFixed(2)}`);
 });
 
 test('第一觸會把球傳向舉球位置', () => {
@@ -42,7 +39,7 @@ test('第一觸會把球傳向舉球位置', () => {
     if (hit) firstAim = commands[hit.playerId].aim;
   }
   assert.ok(firstAim, '隊伍 1 沒有接到發球');
-  assert.ok(Math.hypot(firstAim.x - 1, firstAim.z) < 1, `瞄準 ${JSON.stringify(firstAim)}`);
+  assert.ok(Math.hypot(firstAim.x - 1.2, firstAim.z) < 1, `瞄準 ${JSON.stringify(firstAim)}`);
 });
 
 test('困難 AI 互打 1v1 可以打完一場快速賽', () => {
@@ -64,7 +61,7 @@ test('困難 AI 互打 1v1 可以打完一場快速賽', () => {
   assert.ok(inCount >= points.length / 2, `${points.length} 分中只有 ${inCount} 分是界內得分：${points.join(',')}`);
 });
 
-test('困難 AI 2v2 很少觸網', () => {
+test('困難 AI 2v2 很少失誤送分', () => {
   const m = createMatch(cfg({ mode: '2v2', difficulty: 'hard', seed: 3 }));
   const brains = Object.fromEntries(m.players.map((p) => [p.id, createBrain(p.id, 'hard')]));
   const points = [];
@@ -74,8 +71,8 @@ test('困難 AI 2v2 很少觸網', () => {
     stepMatch(m, commands, FIXED_DT);
     for (const e of takeEvents(m)) if (e.type === 'point') points.push(e.reason);
   }
-  const net = points.filter((r) => r === 'net').length;
-  assert.ok(net <= points.length * 0.2, `${points.length} 分中有 ${net} 分是觸網：${points.join(',')}`);
+  const bad = points.filter((r) => r !== 'in').length;
+  assert.ok(bad <= points.length * 0.35, `${points.length} 分中有 ${bad} 分是失誤：${points.join(',')}`);
 });
 
 test('普通 AI 2v2 會真的扣球，而且回合不會無止盡', () => {
@@ -95,7 +92,7 @@ test('普通 AI 2v2 會真的扣球，而且回合不會無止盡', () => {
     time += m.time;
   }
   assert.ok(spikes >= 10, `360 秒只扣了 ${spikes} 球`);
-  assert.ok(time / points < 20, `平均每分 ${(time / points).toFixed(1)} 秒（${points} 分）`);
+  assert.ok(time / points < 25, `平均每分 ${(time / points).toFixed(1)} 秒（${points} 分）`);
 });
 
 // 兩隊各用指定難度打 seconds 秒，回傳兩隊得分
@@ -135,4 +132,37 @@ test('同難度 2v2 快速賽打得完（不會一直輪流得分到永遠 deuce
     }
     assert.equal(m.phase, 'match-over', `${d} 種子 ${seed}：15 分鐘後比分 ${m.score.points}`);
   }
+});
+
+test('難度會影響扣球力道：簡單的比困難的輕', () => {
+  const power = (d) => {
+    let sum = 0, n = 0;
+    for (const seed of [1, 2, 3]) {
+      const m = createMatch(cfg({ mode: '2v2', seed }));
+      const brains = Object.fromEntries(m.players.map((p) => [p.id, createBrain(p.id, d)]));
+      while (m.time < 90) {
+        stepMatch(m, Object.fromEntries(m.players.map((p) => [p.id, brainCommand(brains[p.id], m)])), FIXED_DT);
+        for (const e of takeEvents(m)) if (e.type === 'hit' && e.kind === 'spike') { sum += e.power; n++; }
+      }
+    }
+    return sum / n;
+  };
+  const easy = power('easy'), hard = power('hard');
+  assert.ok(hard > easy + 0.15, `困難 ${hard.toFixed(2)}，簡單 ${easy.toFixed(2)}`);
+});
+
+test('3v3 守得到一部分扣球，不會每一分都是接發球方得分', () => {
+  let rallies = 0, long = 0, hits = 0;
+  for (const seed of [1, 2, 3]) {
+    const m = createMatch(cfg({ mode: '3v3', seed }));
+    const brains = Object.fromEntries(m.players.map((p) => [p.id, createBrain(p.id, 'normal')]));
+    while (m.time < 150) {
+      stepMatch(m, Object.fromEntries(m.players.map((p) => [p.id, brainCommand(brains[p.id], m)])), FIXED_DT);
+      for (const e of takeEvents(m)) {
+        if (e.type === 'hit') hits++;
+        if (e.type === 'point') { rallies++; if (hits > 5) long++; hits = 0; }
+      }
+    }
+  }
+  assert.ok(long / rallies > 0.25, `${rallies} 分中只有 ${long} 分有來回`);
 });

@@ -19,8 +19,6 @@ button:focus-visible, summary:focus-visible, input:focus-visible { outline: 3px 
 /* ── 比分條 ── */
 .hud { position: absolute; inset: 0; }
 .hud .card, .hud .keys { transition: opacity 0.2s; }
-.hud.cinema .card, .hud.cinema .keys { opacity: 0; }
-.hud.cinema .judge { top: 80%; }
 .bug { position: absolute; top: 20px; left: 50%; transform: translateX(-50%); display: flex; align-items: stretch; height: 52px; color: #fff; filter: drop-shadow(0 4px 10px #10182855); }
 .bug-team { display: flex; align-items: center; gap: 10px; padding: 0 0 0 12px; background: linear-gradient(180deg, var(--team), var(--dark)); min-width: 214px; }
 .bug-team.t1 { flex-direction: row-reverse; padding: 0 12px 0 0; }
@@ -44,21 +42,27 @@ button:focus-visible, summary:focus-visible, input:focus-visible { outline: 3px 
 .card-bar i { display: block; height: 100%; background: #7fe0a8; transform-origin: left; }
 .card small { font-size: 12px; opacity: 0.75; }
 .card.winded .card-bar i { background: #ff7a5e; }
-.charge { position: absolute; left: 50%; bottom: 34px; width: 380px; margin-left: -190px; text-align: center; opacity: 0; transition: opacity 0.15s; text-shadow: 0 1px 4px #101828; }
-.charge.show { opacity: 1; }
-.charge-bar { position: relative; height: 16px; background: #101828d0; margin-bottom: 8px; overflow: hidden; }
-.charge-bar i { display: block; height: 100%; background: linear-gradient(90deg, #ffe08a, #ff7a45); transform-origin: left; }
-.charge-bar em { position: absolute; top: 0; bottom: 0; background: #ffffff80; border: solid #fff; border-width: 0 2px; display: none; }
-.charge.jump .charge-bar em { display: block; }
-.charge small { font-size: 14px; font-weight: 700; }
+/* 角色旁與準星旁的圓環量表 */
+.dial { position: absolute; left: -27px; top: -27px; width: 54px; height: 54px; border-radius: 50%; opacity: 0; will-change: transform;
+  background: conic-gradient(var(--c) var(--v, 0deg), #101828b0 0); -webkit-mask: radial-gradient(closest-side, #0000 66%, #000 69%); mask: radial-gradient(closest-side, #0000 66%, #000 69%); }
+.dial.show { opacity: 1; }
+.dial.jump { --c: #48e06f; }
+.dial.jump.bam { --c: #fff; filter: drop-shadow(0 0 8px #b8ffd0); }
+.dial.hit { --c: #ff4a4a; }
+.dial.toss { --c: #ffb03a; }
+.dial.set { --c: #ffe04a; }
+.dial.dump { --c: #c56bff; }
+.bubble { position: absolute; left: 0; top: 0; padding: 5px 12px; border-radius: 14px; background: #fff; color: var(--ink); font-size: 16px; font-weight: 900; white-space: nowrap; opacity: 0; }
+.bubble.show { opacity: 1; }
 
 /* ── 評價、公告、按鍵 ── */
 .judge { position: absolute; left: 50%; top: 27%; transform: translate(-50%, -50%); opacity: 0; font-size: 40px; font-weight: 900; letter-spacing: 0.06em; -webkit-text-stroke: 7px var(--ink); paint-order: stroke fill; }
 .judge.show { opacity: 1; animation: judge 0.18s ease-out; }
 @keyframes judge { from { transform: translate(-50%, -20%) scale(1.5); opacity: 0; } }
-.judge.perfect { color: var(--sun); font-size: 50px; }
-.judge.good { color: #a8ecff; }
-.judge.poor { color: #cfd5de; font-size: 32px; }
+.judge.in { color: #7dffa0; }
+.judge.out { color: #ff7d7d; }
+.judge.bam { color: #fff; font-size: 50px; font-style: italic; }
+.judge.note { font-size: 24px; -webkit-text-stroke-width: 5px; }
 .banner { position: absolute; left: 0; right: 0; bottom: 19%; display: grid; justify-items: center; opacity: 0; }
 .banner-in { display: grid; grid-template-columns: auto auto; align-items: stretch; }
 .banner strong { padding: 12px 26px; background: linear-gradient(180deg, var(--team), var(--dark)); font-size: 27px; font-weight: 900; letter-spacing: 0.06em; }
@@ -69,24 +73,13 @@ button:focus-visible, summary:focus-visible, input:focus-visible { outline: 3px 
 .banner.set, .banner.match { bottom: 40%; }
 .banner.set strong, .banner.match strong { font-size: 40px; padding: 20px 34px; }
 .banner.set span, .banner.match span { font-size: 22px; }
-.keys { position: absolute; right: 24px; bottom: 24px; display: grid; gap: 6px; padding: 12px 16px; background: #101828c8; font-size: 13px; opacity: 0; transition: opacity 0.6s; }
+.keys { position: absolute; right: 24px; bottom: 24px; display: grid; gap: 3px; padding: 9px 12px; background: #10182890; font-size: 12px; opacity: 0; transition: opacity 0.6s; }
 .keys.show { opacity: 1; }
 .keys span { display: flex; align-items: center; gap: 10px; }
-kbd { font: 700 12px var(--body); min-width: 62px; padding: 3px 7px; text-align: center; background: var(--paper); color: var(--ink); }
+kbd { font: 700 12px var(--body); min-width: 84px; padding: 1px 7px; text-align: center; background: var(--paper); color: var(--ink); }
 
-/* ── 效果字與速度線 ── */
-.fx-pop { position: absolute; left: 50%; top: 40%; font-size: 118px; font-weight: 900; font-style: italic; color: #fff; -webkit-text-stroke: 16px var(--ink); paint-order: stroke fill; animation: fx-pop 0.8s ease-out forwards; }
-.fx-pop.spike { color: var(--sun); }
-.fx-pop.block { color: #a8ecff; }
-@keyframes fx-pop {
-  0% { transform: translate(-50%, -50%) rotate(-6deg) scale(1.9); opacity: 0; }
-  14% { transform: translate(-50%, -50%) rotate(-6deg) scale(1); opacity: 1; }
-  70% { opacity: 1; }
-  100% { transform: translate(-50%, -58%) rotate(-6deg) scale(1.04); opacity: 0; }
-}
-.fx-lines { position: absolute; inset: -10%; opacity: 0;
-  background: repeating-conic-gradient(from 0deg at 50% 46%, #fff0 0deg 2.1deg, #ffffffd8 2.4deg 2.7deg, #fff0 3deg 5.3deg, #ffffff90 5.5deg 5.7deg, #fff0 6deg 9deg);
-  -webkit-mask: radial-gradient(closest-side at 50% 46%, #0000 58%, #000 100%); mask: radial-gradient(closest-side at 50% 46%, #0000 58%, #000 100%); }
+/* ── 速度線 ── */
+.fx-lines { position: absolute; inset: -10%; width: 120%; height: 120%; opacity: 0; will-change: opacity; }
 
 /* ── 選單 ── */
 .screen { position: absolute; inset: 0; pointer-events: auto; }

@@ -13,14 +13,14 @@ const SHOTS = {
   menu: { query: '' },
   wide: { query: 'demo&mode=3v3', hold: { pos: { x: -9, y: 5.2, z: 9.5 }, look: { x: 0.5, y: 1.4, z: -0.5 }, fov: 55 } },
   play: { query: 'quickstart', run: 2.2 },
-  serve: { query: 'quickstart', run: 1.3, hold: { pos: { x: -8.2, y: 1.5, z: 2.4 }, look: { x: -9.4, y: 1.2, z: 0 }, fov: 42 } },
+  serve: { query: 'quickstart', run: 1.3, hold: { pos: { x: -8.8, y: 1.2, z: 2.3 }, look: { x: -10.5, y: 0.8, z: 0 }, fov: 42 } },
   bench: { query: 'quickstart', run: 1, hold: { pos: { x: -2.6, y: 1.5, z: 3.6 }, look: { x: -5, y: 0.9, z: 7.2 }, fov: 50 } },
   referee: { query: 'quickstart', run: 1, hold: { pos: { x: 2.6, y: 2.2, z: -2 }, look: { x: 0, y: 1.9, z: -6.4 }, fov: 48 } },
-  faces: { query: 'quickstart', run: 1, hold: { pos: { x: -6.9, y: 1.55, z: 1.0 }, look: { x: -9.6, y: 1.35, z: 0 }, fov: 30 } },
+  faces: { query: 'quickstart', run: 1, hold: { pos: { x: -8.2, y: 1.2, z: 0.9 }, look: { x: -10.6, y: 1.0, z: 0 }, fov: 30 } },
   spike: { query: 'demo&mode=3v3', until: 'spike', hold: null },
   // 直接擺出關鍵瞬間（真人球員 t0p0）
-  closeup: { query: 'quickstart', stage: { me: { x: -0.95, y: 0.85, z: 0.3 }, ball: { x: -0.8, y: 3.1, z: 0.32 }, possession: 0, hit: true }, frames: 6 },
-  block: { query: 'quickstart', stage: { me: { x: -0.45, y: 0.6, z: 0.3 }, ball: { x: 0.05, y: 2.95, z: 0.3 }, possession: 1, hit: true }, frames: 5 },
+  jump: { query: 'quickstart', stage: { me: { x: -1.6, y: 1.2, z: 0.3 }, ball: { x: -1.4, y: 2.85, z: 0.35 }, possession: 0, hit: true }, frames: 6 },
+  block: { query: 'quickstart', stage: { me: { x: -0.45, y: 1.1, z: 0.3 }, ball: { x: 0.6, y: 2.45, z: 0.3 }, vel: { x: -14, y: -1, z: 0 }, possession: 1, block: true }, frames: 3 },
   dive: { query: 'quickstart', stage: { me: { x: -5, y: 0, z: 0.3 }, mate: { x: -3.6, z: 0.3 }, ball: { x: -3, y: 3, z: -2 }, possession: 1, dive: true }, frames: 11 },
 };
 
@@ -42,15 +42,16 @@ async function shoot(name) {
   if (s.until) await page.waitForFunction((k) => window.__volleyEvents.some((e) => e.type === 'hit' && e.kind === k), s.until, { timeout: 90000 });
   if (s.stage) {
     await page.waitForFunction(() => window.__volleyMatch.phase === 'serving', null, { timeout: 30000 });
-    await page.evaluate(({ me, mate, ball, possession, hit, dive }) => {
+    await page.evaluate(({ me, mate, ball, vel, possession, hit, block, dive }) => {
       const m = window.__volleyMatch, p = m.players.find((q) => q.isHuman), o = m.players[1];
       m.phase = 'rally';
       Object.assign(m.rally, { possession, lastTeam: 1 - possession, touches: 2, lastToucherId: null, serveInFlight: false });
       Object.assign(p.pos, me); p.vel = { x: 0, y: 0, z: 0 }; p.onGround = me.y === 0; p.state = me.y > 0 ? 'jump' : 'idle';
       if (mate) Object.assign(o.pos, mate);
-      Object.assign(m.ball.pos, ball); m.ball.vel = { x: 0, y: 0, z: 0 };
-      if (hit) m.hitBuffer[p.id] = 0.25;
-      if (dive) { p.state = 'dive'; p.stateTime = 0; p.vel.x = 5; p.facing = 0; }
+      Object.assign(m.ball.pos, ball); m.ball.vel = vel ?? { x: 0, y: 0, z: 0 };
+      if (hit) p.spikeReady = { charge: 1, left: 0.2 };
+      if (block) { p.blockTime = 0; m.time += 0.01; window.dispatchEvent(new MouseEvent('mousemove', { clientX: innerWidth / 2, clientY: innerHeight * 0.35 })); document.getElementById('game').dispatchEvent(new MouseEvent('mousedown', { button: 2, clientX: innerWidth / 2, clientY: innerHeight * 0.35 })); }
+      if (dive) { p.state = 'dive'; p.stateTime = 0; p.vel.x = 5; p.downTime = 0.55; p.facing = 0; }
     }, s.stage);
     await page.evaluate((n) => new Promise((done) => {
       window.__volleyStep = 1 / 30;

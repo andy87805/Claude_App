@@ -1,121 +1,167 @@
-// 觸球判定、時機評價、擊球軌跡
+// 擊球：碰不碰得到球、各種擊球的球路。球路完全由操作決定，沒有隨機誤差
 import {
-  GRAVITY, BALL_RADIUS, NET_HEIGHT, REACH, SET_HEIGHT, HEAD_TOP, ARM_REACH_UP,
-  RECEIVE_APEX, SET_APEX, SPIKE_SPEED, SERVE_SPEED, HIT_ERROR,
-  COURT_HALF_WID, JUMP_SERVE_SWEET, JUMP_SERVE_WINDOW, JUMP_SERVE_ERROR,
+  GRAVITY, BALL_RADIUS, NET_HEIGHT, REACH, HEAD_TOP, COURT_HALF_LEN,
+  RECEIVE_APEX, DIVE_APEX, SET_POINT, SET_TIME, HIT_SPEED, RUN_POWER, TOPSPIN_POWER, SLOW_POWER, SPRINT_SPEED,
+  FLOAT_SPEED, CURVE, CURVE_TIGHT, TOSS_SPEED, TOSS_REACH,
 } from './constants.js';
-import { distXZ } from './vec.js';
 
-// 判斷球員現在碰得到球的話，會是哪一種觸球
-export function classifyContact(player, ball, isNearNet) {
-  if (distXZ(player.pos, ball.pos) > REACH) return null;
-  const head = player.pos.y + HEAD_TOP;
-  const by = ball.pos.y;
-  if (!player.onGround) {
-    if (by > head + ARM_REACH_UP || by < head - 0.6) return null;
-    if (isNearNet && by > NET_HEIGHT) return 'block';
-    if (by >= head) return 'spike';
-    return 'receive';
-  }
-  if (by > player.pos.y + HEAD_TOP + ARM_REACH_UP * 0.8) return null; // 站著搆不到
-  if (by < 0.2) return null; // 已經快落地
-  return by >= SET_HEIGHT ? 'set' : 'receive';
+const lerp = (a, b, t) => a + (b - a) * t;
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const CLEAR = BALL_RADIUS + 0.08; // 球心過網時至少高出網子多少
+
+/** 球心到身體（腳上 0.2 到頭頂的直線）的距離 */
+export function bodyDistance(player, pos) {
+  const lo = player.pos.y + 0.2, hi = player.pos.y + HEAD_TOP;
+  const dy = pos.y > hi ? pos.y - hi : pos.y < lo ? lo - pos.y : 0;
+  return Math.hypot(pos.x - player.pos.x, dy, pos.z - player.pos.z);
+}
+export const inReach = (player, pos, extra = 0) => bodyDistance(player, pos) <= REACH + extra;
+
+/** 下一步球就會離開可觸範圍（或太低）：再不出手就來不及 */
+export function aboutToLeave(player, ball, dt) {
+  const p = ball.pos, v = ball.vel;
+  const next = { x: p.x + (v.x - player.vel.x) * dt * 2, y: p.y + (v.y - player.vel.y) * dt * 2, z: p.z + (v.z - player.vel.z) * dt * 2 };
+  return !inReach(player, next) || (v.y < 0 && next.y < player.pos.y + 0.35);
 }
 
-// 時機評價 0~1：位置越正、高度越接近理想越好
-const IDEAL = { receive: 0.9, set: 2.2, block: 2.6 };
+// 觸球評價 0~1：只影響特效與聲音。扣球在頭頂前上方最好，接球在胸前最好
 export function contactQuality(player, ball, kind) {
-  const horiz = 1 - Math.min(1, distXZ(player.pos, ball.pos) / REACH);
-  const ideal = kind === 'spike' ? player.pos.y + HEAD_TOP + 0.6 : IDEAL[kind] ?? 1;
-  const vert = 1 - Math.min(1, Math.abs(ball.pos.y - ideal) / 1.0);
-  return Math.max(0, Math.min(1, 0.5 * horiz + 0.5 * vert));
+  const ideal = player.pos.y + (kind === 'receive' ? 1.0 : 1.75);
+  const horiz = Math.hypot(ball.pos.x - player.pos.x, ball.pos.z - player.pos.z);
+  return clamp(1.15 - 0.45 * horiz - 0.55 * Math.abs(ball.pos.y - ideal), 0, 1);
 }
 
-// 拋物線：給定最高點，求從 from 打到 to 的初速（不計空氣阻力）
+// 拋物線：給定最高點，求從 from 打到 to 的初速
 export function solveArc(from, to, apexY) {
   const apex = apexY > from.y ? apexY : from.y + 0.5;
   const vy = Math.sqrt(2 * GRAVITY * (apex - from.y));
-  const tUp = vy / GRAVITY;
-  const tDown = Math.sqrt(Math.max(0, 2 * (apex - to.y) / GRAVITY));
-  const t = tUp + tDown;
+  const t = vy / GRAVITY + Math.sqrt(Math.max(0, 2 * (apex - to.y) / GRAVITY));
   return { x: (to.x - from.x) / t, y: vy, z: (to.z - from.z) / t };
 }
 
 // 直線強打：給定水平速度，補上重力
 export function solveDrive(from, to, speed) {
-  const d = Math.hypot(to.x - from.x, to.z - from.z);
-  const t = Math.max(0.05, d / speed);
-  return {
-    x: (to.x - from.x) / t,
-    y: (to.y - from.y) / t + 0.5 * GRAVITY * t,
-    z: (to.z - from.z) / t,
-  };
+  const t = Math.max(0.05, Math.hypot(to.x - from.x, to.z - from.z) / speed);
+  return { x: (to.x - from.x) / t, y: (to.y - from.y) / t + 0.5 * GRAVITY * t, z: (to.z - from.z) / t };
 }
 
-const lerp = (a, b, t) => a + (b - a) * t;
-const NET_CLEARANCE = 0.3;
+/** 球通過網子上方時的高度；不過網回傳 Infinity */
+export function heightAtNet(from, vel) {
+  const t = -from.x / vel.x;
+  return t > 0 && Number.isFinite(t) ? from.y + vel.y * t - 0.5 * GRAVITY * t * t : Infinity;
+}
 
-// 強打要過網：太低就放慢速度（弧度變高），還是不行就改成高弧線
-function driveOverNet(from, to, speed) {
+// 強打要過網：越貼網、瞄得越近就得打越慢。所以離網越遠、瞄越深，球越快
+export function driveOverNet(from, to, speed, clear = CLEAR) {
   if (Math.sign(from.x) === Math.sign(to.x)) return solveDrive(from, to, speed);
-  for (let v = speed; v >= 5; v *= 0.95) {
+  for (let v = speed; v >= 3.5; v *= 0.97) {
     const vel = solveDrive(from, to, v);
-    const t = -from.x / vel.x;
-    if (from.y + vel.y * t - 0.5 * GRAVITY * t * t >= NET_HEIGHT + NET_CLEARANCE) return vel;
+    if (heightAtNet(from, vel) >= NET_HEIGHT + clear) return vel;
   }
-  return solveArc(from, to, NET_HEIGHT + 1.5);
+  return solveArcOverNet(from, to, NET_HEIGHT + 0.8);
 }
 
 // 高弧線要過網：最高點不夠就往上加，直到過網點高於網子
 export function solveArcOverNet(from, to, apexY) {
   let vel = solveArc(from, to, apexY);
   if (Math.sign(from.x) === Math.sign(to.x)) return vel;
-  for (let apex = apexY; apex <= 12; apex += 0.5) {
+  for (let apex = apexY; apex <= 12; apex += 0.25) {
     vel = solveArc(from, to, apex);
-    const t = -from.x / vel.x;
-    if (from.y + vel.y * t - 0.5 * GRAVITY * t * t >= NET_HEIGHT + NET_CLEARANCE) break;
+    if (heightAtNet(from, vel) >= NET_HEIGHT + CLEAR) break;
   }
   return vel;
 }
 
-// 跳發的時機評價 0~1：放開的瞬間離甜蜜點越近越好
-export function serveTiming(charge) {
-  return Math.max(0, 1 - Math.abs(charge - JUMP_SERVE_SWEET) / JUMP_SERVE_WINDOW);
+const ground = (aim) => ({ x: aim.x, y: BALL_RADIUS, z: aim.z });
+
+/** 接球：高高送到游標的位置。瞄對面會再高一點；魚躍的弧線比較低 */
+export function receiveVelocity(from, aim, dive = false) {
+  const over = Math.sign(aim.x) !== Math.sign(from.x);
+  return solveArcOverNet(from, ground(aim), over ? RECEIVE_APEX + 0.6 : dive ? DIVE_APEX : RECEIVE_APEX);
 }
 
-// 舉球吸附：瞄準點往最近隊友的攻擊位置靠，強度依難度與時機評價
-const SET_SNAP = { easy: 0.95, normal: 0.75, hard: 0.5 };
-export function attackSpot(mate) {
-  const s = mate.team === 0 ? -1 : 1;
-  const lim = COURT_HALF_WID - 0.8;
-  return { x: s * 1.6, z: Math.max(-lim, Math.min(lim, mate.pos.z)) };
-}
-export function snapSetAim(setter, players, aim, quality, difficulty) {
-  const s = setter.team === 0 ? -1 : 1;
-  if (aim.x * s <= 0) return aim; // 瞄對面＝二次攻擊
-  const spots = players.filter((p) => p.team === setter.team && p.id !== setter.id).map(attackSpot);
-  if (!spots.length) return aim;
-  const spot = spots.reduce((a, b) => (distXZ(a, aim) <= distXZ(b, aim) ? a : b));
-  const k = (SET_SNAP[difficulty] ?? SET_SNAP.normal) * lerp(0.3, 1, quality);
-  return { x: lerp(aim.x, spot.x, k), z: lerp(aim.z, spot.z, k) };
+/** 舉球飛到目標上空要幾秒：量表越滿越快。瞄自己腳邊時反過來，越滿越高 */
+export function setTime(level, dist) {
+  if (dist < 1) return SET_TIME + level * 1.1;
+  return SET_TIME * 0.25 ** level;
 }
 
-// 算出擊球後的球速。jumpServe：跳發，速度較快，但準度看時機
-export function resolveHit(player, ball, kind, aim, quality, rng, { jumpServe = false } = {}) {
-  if (kind === 'block') {
-    // 一定往對方場地送（依攔網者的隊伍，不看球速方向）
-    return { x: player.team === 0 ? 3 : -3, y: -2, z: ball.vel.z * 0.3 };
+/** 舉球：T 秒後到游標上空 SET_POINT 的高度 */
+export function setVelocity(from, aim, level) {
+  const over = Math.sign(aim.x) !== Math.sign(from.x);
+  let t = setTime(level, Math.hypot(aim.x - from.x, aim.z - from.z));
+  for (; ; t += 0.03) {
+    const v = { x: (aim.x - from.x) / t, y: (SET_POINT - from.y) / t + 0.5 * GRAVITY * t, z: (aim.z - from.z) / t };
+    if (!over || heightAtNet(from, v) >= NET_HEIGHT + CLEAR || t > 3) return v;
   }
-  const err = jumpServe ? lerp(JUMP_SERVE_ERROR[1], JUMP_SERVE_ERROR[0], quality) : (1 - quality) * (HIT_ERROR[kind] ?? 1);
-  const ang = rng() * Math.PI * 2;
-  const r = err * Math.sqrt(rng());
-  const to = { x: aim.x + Math.cos(ang) * r, y: BALL_RADIUS, z: aim.z + Math.sin(ang) * r };
-  const from = ball.pos;
-  switch (kind) {
-    case 'receive': return solveArcOverNet(from, to, RECEIVE_APEX);
-    case 'set': return solveArcOverNet(from, to, SET_APEX);
-    case 'spike': return driveOverNet(from, to, lerp(SPIKE_SPEED[0], SPIKE_SPEED[1], quality));
-    case 'serve': return driveOverNet(from, to, lerp(SERVE_SPEED[0], SERVE_SPEED[1], quality) * (jumpServe ? 1.2 : 1));
-    default: throw new Error('未知的觸球種類：' + kind);
+}
+
+/** 二次進攻：貼著網帶快速點過去 */
+export function dumpVelocity(from, aim, level) {
+  const s = Math.sign(from.x) || 1;
+  const to = { x: aim.x * s < 0 ? aim.x : -s * 2.5, z: aim.z };
+  return driveOverNet(from, ground(to), lerp(6, 11, level));
+}
+
+/** 操作的方向（移動鍵）換成相對球路的前後與左右 */
+export function tiltOf(move, from, aim) {
+  const l = Math.hypot(aim.x - from.x, aim.z - from.z) || 1;
+  const dx = (aim.x - from.x) / l, dz = (aim.z - from.z) / l;
+  const f = move.x * dx + move.z * dz, r = -move.x * dz + move.z * dx;
+  return { forward: Math.abs(f) > 0.38 ? Math.sign(f) : 0, right: Math.abs(r) > 0.38 ? Math.sign(r) : 0, dx, dz };
+}
+
+/**
+ * 扣球與跳發。charge 蓄力 0~1、run 往擊球方向的助跑速度、move 出手時按著的方向
+ * 前壓＝更低更快、後拉＝放慢（發球變飄球）、左右＝彎球
+ * @returns {{vel, spin, wobble, power}} power 0~1：給特效與定格用
+ */
+export function attackHit(from, aim, { charge, run = 0, move = { x: 0, z: 0 }, serve = false, phase = 0 }) {
+  const tilt = tiltOf(move, from, aim);
+  const to = ground(aim);
+  const side = { x: -tilt.dz, z: tilt.dx };
+  if (serve && tilt.forward < 0) {
+    return { vel: driveOverNet(from, to, FLOAT_SPEED), spin: null, wobble: { ...side, phase, t: 0 }, power: charge * 0.6 };
   }
+  let speed = lerp(HIT_SPEED[0], HIT_SPEED[1], charge) * (1 + RUN_POWER * clamp(run / SPRINT_SPEED, 0, 1));
+  if (tilt.forward > 0) speed *= TOPSPIN_POWER;
+  if (tilt.forward < 0) speed = Math.max(HIT_SPEED[0], speed * SLOW_POWER);
+  const vel = driveOverNet(from, to, speed, tilt.forward > 0 ? BALL_RADIUS + 0.03 : CLEAR);
+  const a = tilt.forward > 0 ? CURVE_TIGHT : CURVE;
+  const spin = tilt.right && charge > 0.2 ? { x: side.x * tilt.right * a, z: side.z * tilt.right * a } : null;
+  return { vel, spin, wobble: null, power: clamp((Math.hypot(vel.x, vel.z) - 9) / 15, 0, 1) };
+}
+
+/** 不跳的低手發球：高弧線送過去 */
+export const underhandServe = (from, aim) => solveArcOverNet(from, ground(aim), 4.2);
+
+/** 發球前拋球：蓄越久越高，游標越遠拋越遠（有上限） */
+export function tossVelocity(from, aim, charge) {
+  const vy = lerp(TOSS_SPEED[0], TOSS_SPEED[1], charge);
+  const dx = aim.x - from.x, dz = aim.z - from.z, d = Math.hypot(dx, dz) || 1;
+  const dist = Math.min(TOSS_REACH, d * 0.32) * (0.35 + 0.65 * charge);
+  const peak = from.y + (vy * vy) / (2 * GRAVITY);
+  const t = vy / GRAVITY + Math.sqrt((2 * Math.max(0, peak - 2.3)) / GRAVITY); // 掉回擊球高度的時間
+  return { x: (dx / d) * (dist / t), y: vy, z: (dz / d) * (dist / t) };
+}
+
+/** 發球區：底線後面 */
+export const inServeZone = (p, depth) => Math.abs(p.pos.x) >= COURT_HALF_LEN && Math.abs(p.pos.x) <= COURT_HALF_LEN + depth;
+
+/**
+ * 攔網結果。offset 球離雙手中心多遠（0~1）、aligned 雙手朝向與來球的吻合度（0~1）、fresh 舉手的時機（0~1）
+ * @returns {{vel, result: 'stuff'|'touch'|'break', quality}}
+ */
+export function blockHit(ball, team, aim, { offset, aligned, fresh }) {
+  const s = team === 0 ? 1 : -1; // 往對方的方向
+  const v = ball.vel, sp = Math.hypot(v.x, v.y, v.z);
+  const quality = clamp(0.4 * (1 - offset) + 0.35 * aligned + 0.25 * fresh, 0, 1);
+  if (quality >= 0.55) {
+    // 正面攔死：往對方場地壓下去，游標可以微調方向
+    const out = Math.max(4.5, sp * 0.55);
+    const dz = clamp((aim.z - ball.pos.z) / 6, -0.8, 0.8);
+    return { result: 'stuff', quality, vel: { x: s * out * Math.cos(dz), y: Math.min(-1.2, -ball.pos.y * 0.9), z: out * Math.sin(dz) } };
+  }
+  if (sp > 17 && quality < 0.35) return { result: 'break', quality, vel: { x: v.x * 0.6, y: v.y * 0.4 + 1, z: v.z * 0.6 } };
+  return { result: 'touch', quality, vel: { x: v.x * 0.2, y: 4.6, z: v.z * 0.35 } }; // 擦手減速往上彈，隊友可以再接
 }

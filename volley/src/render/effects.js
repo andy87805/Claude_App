@@ -1,8 +1,11 @@
-// 擊球特效：落點圈、軌跡、衝擊環、速度線、灰塵、慢動作、瞄準點、真人標記
+// 比賽標記（落點、可觸範圍、準星、腳下圈與體力、發球區、拋球預覽）與擊球特效（軌跡、衝擊波、速度線、灰塵）
 import * as THREE from 'three';
-import { float, smoothstep, texture, uniform, uv, vec4, attribute, vec3 } from 'three/tsl';
-import { predictLanding } from '../sim/ball.js';
+import { abs, atan, float, max, mix, smoothstep, step, texture, uniform, uv, vec2, vec3, vec4, attribute, length } from 'three/tsl';
+import { predictLanding, stepBall, createBall } from '../sim/ball.js';
+import { bodyDistance, inServeZone, tossVelocity } from '../sim/hit.js';
+import { REACH, SERVE_ZONE, COURT_HALF_LEN, COURT_HALF_WID, STAMINA_MAX, FIXED_DT } from '../sim/constants.js';
 import { TEAM_STYLE } from '../data/roster.js';
+import { aimZone, ZONE_COLOR } from './aim-zone.js';
 
 function tex(size, draw) {
   const c = document.createElement('canvas');
@@ -45,23 +48,99 @@ function disc(map, size, y) {
   return m;
 }
 
-/** 擊球事件要不要慢動作特寫。回傳秒數（真實時間），0＝不要 */
-export function closeUpSeconds(e, player) {
-  if (e.type !== 'hit' || !player?.isHuman) return 0;
-  if (e.kind === 'spike' && e.quality >= 0.85) return 0.65;
-  if (e.kind === 'block' && e.quality >= 0.55) return 0.55;
-  if (e.kind === 'serve' && e.jump && e.quality >= 0.9) return 0.5;
-  return 0;
+/** 從中央往外放射、只有邊緣看得到的線 */
+function speedLines(w, h) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const g = c.getContext('2d'), R = Math.hypot(w, h), cx = w / 2, cy = h * 0.46;
+  for (let deg = 0; deg < 360; deg += 9) for (const [a, half, alpha] of [[2.55, 0.3, 0.85], [5.6, 0.2, 0.56]]) {
+    const at = (d) => [cx + Math.cos((d * Math.PI) / 180) * R, cy + Math.sin((d * Math.PI) / 180) * R];
+    g.fillStyle = `rgba(255,255,255,${alpha})`;
+    g.beginPath(); g.moveTo(cx, cy); g.lineTo(...at(deg + a - half)); g.lineTo(...at(deg + a + half)); g.fill();
+  }
+  const mask = g.createRadialGradient(0, 0, 0.58, 0, 0, 1);
+  mask.addColorStop(0, '#0000'); mask.addColorStop(1, '#000');
+  g.globalCompositeOperation = 'destination-in';
+  g.translate(cx, cy); g.scale(w / 2, cy);
+  g.fillStyle = mask; g.fillRect(-2, -2, 4, 4);
+  return c;
 }
+
+/** 平貼地面、用著色器畫的標記 */
+function floorMark(w, h, y, node) {
+  const mat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, toneMapped: false });
+  mat.colorNode = node;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h).rotateX(-Math.PI / 2), mat);
+  m.position.y = y;
+  m.renderOrder = 3;
+  m.visible = false;
+  return m;
+}
+/** 半徑 r 附近、寬 w 的圓環（uv 中心到邊緣為 1） */
+const ringAt = (d, r, w) => smoothstep(r - w, r - w * 0.6, d).mul(float(1).sub(smoothstep(r + w * 0.6, r + w, d)));
 
 export function createEffects(scene, overlay, quality) {
   const ring = disc(ringTexture(), 1.5, 0.014);
-  const aim = disc(aimTexture(), 0.95, 0.018);
-  const marker = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.15, 4), new THREE.MeshBasicMaterial({ color: '#ffd23d', toneMapped: false }));
-  marker.rotation.x = Math.PI;
-  marker.visible = false;
-  const foot = disc(tex(128, (g) => { g.strokeStyle = '#ffd23d'; g.lineWidth = 9; g.beginPath(); g.arc(64, 64, 54, 0, Math.PI * 2); g.stroke(); }), 0.95, 0.012);
-  scene.add(ring, aim, marker, foot);
+  const aim = disc(aimTexture(), 0.8, 0.018);
+
+  // 落點上方的光柱與箭頭
+  const beamMat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
+  beamMat.colorNode = vec4(vec3(1, 0.45, 0.55).mul(float(1).sub(uv().y).pow(1.5)).mul(0.4), 1);
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 1.5, 28, 1, true).translate(0, 0.75, 0), beamMat);
+  beam.renderOrder = 5; beam.visible = false;
+  const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.22, 4).rotateX(Math.PI), new THREE.MeshBasicMaterial({ color: '#ff4d6d', toneMapped: false }));
+  arrow.visible = false;
+
+  // 腳下：藍圈＋朝向三角＋外圍的體力弧
+  const stamina = uniform(1), tired = uniform(0);
+  const p2 = uv().sub(0.5).mul(2), d2 = length(p2);
+  const angle = atan(p2.x, p2.y).div(Math.PI * 2).add(0.5);
+  const inner = ringAt(d2, 0.62, 0.06), outer = ringAt(d2, 0.86, 0.075);
+  const tri = step(abs(p2.x), float(0.98).sub(p2.y).mul(0.75)).mul(step(0.74, p2.y)).mul(step(p2.y, 0.98));
+  const gauge = outer.mul(step(angle, stamina)), rest = outer.mul(0.35);
+  const footCol = mix(mix(vec3(0.03, 0.05, 0.1), mix(vec3(0.3, 1, 0.42), vec3(1, 0.32, 0.2), tired), gauge), vec3(0.22, 0.62, 1), inner);
+  const foot = floorMark(1.15, 1.15, 0.012, vec4(footCol, max(inner, max(gauge, rest))));
+  const facing = floorMark(1.0, 1.0, 0.016, vec4(vec3(0.6, 0.85, 1), tri));
+
+  // 球的正下方：隨高度變大的黃圈
+  const under = floorMark(1, 1, 0.013, vec4(vec3(1, 0.82, 0.2), ringAt(d2, 0.85, 0.1).mul(0.85)));
+
+  // 球在可觸範圍附近：套在球上的準星圈，越近越小
+  const near = uniform(0);
+  const reticleMat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, depthTest: false, toneMapped: false });
+  reticleMat.colorNode = vec4(mix(vec3(1, 1, 1), vec3(0.45, 1, 0.6), near), ringAt(d2, 0.88, 0.07).mul(step(0.16, abs(abs(p2.x).sub(abs(p2.y))))).mul(0.9));
+  const reticle = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), reticleMat);
+  reticle.renderOrder = 7; reticle.visible = false;
+
+  // 發球區：綠框，站到外面變紅
+  const zoneBad = uniform(0);
+  const half = vec2(COURT_HALF_WID, SERVE_ZONE / 2), radius = 0.45;
+  const q = abs(uv().sub(0.5).mul(vec2(COURT_HALF_WID * 2, SERVE_ZONE))).sub(half.sub(radius + 0.06));
+  const edge = length(max(q, 0)).sub(radius);
+  const line = float(1).sub(smoothstep(0.03, 0.055, abs(edge))), fill = float(1).sub(smoothstep(-0.02, 0, edge)).mul(0.1);
+  const zone = floorMark(COURT_HALF_WID * 2, SERVE_ZONE, 0.011, vec4(mix(vec3(0.25, 1, 0.45), vec3(1, 0.25, 0.22), zoneBad), max(line, fill)));
+  zone.rotation.y = Math.PI / 2;
+
+  // 拋球預覽：虛線軌跡
+  const DOTS = 26;
+  const dots = new THREE.InstancedMesh(new THREE.SphereGeometry(0.035, 8, 6), new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false }), DOTS);
+  dots.frustumCulled = false; dots.visible = false;
+  const _dot = new THREE.Matrix4();
+  scene.add(ring, aim, beam, arrow, foot, facing, under, reticle, zone, dots);
+
+  /** 蓄力拋球時畫出球會走的路。@returns 落點 */
+  function previewToss(ball, target, charge) {
+    const b = createBall(ball);
+    b.vel = tossVelocity(ball, target, charge);
+    let n = 0, land = null;
+    for (let i = 1; !land && i < 400; i++) {
+      land = stepBall(b, FIXED_DT).landed;
+      if (i % 5 === 0 && n < DOTS) dots.setMatrixAt(n++, _dot.makeTranslation(b.pos.x, b.pos.y, b.pos.z));
+    }
+    dots.count = n;
+    dots.instanceMatrix.needsUpdate = true;
+    return land;
+  }
 
   // ── 球的軌跡：面向鏡頭的緞帶 ──
   const N = quality.trail;
@@ -83,7 +162,7 @@ export function createEffects(scene, overlay, quality) {
   const _d = new THREE.Vector3(), _c = new THREE.Vector3(), _s = new THREE.Vector3();
   function updateTrail(ball, camera, dt) {
     if (dt > 0) {
-      const far = hist.length && Math.hypot(hist[0].x - ball.x, hist[0].y - ball.y, hist[0].z - ball.z) > 2.2;
+      const far = hist.length && Math.hypot(hist[0].x - ball.x, hist[0].y - ball.y, hist[0].z - ball.z) > 3;
       if (far) hist.length = 0; // 重新發球時球瞬移，不要拉出一條線
       hist.unshift({ x: ball.x, y: ball.y, z: ball.z });
       if (hist.length > N) hist.length = N;
@@ -96,7 +175,7 @@ export function createEffects(scene, overlay, quality) {
       _c.set(camera.position.x - p.x, camera.position.y - p.y, camera.position.z - p.z);
       _s.crossVectors(_d, _c);
       if (_s.lengthSq() < 1e-9) _s.set(0, 1, 0);
-      const w = 0.1 * (1 - i / N) * (0.55 + 0.45 * power);
+      const w = 0.16 * (1 - i / N) * (0.55 + 0.45 * power);
       _s.normalize().multiplyScalar(w);
       tPos.set([p.x + _s.x, p.y + _s.y, p.z + _s.z, p.x - _s.x, p.y - _s.y, p.z - _s.z], i * 6);
       tA[i * 2] = tA[i * 2 + 1] = (1 - i / N) ** 1.6 * (0.12 + 0.75 * power) * (i < hist.length ? 1 : 0);
@@ -149,64 +228,75 @@ export function createEffects(scene, overlay, quality) {
     d.m.position.x = x; d.m.position.z = z; d.age = 0; d.size = size;
   }
 
-  // 全螢幕速度線（2D）
-  const lines = document.createElement('div');
+  // 全螢幕速度線（2D）。先畫在小畫布上：用 CSS 漸層的話，第一次出現要停 80 毫秒現場畫滿整個螢幕
+  const lines = speedLines(960, 540);
   lines.className = 'fx-lines';
   overlay.appendChild(lines);
 
   const fx = {
-    ring, timeScale: 1, slowLeft: 0,
+    ring,
     lineAge: 9,
     dust, burst,
-    /** @returns {{closeUp: number, player: object}} 需要特寫的秒數 */
     onEvent(e, m) {
-      if (e.type === 'knockdown') { const p = m.players.find((q) => q.id === e.playerId); dust(p.pos.x, p.pos.z, 1.3); return { closeUp: 0 }; }
-      if (e.type === 'net-touch') return { closeUp: 0 };
-      if (e.type !== 'hit') return { closeUp: 0 };
-      const p = m.players.find((q) => q.id === e.playerId);
-      const b = m.ball.pos;
-      const strong = e.kind === 'spike' || (e.kind === 'serve' && e.jump) || e.kind === 'block';
-      const color = e.quality >= 0.8 ? '#ffe37a' : '#ffffff';
-      burst(b, strong ? 1.5 + e.quality : 0.7 + e.quality * 0.5, color, strong ? 0.32 : 0.22);
-      trailColor.value.set(e.quality >= 0.8 ? '#ffd45a' : TEAM_STYLE[p.team].jersey).lerp(new THREE.Color('#ffffff'), 0.35);
-      if (strong && e.quality >= 0.55) fx.lineAge = 0;
-      if (e.kind === 'spike' && e.quality >= 0.8) fx.pop('咚！', 'spike');
-      if (e.kind === 'block') fx.pop('擋！', 'block');
-      const closeUp = closeUpSeconds(e, p);
-      if (closeUp) { fx.timeScale = 0.25; fx.slowLeft = closeUp; }
-      return { closeUp, player: p };
+      const p = m.players.find((q0) => q0.id === e.playerId);
+      if (e.type === 'knockdown' || e.type === 'concussed') { dust(p.pos.x, p.pos.z, 1); return; }
+      if (e.type !== 'hit') return;
+      const b = m.ball.pos, power = e.power ?? 0;
+      // 定格的那一下有大的白色衝擊波，其餘只是小小的
+      burst(b, m.hitStop > 0 ? 2.2 + power * 1.4 : 0.7 + power, power >= 0.75 ? '#9fe3ff' : '#ffffff', m.hitStop > 0 ? 0.36 : 0.2);
+      trailColor.value.set(TEAM_STYLE[p.team].jersey).lerp(new THREE.Color('#ffffff'), 0.3);
+      if (power >= 0.6) fx.lineAge = 0;
     },
-    pop(text, cls = '') {
-      const d = document.createElement('div');
-      d.className = `fx-pop ${cls}`;
-      d.textContent = text;
-      overlay.appendChild(d);
-      setTimeout(() => d.remove(), 900);
-    },
-    /** @param realDt 真實影格時間（不受慢動作影響） */
+    /**
+     * @param realDt 影格時間
+     * @param human {p 模擬裡的球員, pos 插值後的位置, aim} 或 null
+     */
     update(m, realDt, human, ball, camera, moving = true) {
-      if (fx.slowLeft > 0) {
-        fx.slowLeft -= realDt;
-        if (fx.slowLeft <= 0) fx.timeScale = 1;
-      }
       updateTrail(ball, camera, moving ? realDt : 0);
-      const land = m.phase === 'rally' ? predictLanding(m.ball) : null;
-      ring.visible = !!land;
+      const holding = !!human && m.phase === 'serving' && m.serverId === human.p.id;
+      const flying = m.phase === 'rally' || m.phase === 'toss';
+      dots.visible = holding && human.p.serveCharge > 0;
+      const land = flying ? predictLanding(m.ball) : dots.visible ? previewToss(ball, human.aim, human.p.serveCharge) : null;
+      ring.visible = beam.visible = arrow.visible = !!land;
       if (land) {
-        ring.position.x = land.x;
-        ring.position.z = land.z;
-        const s = 0.55 + Math.min(1.5, m.ball.pos.y * 0.2);
-        ring.scale.set(s, 1, s);
+        for (const o of [ring, beam, arrow]) { o.position.x = land.x; o.position.z = land.z; }
+        const k = 0.5 + Math.min(0.7, Math.max(0, ball.y) * 0.12);
+        ring.scale.set(k, 1, k);
         ring.rotation.y += realDt * 1.5;
+        arrow.position.y = 0.5 + Math.abs(Math.sin(m.time * 4)) * 0.18;
+        arrow.rotation.y += realDt * 3;
       }
-      const closeUp = fx.slowLeft > 0; // 特寫時不放操作用的標記
-      marker.visible = foot.visible = !!human && !closeUp;
-      aim.visible = !!human?.aim && !closeUp;
+      under.visible = flying;
+      if (flying) {
+        under.position.x = ball.x; under.position.z = ball.z;
+        under.scale.setScalar(0.45 + Math.max(0, ball.y) * 0.16);
+      }
+      foot.visible = facing.visible = !!human;
+      aim.visible = !!human?.aim;
+      zone.visible = !!human && (m.phase === 'serving' || m.phase === 'pre-serve') && m.serverId === human.p.id;
+      reticle.visible = false;
       if (human) {
-        marker.position.set(human.pos.x, human.pos.y + 2.15 + Math.sin(m.time * 4) * 0.05, human.pos.z);
-        marker.rotation.y += realDt * 2;
-        foot.position.x = human.pos.x; foot.position.z = human.pos.z;
-        if (human.aim) { aim.position.x = human.aim.x; aim.position.z = human.aim.z; }
+        const { p, pos } = human;
+        foot.position.x = facing.position.x = pos.x; foot.position.z = facing.position.z = pos.z;
+        facing.rotation.y = -p.facing - Math.PI / 2; // 貼圖的上方（−z）轉到面向
+        stamina.value = p.stamina / STAMINA_MAX;
+        tired.value = p.winded || p.stamina < 25 ? 1 : 0;
+        if (human.aim) {
+          aim.position.x = human.aim.x; aim.position.z = human.aim.z;
+          aim.material.color.set(ZONE_COLOR[aimZone(human.aim, p.team)]);
+        }
+        if (zone.visible) {
+          zone.position.x = (p.team === 0 ? -1 : 1) * (COURT_HALF_LEN + SERVE_ZONE / 2);
+          zoneBad.value = inServeZone(p, SERVE_ZONE) ? 0 : 1;
+        }
+        const gap = bodyDistance({ pos }, ball) - REACH;
+        if (flying && gap < 1.6 && (ball.x < 0 ? 0 : 1) === p.team) {
+          reticle.visible = true;
+          near.value = gap <= 0 ? 1 : 0;
+          reticle.position.set(ball.x, ball.y, ball.z);
+          reticle.quaternion.copy(camera.quaternion);
+          reticle.scale.setScalar(0.62 + Math.max(0, gap) * 0.9);
+        }
       }
       for (const b of bursts) {
         b.age += realDt;
@@ -225,18 +315,21 @@ export function createEffects(scene, overlay, quality) {
         if (u < 1) { d.op.value = (1 - u) * 0.55; d.m.scale.setScalar(d.size * (0.4 + Math.sqrt(u))); }
       }
       fx.lineAge += realDt;
-      lines.style.opacity = String(Math.max(0, 1 - fx.lineAge / 0.35) * 0.75);
+      lines.style.opacity = String(Math.max(0, 1 - fx.lineAge / 0.3) * 0.5);
     },
     /** 選單：沒有比賽時藏起所有標記 */
     idle() {
-      ring.visible = aim.visible = marker.visible = foot.visible = false;
+      for (const o of [...marks, trail]) o.visible = false;
       for (const b of bursts) b.m.visible = false;
       for (const d of dusts) d.m.visible = false;
       lines.style.opacity = '0';
       hist.length = 0;
-      trail.visible = false;
     },
-    reset() { fx.timeScale = 1; fx.slowLeft = 0; fx.lineAge = 9; hist.length = 0; trail.visible = true; },
+    reset() { fx.lineAge = 9; hist.length = 0; trail.visible = true; },
+    /** 平常藏起來的特效：載入時要先畫過一次，比賽中才不會因為編譯而卡住 */
+    hidden: [],
   };
+  const marks = [ring, aim, beam, arrow, foot, facing, under, reticle, zone, dots];
+  fx.hidden = [...marks, trail, ...bursts.map((b) => b.m), ...dusts.map((d) => d.m)];
   return fx;
 }

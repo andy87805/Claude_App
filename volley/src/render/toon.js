@@ -28,8 +28,9 @@ export function toonShade(base, { edge = -0.04, soft = 0.05, shade = toonLight.s
 }
 
 export function toonTextured(map, opts) {
-  const m = new THREE.MeshBasicNodeMaterial();
-  m.colorNode = vec4(toonShade(texture(map).rgb, opts), 1);
+  const m = new THREE.MeshBasicNodeMaterial(), node = texture(map);
+  m.colorNode = vec4(toonShade(node.rgb, opts), 1);
+  m.userData.map = node; // 換 .value 就能換貼圖，不必另開材質（也就不必重新編譯）
   return m;
 }
 

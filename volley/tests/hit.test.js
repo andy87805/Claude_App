@@ -1,74 +1,140 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { solveArc, solveDrive, classifyContact, resolveHit } from '../src/sim/hit.js';
-import { GRAVITY, BALL_RADIUS } from '../src/sim/constants.js';
-import { createRng } from '../src/sim/rng.js';
+import {
+  solveArc, solveArcOverNet, solveDrive, inReach, receiveVelocity, setVelocity, setTime, dumpVelocity, attackHit, underhandServe, tossVelocity, blockHit, heightAtNet,
+} from '../src/sim/hit.js';
+import { createBall, stepBall } from '../src/sim/ball.js';
+import { BALL_RADIUS, NET_HEIGHT, REACH, RECEIVE_APEX, DIVE_APEX, SET_POINT, SPRINT_SPEED, FLOAT_SPEED, TOSS_REACH } from '../src/sim/constants.js';
 
-// 不含空氣阻力的積分，回傳落點與最高點
-function fly(from, vel) {
-  const p = { ...from }; const v = { ...vel }; const dt = 1 / 600;
-  let apex = p.y;
-  for (let i = 0; i < 60000; i++) {
-    v.y -= GRAVITY * dt;
-    p.x += v.x * dt; p.y += v.y * dt; p.z += v.z * dt;
-    apex = Math.max(apex, p.y);
-    if (p.y <= BALL_RADIUS && v.y < 0) return { x: p.x, z: p.z, apex };
+// 用比賽真正的球物理飛一趟：落點、最高點、有沒有掛網
+function fly(from, hit) {
+  const b = Object.assign(createBall(from), { vel: { ...(hit.vel ?? hit) }, spin: hit.spin ?? null, wobble: hit.wobble ?? null });
+  let apex = from.y, net = false;
+  for (let t = 1 / 600; t < 10; t += 1 / 600) {
+    const r = stepBall(b, 1 / 600);
+    apex = Math.max(apex, b.pos.y); net ||= r.hitNet;
+    if (r.landed) return { ...r.landed, apex, t, net };
   }
   return null;
 }
-
-const player = (over = {}) => ({ pos: { x: -2, y: 0, z: 0 }, onGround: true, ...over });
-const ballAt = (x, y, z) => ({ pos: { x, y, z }, vel: { x: 0, y: -1, z: 0 } });
+const near = (r, aim, d = 0.05) => assert.ok(Math.hypot(r.x - aim.x, r.z - aim.z) < d, `落點 ${JSON.stringify(r)}，應為 ${JSON.stringify(aim)}`);
+const speed = (h) => Math.hypot(h.vel.x, h.vel.z);
+const HIGH = { x: -2, y: 2.9, z: 0 }; // 跳起來在網前的擊球點
 
 test('solveArc 打到目標且最高點正確', () => {
-  const from = { x: -6, y: 1, z: 0 };
-  const to = { x: -1, y: BALL_RADIUS, z: 1 };
+  const from = { x: -6, y: 1, z: 0 }, to = { x: -1, y: BALL_RADIUS, z: 1 };
   const r = fly(from, solveArc(from, to, 4.5));
-  assert.ok(Math.hypot(r.x - to.x, r.z - to.z) < 0.05, JSON.stringify(r));
+  near(r, to);
   assert.ok(Math.abs(r.apex - 4.5) < 0.05, `最高點 ${r.apex}`);
 });
 
 test('solveDrive 打到目標', () => {
-  const from = { x: -0.5, y: 3.0, z: 0 };
-  const to = { x: 6, y: BALL_RADIUS, z: 2 };
-  const r = fly(from, solveDrive(from, to, 20));
-  assert.ok(Math.hypot(r.x - to.x, r.z - to.z) < 0.05, JSON.stringify(r));
+  const from = { x: -0.5, y: 3.0, z: 0 }, to = { x: 6, y: BALL_RADIUS, z: 2 };
+  near(fly(from, solveDrive(from, to, 20)), to);
 });
 
-test('依球高與是否在空中判斷觸球種類', () => {
-  assert.equal(classifyContact(player(), ballAt(-2, 1.0, 0.3), false), 'receive');
-  assert.equal(classifyContact(player(), ballAt(-2, 2.0, 0.3), false), 'set');
-  assert.equal(classifyContact(player({ pos: { x: -2, y: 0.8, z: 0 }, onGround: false }), ballAt(-2, 3.2, 0.3), false), 'spike');
-  assert.equal(classifyContact(player({ pos: { x: -0.4, y: 0.6, z: 0 }, onGround: false }), ballAt(-0.2, 2.7, 0), true), 'block');
-  assert.equal(classifyContact(player(), ballAt(-2, 1.0, 1.5), false), null);
+test('碰得到球的範圍：身體周圍，包含頭頂上方', () => {
+  const p = { pos: { x: 0, y: 0, z: 0 } };
+  assert.equal(inReach(p, { x: REACH - 0.05, y: 1, z: 0 }), true);
+  assert.equal(inReach(p, { x: REACH + 0.05, y: 1, z: 0 }), false);
+  assert.equal(inReach(p, { x: 0, y: 2.2, z: 0 }), true);
+  assert.equal(inReach(p, { x: 0, y: 2.4, z: 0 }), false);
 });
 
-test('完美觸球沒有誤差', () => {
-  const p = player({ pos: { x: -5, y: 0, z: 0 } });
-  const b = ballAt(-5, 0.9, 0);
-  const aim = { x: -1, z: 0.5 };
-  for (const kind of ['receive', 'set', 'spike', 'serve']) {
-    const vel = resolveHit(p, b, kind, aim, 1, createRng(1));
-    const r = fly(b.pos, vel);
-    assert.ok(Math.hypot(r.x - aim.x, r.z - aim.z) < 0.05, `${kind} 落點 ${JSON.stringify(r)}`);
+test('接球：落在游標的位置，高度固定；魚躍的弧線比較低', () => {
+  const from = { x: -6, y: 1, z: 1 }, aim = { x: -1.5, z: 0.5 };
+  const a = fly(from, receiveVelocity(from, aim)), b = fly(from, receiveVelocity(from, aim, true));
+  near(a, aim); near(b, aim);
+  assert.ok(Math.abs(a.apex - RECEIVE_APEX) < 0.05 && Math.abs(b.apex - DIVE_APEX) < 0.05);
+});
+
+test('舉球：量表越滿越快，時間到剛好在目標上空；瞄自己腳邊則越滿越高', () => {
+  const from = { x: -1, y: 1.8, z: 0 }, aim = { x: -1.5, z: 3 };
+  for (const level of [0, 0.5, 1]) {
+    const b = Object.assign(createBall(from), { vel: setVelocity(from, aim, level) });
+    const T = setTime(level, 3.04);
+    for (let t = 0; t < T - 1e-6; t += T / 60) stepBall(b, T / 60);
+    assert.ok(Math.hypot(b.pos.x - aim.x, b.pos.y - SET_POINT, b.pos.z - aim.z) < 0.05, `量表 ${level}：${JSON.stringify(b.pos)}`);
+  }
+  assert.ok(setTime(1, 3) < setTime(0, 3) / 3);
+  assert.ok(setTime(1, 0.2) > setTime(0, 0.2));
+});
+
+test('二次進攻很快落到對面，瞄自己這邊也會送過網', () => {
+  const from = { x: -0.7, y: 2.6, z: 0 };
+  const r = fly(from, dumpVelocity(from, { x: 3, z: 1 }, 1));
+  near(r, { x: 3, z: 1 });
+  assert.ok(!r.net && r.t < 1);
+  assert.ok(fly(from, dumpVelocity(from, { x: -3, z: 1 }, 0)).x > 0);
+});
+
+test('扣球：蓄力、助跑、前壓都會更快，後拉會放慢；都打得到瞄準的地方', () => {
+  const aim = { x: 7, z: 1 };
+  const v = (o) => speed(attackHit(HIGH, aim, { charge: 1, ...o }));
+  const base = v({});
+  assert.ok(v({ charge: 0 }) < v({ charge: 0.5 }) && v({ charge: 0.5 }) < base);
+  assert.ok(v({ run: SPRINT_SPEED }) > base);
+  assert.ok(v({ move: { x: 1, z: 0 } }) > base);
+  assert.ok(v({ move: { x: -1, z: 0 } }) < base * 0.6);
+  for (const o of [{ charge: 0 }, { charge: 1 }, { charge: 1, move: { x: 1, z: 0 } }]) {
+    const r = fly(HIGH, attackHit(HIGH, aim, o));
+    near(r, aim); assert.equal(r.net, false);
   }
 });
 
-// 球通過 x = 0 時的高度（不計空氣阻力）
-function heightAtNet(from, vel) {
-  const t = -from.x / vel.x;
-  return from.y + vel.y * t - 0.5 * GRAVITY * t * t;
-}
+test('貼網往近處打會自動放慢，不會掛網', () => {
+  const near1 = attackHit(HIGH, { x: 1.5, z: 0 }, { charge: 1 }), deep = attackHit(HIGH, { x: 8, z: 0 }, { charge: 1 });
+  assert.ok(speed(near1) < speed(deep));
+  assert.equal(fly(HIGH, near1).net, false);
+});
 
-test('底線發球與後排扣球都會越過網子', () => {
-  const server = player({ pos: { x: -9.6, y: 0, z: 0 } });
-  const b = ballAt(-9.9, 2.4, 0);
-  for (const q of [0.3, 0.7, 1]) {
-    const vel = resolveHit(server, b, 'serve', { x: 6, z: 0 }, q, createRng(3));
-    assert.ok(heightAtNet(b.pos, vel) > 2.24 + 0.15, `發球 q=${q} 過網高度 ${heightAtNet(b.pos, vel)}`);
+test('彎球：按 D 往右彎、按 A 往左彎，兩隊方向都相對自己', () => {
+  // 往 +x 打時右手邊是 +z；往 −x 打時是 −z
+  const off = (from, aim, z) => fly(from, attackHit(from, aim, { charge: 0.6, move: { x: 0, z } })).z;
+  assert.ok(off(HIGH, { x: 7, z: 0 }, 1) > 0.5);
+  assert.ok(off(HIGH, { x: 7, z: 0 }, -1) < -0.5);
+  assert.ok(off({ ...HIGH, x: 2 }, { x: -7, z: 0 }, -1) < -0.5);
+});
+
+test('飄球：後拉發球速度固定、左右晃，落點仍在附近', () => {
+  const from = { x: -9.5, y: 2.9, z: 0 }, aim = { x: 6, z: 0 };
+  const h = attackHit(from, aim, { charge: 1, move: { x: -1, z: 0 }, serve: true });
+  assert.ok(Math.abs(speed(h) - FLOAT_SPEED) < 0.5, `速度 ${speed(h)}`);
+  assert.ok(h.wobble && !h.spin);
+  near(fly(from, h), aim, 0.8);
+  assert.equal(attackHit(from, aim, { charge: 1, move: { x: -1, z: 0 } }).wobble, null, '扣球後拉只會放慢');
+});
+
+test('低手發球與底線跳發都過得了網', () => {
+  const low = { x: -9.6, y: 1.2, z: 0 }, high = { x: -9.4, y: 2.9, z: 0 };
+  assert.ok(heightAtNet(low, underhandServe(low, { x: 6, z: 2 })) > NET_HEIGHT + BALL_RADIUS);
+  for (const charge of [0.2, 0.6, 1]) assert.ok(heightAtNet(high, attackHit(high, { x: 6, z: 0 }, { charge, serve: true }).vel) > NET_HEIGHT + BALL_RADIUS);
+});
+
+test('高弧線回球會自動拉高到過得了網', () => {
+  for (const [from, to] of [[{ x: -1, y: 0.9, z: 0 }, { x: 1.5, y: 0.1, z: 0 }], [{ x: -8, y: 0.5, z: 2 }, { x: 1.5, y: 0.1, z: -3 }]]) {
+    assert.ok(heightAtNet(from, solveArcOverNet(from, to, 2)) > NET_HEIGHT + BALL_RADIUS);
   }
-  const hitter = player({ pos: { x: -4, y: 0.8, z: 0 }, onGround: false });
-  const hb = ballAt(-4, 3.0, 0);
-  const vel = resolveHit(hitter, hb, 'spike', { x: 3, z: 1 }, 1, createRng(3));
-  assert.ok(heightAtNet(hb.pos, vel) > 2.24 + 0.15, `扣球過網高度 ${heightAtNet(hb.pos, vel)}`);
+});
+
+test('拋球：蓄越久越高，游標越遠拋越遠但有上限', () => {
+  const from = { x: -10.5, y: 1, z: 0 };
+  const a = tossVelocity(from, { x: 6, z: 0 }, 0.2), b = tossVelocity(from, { x: 6, z: 0 }, 1);
+  assert.ok(b.y > a.y && b.x > a.x);
+  assert.ok(tossVelocity(from, { x: -10, z: 0 }, 1).x < b.x);
+  assert.ok(b.x * 2 < TOSS_REACH * 1.5);
+});
+
+test('攔網：正面對準會壓回對面，歪掉只會擦手彈起，又歪又遇到重扣會被打穿', () => {
+  for (const team of [0, 1]) {
+    const s = team === 0 ? 1 : -1;
+    const ball = { pos: { x: 0, y: 2.2, z: 0 }, vel: { x: -s * 18, y: -2, z: 0 } };
+    const stuff = blockHit(ball, team, { x: s * 4, z: 0 }, { offset: 0, aligned: 1, fresh: 1 });
+    assert.equal(stuff.result, 'stuff');
+    assert.ok(stuff.vel.x * s > 0 && stuff.vel.y < 0);
+    const touch = blockHit(ball, team, { x: s * 4, z: 0 }, { offset: 0.7, aligned: 0.7, fresh: 0.2 });
+    assert.equal(touch.result, 'touch');
+    assert.ok(touch.vel.x * s < 0 && touch.vel.y > 0);
+    assert.equal(blockHit(ball, team, { x: s * 4, z: 0 }, { offset: 1, aligned: 0, fresh: 0 }).result, 'break');
+  }
 });

@@ -35,7 +35,7 @@ function ballTexture() {
 export function createBall3D() {
   const ball = new THREE.Mesh(new THREE.SphereGeometry(BALL_RADIUS, 36, 24), toonTextured(ballTexture(), { edge: -0.05, rim: 0.4 }));
   ball.castShadow = true;
-  addOutline(ball, 0.005);
+  addOutline(ball, 0.008);
   return ball;
 }
 
@@ -52,7 +52,7 @@ export async function createView(canvas, quality) {
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#dbe6f2');
-  const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.1, 80);
+  const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 80);
   camera.layers.enable(DETAIL_LAYER);
 
   // 場館光照已經烘焙；這盞燈只負責球員與球的影子
@@ -87,10 +87,26 @@ export async function createView(canvas, quality) {
       if (next !== null) renderer.setPixelRatio(next);
       pipeline.render();
     },
-    /** 預先上傳貼圖、編譯著色器，避免比賽中第一次出現時卡住 */
-    warmUp(textures) {
+    /**
+     * 載入時先把比賽中會出現的東西全部畫過一次。著色器第一次用到才編譯的話，每個要停 40 毫秒以上，比賽中會一直卡
+     * @param looks 每個函式把畫面擺成一種樣子（精細模型、一般模型、各種標記…）
+     */
+    async warmUp(textures, looks) {
       for (const t of textures) renderer.initTexture(t);
-      return renderer.compileAsync(scene, camera);
+      const culled = [], shown = [];
+      scene.traverse((o) => {
+        if (o.frustumCulled) { culled.push(o); o.frustumCulled = false; }
+        shown.push([o, o.visible]);
+      });
+      for (const look of looks) {
+        for (const [o, v] of shown) o.visible = v;
+        look();
+        pipeline.render();
+        await new Promise((r) => setTimeout(r));
+      }
+      for (const [o, v] of shown) o.visible = v;
+      for (const o of culled) o.frustumCulled = true;
+      await renderer.backend.device?.queue.onSubmittedWorkDone();
     },
     resize() {
       camera.aspect = window.innerWidth / window.innerHeight;

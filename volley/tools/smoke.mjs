@@ -41,16 +41,27 @@ try {
     const me = () => page.evaluate(() => { const m = window.__volleyMatch; return { ...m.players.find((p) => p.id === m.humanId).pos }; });
     await page.waitForFunction(() => window.__volleyMatch.phase === 'serving', null, { timeout: 15000 });
     check(await page.evaluate(() => window.__volleyMatch.serverId === window.__volleyMatch.humanId), 'quickstart 應由人類先發球');
-    check(await page.isVisible('.charge.show'), '輪到自己發球時沒有顯示蓄力條');
+    check((await page.textContent('.keys')).includes('蓄力拋球'), '輪到自己發球時沒有顯示發球的操作提示');
     const p0 = await me();
     await page.mouse.move(480, 220);
     await page.keyboard.down('d'); await sleep(1000); await page.keyboard.up('d');
     const p1 = await me();
     check(Math.hypot(p1.x - p0.x, p1.z - p0.z) > 0.2, '按 D 一秒後人類球員沒有移動');
+    await page.mouse.move(480, 400); // 指在自己前面，球才會拋在身邊
+    // 按住左鍵蓄力拋球，拋出後再按住左鍵：球掉下來時低手發球
+    await page.mouse.down(); await sleep(700);
+    check(await page.isVisible('.dial.show'), '蓄力拋球時沒有顯示量表');
+    await page.mouse.up();
+    await page.waitForFunction(() => window.__volleyMatch.phase === 'toss', null, { timeout: 10000 }).catch(() => check(false, '放開左鍵後沒有拋球'));
     await page.mouse.move(480, 200);
-    await page.mouse.down(); await sleep(900); await page.mouse.up();
-    await page.waitForFunction(() => window.__volleyEvents.some((e) => e.type === 'hit' && e.kind === 'serve'), null, { timeout: 10000 })
-      .catch(() => check(false, '發球後沒有 hit 事件'));
+    await page.mouse.down();
+    await page.waitForFunction(() => window.__volleyEvents.some((e) => e.type === 'hit' && e.kind === 'serve'), null, { timeout: 20000 })
+      .catch(() => check(false, '拋球後沒有發出球'));
+    await page.mouse.up();
+    for (const mode of ['action', 'broadcast', 'static', 'dynamic']) {
+      await page.keyboard.press('c');
+      check(await page.evaluate(() => window.__volleyDebug.director.mode) === mode, `按 C 沒有換到 ${mode} 視角`);
+    }
     check(await page.evaluate(() => window.__volleyDebug.audio.running), '操作過後音效沒有啟動');
     await page.screenshot({ path: shot.replace(/\.png$/, '') + '-rally.png' });
     // Esc 暫停時比賽時間要停住，回選單後不能再被拉回比賽

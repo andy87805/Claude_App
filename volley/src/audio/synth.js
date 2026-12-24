@@ -115,12 +115,15 @@ export function gymImpulse(sr, seconds = 1.5) {
 export function soundsFor(e) {
   switch (e.type) {
     case 'hit': {
-      const q = e.quality;
-      const out = [{ name: e.kind, gain: 0.55 + 0.45 * q, rate: 0.94 + 0.12 * q }];
-      if (e.kind !== 'serve' && q >= 0.8) out.push({ name: 'perfect', gain: 0.5, rate: 1 });
-      if (e.kind === 'serve' && e.jump && q >= 0.9) out.push({ name: 'perfect', gain: 0.5, rate: 1 });
+      // 扣球、跳發的大小聲看力道，其餘看碰得正不正
+      const name = e.kind === 'serve' && !e.jump ? 'receive' : e.kind;
+      const k = e.kind === 'spike' || e.kind === 'serve' ? e.power ?? 0 : e.quality;
+      const out = [{ name, gain: 0.55 + 0.45 * k, rate: 0.94 + 0.12 * k }];
+      if ((e.power ?? 0) >= 0.75) out.push({ name: 'perfect', gain: 0.5, rate: 1 });
       return out;
     }
+    case 'toss': return [{ name: 'set', gain: 0.35, rate: 0.9 }];
+    case 'concussed': return [{ name: 'net', gain: 0.8, rate: 0.85 }, { name: 'floor', gain: 0.6, rate: 0.8 }];
     case 'net-touch': return [{ name: 'net', gain: 0.8, rate: 1 }];
     case 'point': return [...(e.reason === 'in' || e.reason === 'out' ? [{ name: 'floor', gain: 0.9, rate: 1 }] : []), { name: 'whistle', gain: 0.5, rate: 1 }, { name: 'cheer', gain: 0.6, rate: 1 }];
     case 'serve-ready': return [{ name: 'whistle', gain: 0.4, rate: 1.04 }];
