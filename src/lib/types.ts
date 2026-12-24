@@ -19,7 +19,8 @@ export type Stop = {
 
 export type Leg = { fromStop: string; toStop: string; mode: Mode; minutes: number | null }
 
-export type Member = { id: string; name: string; isOwner: boolean; joined: boolean; avatarRev: number }
+/** face 是大頭貼的編號：家人在每趟旅程都是同一個，客人只屬於一趟 */
+export type Member = { id: string; name: string; guest: boolean; face: string; seq: number; avatarRev: number }
 
 /** 打包清單的一樣東西 */
 export type PackItem = { id: string; memberId: string; name: string; done: boolean }
@@ -75,6 +76,10 @@ export type Snapshot = {
   stops: Stop[]
   legs: Leg[]
   members: Member[]
+  /** 這趟沒有去的家人；一樣能看能改。只有家人看得到 */
+  away?: Member[]
+  /** 目前使用的人是家人，不是客人 */
+  family?: boolean
   /** 依加入順序。舊版存在手機裡的行程沒有這一欄 */
   packs?: PackItem[]
   /** 新到舊，最多 50 筆 */

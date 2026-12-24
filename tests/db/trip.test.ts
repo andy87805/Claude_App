@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Op, Snapshot, TripPatch } from '@/lib/types'
 import { dayStops } from '@/lib/ops'
 import { rankAt } from '@/lib/rank'
-import { call, join, listen, newTrip, newUser } from './helpers'
+import { call, enter, join, listen, newTrip, newUser } from './helpers'
 
 const read = (u: SupabaseClient, trip: string) => call<Snapshot>(u, 'get_trip', { p_trip: trip })
 const send = (u: SupabaseClient, trip: string, op: Op, id = crypto.randomUUID()) => call<number>(u, 'apply_op', { p_trip: trip, p_id: id, p_op: op })
@@ -13,7 +13,7 @@ const dates = (startDate: string, endDate: string, keep: 'order' | 'dates', more
 /** 2/10 甲1 甲2、2/11 乙1 乙2、2/12 丙1 丙2，每天的標題是「日」加號碼 */
 async function planned() {
   const a = await newUser()
-  const { tripId, inviteCode } = await newTrip(a, ['乙'])
+  const { tripId, inviteCode, password } = await newTrip(a, ['乙'])
   const { days } = await read(a, tripId)
   const ids: Record<string, string> = {}
   for (const [i, d] of days.entries()) {
@@ -24,14 +24,14 @@ async function planned() {
       await send(a, tripId, { t: 'stop.add', stop: { id: ids[name]!, dayId: d.id, rank, name, placeId: null, stayMin: 60, fixedMin: null, sticker: 'pin', note: '' } })
     }
   }
-  return { a, tripId, inviteCode, ids }
+  return { a, tripId, inviteCode, password, ids }
 }
 const table = (s: Snapshot) => s.days.map((d) => [d.date.slice(5), d.title, dayStops(s, d.id).map((x) => x.name).join(' ')])
 
 test('任何成員都能改名稱和時區；外人不行', async () => {
-  const { a, tripId, inviteCode } = await planned()
+  const { a, tripId, password } = await planned()
   const b = await newUser()
-  await join(b, inviteCode, { member: (await read(a, tripId)).members[1]!.id })
+  await enter(b, password, '乙')
   await send(b, tripId, { t: 'trip.update', patch: { name: ' 東京五天 ', tz: 'Asia/Tokyo' } })
   const s = await read(a, tripId)
   expect(s.trip).toMatchObject({ name: '東京五天', tz: 'Asia/Tokyo', ...WAS })

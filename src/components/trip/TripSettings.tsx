@@ -1,11 +1,12 @@
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { type ReactNode, useEffect, useState } from 'react'
+import { Avatar } from '@/components/Avatar'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { DraftField } from '@/components/DraftField'
 import { PicturePicker } from '@/components/PicturePicker'
-import { RecoveryCode } from '@/components/RecoveryCode'
 import { ShareLink } from '@/components/ShareLink'
-import { deleteTrip, newRecovery, removeMember, rotateInvite, saveMember } from '@/lib/api'
+import { deleteTrip, getInvite, removeGuest, rotateInvite, saveGuest, setGoing } from '@/lib/api'
 import { codeOf } from '@/lib/apiError'
 import { errorText } from '@/lib/text'
 import type { SaveResult } from '@/lib/tripStore'
@@ -15,24 +16,25 @@ import { TripBasics } from './TripBasics'
 
 type Ask = { title: string; action: string; body: ReactNode; run(): Promise<unknown> }
 
-/** 新救援碼只顯示這一次，所以由外層保管，去打包頁再回來還看得到 */
-type Props = { recovery: string | null; onRecovery(code: string): void }
-
-export function TripSettings({ recovery, onRecovery }: Props) {
+export function TripSettings() {
   const { view, editable, notify, refresh, avatars } = useTripContext()
   const router = useRouter()
   const { id: tripId, name: tripName } = view.trip
-  const inviteKey = `invite:${tripId}`
-  const [invite, setInvite] = useState<string | null>(null)
+  const family = view.family ?? false
+  /** undefined 表示還沒讀到，null 表示還沒產生過 */
+  const [invite, setInvite] = useState<string | null | undefined>(undefined)
   const [ask, setAsk] = useState<Ask | null>(null)
-  const [newName, setNewName] = useState('')
   const [busy, setBusy] = useState(false)
-  useEffect(() => setInvite(localStorage.getItem(inviteKey)), [inviteKey])
+  useEffect(() => {
+    // rev：別的家人可能剛換新連結（移除客人時）
+    if (family && editable) getInvite(tripId).then(setInvite, () => {})
+  }, [family, editable, tripId, view.trip.rev])
 
-  const me = view.members.find((m) => m.id === view.me)
-  const owner = view.members.find((m) => m.isOwner)
-  const isOwner = me?.isOwner ?? false
   const locked = !editable || busy
+  const guests = view.members.filter((m) => m.guest)
+  const relatives = [...view.members.filter((m) => !m.guest), ...(view.away ?? [])].sort((a, b) => a.seq - b.seq)
+  const isGoing = (m: Member) => view.members.includes(m)
+  const goingCount = relatives.filter(isGoing).length
 
   async function run(work: () => Promise<unknown>): Promise<SaveResult> {
     setBusy(true)
@@ -48,29 +50,20 @@ export function TripSettings({ recovery, onRecovery }: Props) {
     }
   }
 
-  function keepInvite(code: string) {
-    localStorage.setItem(inviteKey, code)
-    setInvite(code)
-  }
-
-  const askRemove = (m: Member) => {
-    setAsk({
-      title: `移除${m.name}？`,
-      action: '移除',
-      body: <p>{m.name}會立刻看不到行程。邀請連結也會一起換新，還沒加入的家人要重新收一次連結。</p>,
-      run: async () => keepInvite(await removeMember(tripId, m.id)),
-    })
-  }
+  const askRemove = (m: Member) => setAsk({
+    title: `移除${m.name}？`,
+    action: '移除',
+    body: <p>{m.name}會立刻看不到這趟行程。邀請連結也會一起換新，還沒加入的朋友要重新收一次。</p>,
+    run: async () => setInvite(await removeGuest(tripId, m.id)),
+  })
 
   const editor = (m: Member) => (
     <li key={m.id} className="person">
       <PicturePicker memberId={m.id} name={m.name} label={`${m.name}的大頭貼`} src={avatars[m.id]} disabled={locked}
-        onPick={(picture) => run(() => saveMember(tripId, m.id, null, picture))} onError={notify} />
+        onPick={(picture) => run(() => saveGuest(tripId, m.id, null, picture))} onError={notify} />
       <DraftField label={`${m.name}的名字`} required value={m.name} maxLength={40} disabled={!editable}
-        onCommit={(name) => run(() => saveMember(tripId, m.id, name, null))} />
-      {isOwner && !m.isOwner && (
-        <button type="button" className="btn icon" aria-label={`移除${m.name}`} disabled={locked} onClick={() => askRemove(m)}>✕</button>
-      )}
+        onCommit={(name) => run(() => saveGuest(tripId, m.id, name, null))} />
+      {family && <button type="button" className="btn icon" aria-label={`移除${m.name}`} disabled={locked} onClick={() => askRemove(m)}>✕</button>}
     </li>
   )
 
@@ -78,37 +71,39 @@ export function TripSettings({ recovery, onRecovery }: Props) {
     <section className="tile stack setup" aria-label="旅程設定">
       <h2>旅程設定</h2>
       <TripBasics />
-      <h3>成員</h3>
-      <ul className="stack">{(isOwner ? view.members : me ? [me] : []).map(editor)}</ul>
-
-      {isOwner ? (
+      {family ? (
         <>
-          {view.members.length < 10 && (
-            <form className="add" onSubmit={async (e) => {
-              e.preventDefault()
-              if (newName.trim() && (await run(() => saveMember(tripId, null, newName.trim(), null))) === 'saved') setNewName('')
-            }}>
-              <label className="field">
-                <span>新成員的名字</span>
-                <input value={newName} maxLength={40} disabled={locked} onChange={(e) => setNewName(e.target.value)} />
+          <h3 id="going">哪些家人去？</h3>
+          <div className="who-grid" role="group" aria-labelledby="going">
+            {relatives.map((m) => (
+              <label key={m.id} className="who">
+                <input type="checkbox" checked={isGoing(m)} disabled={locked || (isGoing(m) && goingCount === 1)}
+                  onChange={(e) => run(() => setGoing(tripId, m.id, e.target.checked))} />
+                <Avatar memberId={m.id} name={m.name} src={avatars[m.id]} size={64} />
+                <span>{m.name}</span>
               </label>
-              <button className="btn" disabled={locked || !newName.trim()}>加這位家人</button>
-            </form>
-          )}
-          {invite ? <ShareLink code={invite} tripName={tripName} /> : <p className="note">這支手機沒有存到邀請連結，要再邀請家人的話，請換一條新的。</p>}
-          {recovery && <RecoveryCode code={recovery} />}
+            ))}
+          </div>
+          <p className="note">沒去的家人還是看得到、也能一起排。</p>
+          <Link className="btn" href="/family">改家人的名字和大頭貼</Link>
+
+          <h3>邀請朋友</h3>
+          <p className="note">朋友點開連結，自己取名字、放大頭貼，只看得到這一趟，也能一起排。</p>
+          {guests.length > 0 && <ul className="stack">{guests.map(editor)}</ul>}
+          {invite && <ShareLink code={invite} tripName={tripName} />}
           <div className="row">
-            <button type="button" className="btn" disabled={locked} onClick={() => setAsk({
-              title: '換一條新的邀請連結？', action: '換新連結', run: async () => keepInvite(await rotateInvite(tripId)),
-              body: <p>舊連結會立刻失效。已經加入的家人不受影響。</p>,
-            })}>換新連結</button>
-            <button type="button" className="btn" disabled={locked} onClick={() => setAsk({
-              title: '換一組新的救援碼？', action: '換新救援碼', run: async () => onRecovery(await newRecovery(tripId)),
-              body: <p>找不到原本的救援碼時使用。舊的那組會立刻失效。</p>,
-            })}>換新救援碼</button>
+            {invite === null && (
+              <button type="button" className="btn dark" disabled={locked} onClick={() => run(async () => setInvite(await rotateInvite(tripId)))}>產生邀請連結</button>
+            )}
+            {invite && (
+              <button type="button" className="btn" disabled={locked} onClick={() => setAsk({
+                title: '換一條新的邀請連結？', action: '換新連結', run: async () => setInvite(await rotateInvite(tripId)),
+                body: <p>舊連結會立刻失效。已經加入的朋友不受影響。</p>,
+              })}>換新連結</button>
+            )}
             <button type="button" className="btn" disabled={locked} onClick={() => setAsk({
               title: `刪除「${tripName}」？`, action: '刪除旅程',
-              body: <p>全家都會看不到這趟行程，而且沒辦法救回來。</p>,
+              body: <p>全家和朋友都會看不到這趟行程，而且沒辦法救回來。</p>,
               run: async () => {
                 await deleteTrip(tripId)
                 router.replace('/')
@@ -117,7 +112,11 @@ export function TripSettings({ recovery, onRecovery }: Props) {
           </div>
         </>
       ) : (
-        <p className="note">邀請連結、成員名單和刪除旅程由{owner?.name}管理。</p>
+        <>
+          <h3>我的名字和大頭貼</h3>
+          <ul className="stack">{guests.filter((m) => m.id === view.me).map(editor)}</ul>
+          <p className="note">邀請朋友和刪除旅程由家人管理。</p>
+        </>
       )}
 
       {ask && (

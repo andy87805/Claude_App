@@ -32,7 +32,7 @@ export function ShareLink({ code, tripName }: { code: string; tripName: string }
         </button>
         {canShare && (
           <button type="button" className="btn" onClick={() => navigator.share({ title: tripName, text: `一起排「${tripName}」的行程`, url }).catch(() => {})}>
-            傳給家人
+            傳給朋友
           </button>
         )}
       </div>

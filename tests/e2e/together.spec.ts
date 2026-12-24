@@ -3,11 +3,11 @@ import { addStops, card, expect, expectNoSideScroll, joinAs, makeTrip, openCard,
 
 type Phone = (opts?: { width?: number; height?: number }) => Promise<Page>
 
-/** 甲（建立者）和乙，都開著同一趟旅程 */
+/** 家人甲和乙，都開著同一趟旅程 */
 async function two(phone: Phone) {
   const [a, b] = await Promise.all([phone(), phone()])
   const made = await makeTrip(a)
-  await joinAs(b, made.invite, '乙')
+  await joinAs(b, made.family, '乙')
   await expect(face(a, '乙')).toHaveAccessibleName('乙，在線')
   return { a, b, ...made }
 }
@@ -94,59 +94,9 @@ test('斷線時顯示「離線」與存檔時間、按鈕停用；恢復後看�
 test('乙進來時甲看到乙在線，乙離開後消失', async ({ phone }) => {
   const { a, b } = await two(phone)
   await expect(face(b, '甲')).toHaveAccessibleName('甲，在線')
-  await expect(face(a, '丙')).toHaveAccessibleName('丙，還沒加入')
+  await expect(face(a, '丙')).toHaveAccessibleName('丙')
   await b.close()
   await expect(face(a, '乙')).toHaveAccessibleName('乙', { timeout: 10_000 })
-})
-
-test('建立者移除乙，乙的畫面顯示「你已經不在這趟旅程」，舊連結也失效', async ({ phone }) => {
-  const { a, b, invite, tripUrl } = await two(phone)
-  await openSettings(a)
-  await settings(a).getByRole('button', { name: '移除乙' }).click()
-  await confirm(a, '移除')
-  await expect(b.getByText('你已經不在這趟旅程')).toBeVisible()
-  await expect(face(a, '乙')).toBeHidden()
-  const c = await phone()
-  await c.goto(invite)
-  await expect(c.getByText('這條連結已經換新了，請家人再傳一次')).toBeVisible()
-  await c.goto(await settings(a).getByLabel('邀請連結').inputValue())
-  await expect(c.getByRole('radio', { name: '丙' })).toBeVisible()
-  await c.goto(tripUrl)
-  await expect(c.getByText('你已經不在這趟旅程')).toBeVisible()
-})
-
-test('換新連結、改名字、換大頭貼、加人、刪除旅程可以操作', async ({ phone }) => {
-  const { a, b, invite } = await two(phone)
-  await openSettings(a)
-  const box = settings(a)
-  await box.getByRole('button', { name: '換新連結' }).click()
-  await confirm(a, '換新連結')
-  await expect(box.getByLabel('邀請連結')).not.toHaveValue(invite)
-
-  await box.getByLabel('乙的名字').fill('乙乙')
-  await expect(face(b, '乙乙')).toBeVisible()
-  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
-  await box.getByLabel('乙乙的大頭貼').setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') })
-  await expect(face(b, '乙乙').locator('img')).toBeVisible()
-  await box.getByLabel('新成員的名字').fill('丁')
-  await box.getByRole('button', { name: '加這位家人' }).click()
-  await expect(face(b, '丁')).toBeVisible()
-
-  await box.getByRole('button', { name: '刪除旅程' }).click()
-  await confirm(a, '刪除旅程')
-  await a.waitForURL((u) => u.pathname === '/')
-  await expect(a.getByText('還沒有旅程')).toBeVisible()
-  await expect(b.getByText('你已經不在這趟旅程')).toBeVisible()
-})
-
-test('非建立者只能改自己的名字，看不到管理按鈕', async ({ phone }) => {
-  const { a, b } = await two(phone)
-  await openSettings(b)
-  const box = settings(b)
-  await box.getByLabel('乙的名字').fill('小乙')
-  await expect(face(a, '小乙')).toBeVisible()
-  await expect(box.getByLabel('甲的名字')).toHaveCount(0)
-  for (const name of [/移除/, '換新連結', '刪除旅程', '加這位家人']) await expect(box.getByRole('button', { name })).toHaveCount(0)
 })
 
 for (const width of [360, 390, 1280])

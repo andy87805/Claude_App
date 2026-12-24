@@ -8,15 +8,16 @@ type Props = {
   name: string
   label: string
   src?: string | null | undefined
+  size?: number
   disabled?: boolean
   onPick(picture: string): void
   onError(message: string): void
 }
 
-export function PicturePicker({ memberId, name, label, src, disabled, onPick, onError }: Props) {
+export function PicturePicker({ memberId, name, label, src, size = 52, disabled, onPick, onError }: Props) {
   return (
     <label className="pick" title="選大頭貼">
-      <Avatar memberId={memberId} name={name} src={src} size={52} />
+      <Avatar memberId={memberId} name={name} src={src} size={size} />
       <input type="file" accept="image/*" aria-label={label} disabled={disabled} onChange={async (e) => {
         const file = e.target.files?.[0]
         e.target.value = ''

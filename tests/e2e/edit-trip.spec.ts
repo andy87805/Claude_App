@@ -10,8 +10,8 @@ const tabs = (page: Page) => page.getByRole('button', { name: /^第 \d+ 天/ })
 
 test('家人改名稱和時區，建立者馬上看到；最近修改有寫、沒有復原', async ({ phone }) => {
   const [a, b] = [await phone(), await phone()]
-  const { invite } = await makeTrip(a)
-  await joinAs(b, invite, '乙')
+  const { family } = await makeTrip(a)
+  await joinAs(b, family, '乙')
   const form = await settings(b)
   await expect(form.getByRole('button', { name: '儲存' })).toBeDisabled()
   await form.getByLabel('旅程名稱').fill('東京五天')
@@ -65,8 +65,8 @@ test('提早一天出發：預選留在原本的日期，也可以改選', async
 
 test('少一天：先說地點會移到哪裡，按取消不會改，按確定才改；家人正在看那天也不會壞', async ({ phone }) => {
   const [a, b] = [await phone(), await phone()]
-  const { invite } = await makeTrip(a)
-  await joinAs(b, invite, '乙')
+  const { family } = await makeTrip(a)
+  await joinAs(b, family, '乙')
   await tab(a, 2).click()
   await addStops(a, '乙地')
   await tab(a, 3).click()
@@ -117,8 +117,8 @@ test('寫錯時說明原因，不會送出；打包和蓋過的章不受影響',
 
 test('家人剛好先改了日期：我的不會套上去，會說明', async ({ phone }) => {
   const [a, b] = [await phone(), await phone()]
-  const { invite } = await makeTrip(a)
-  await joinAs(b, invite, '乙')
+  const { family } = await makeTrip(a)
+  await joinAs(b, family, '乙')
   const form = await settings(a)
   await form.getByLabel('結束日期').fill('2027-02-13')
   // 甲的手機還沒收到乙的修改就送出

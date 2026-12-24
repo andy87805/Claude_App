@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Op, PackItem, Snapshot } from '@/lib/types'
-import { anon, call, join, newTrip, newUser } from './helpers'
+import { anon, call, create, enter, join, newTrip, newUser } from './helpers'
 
 const FIRST = ['證件', '充電器', '換洗衣物']
 const read = (u: SupabaseClient, trip: string) => call<Snapshot>(u, 'get_trip', { p_trip: trip })
@@ -9,10 +9,9 @@ const mine = (s: Snapshot): PackItem[] => s.packs!.filter((p) => p.memberId === 
 
 async function pair() {
   const [a, b] = [await newUser(), await newUser()]
-  const { tripId, inviteCode } = await newTrip(a, ['乙'])
-  const yi = (await read(a, tripId)).members[1]!
-  await join(b, inviteCode, { member: yi.id })
-  return { a, b, tripId, inviteCode }
+  const { tripId, inviteCode, password, people } = await newTrip(a, ['乙'])
+  await enter(b, password, '乙')
+  return { a, b, tripId, inviteCode, people }
 }
 
 test('每個成員的清單一開始都有三樣，包含用連結加入的新人', async () => {
@@ -60,11 +59,11 @@ test('家人的清單看得到、改不了，直接寫資料庫也一樣', async
 })
 
 test('別趟旅程的物品，用這趟旅程的身分也動不了', async () => {
-  const { a, tripId } = await pair()
-  const other = await newTrip(a)
-  const item = mine(await read(a, other.tripId))[0]!
+  const { a, tripId, people } = await pair()
+  const other = await create(a, [people['甲']!])
+  const item = mine(await read(a, other))[0]!
   await expect(send(a, tripId, { t: 'pack.remove', id: item.id })).rejects.toThrow('gone')
-  expect(mine(await read(a, other.tripId))).toHaveLength(3)
+  expect(mine(await read(a, other))).toHaveLength(3)
 })
 
 test('同一個操作重送只算一次', async () => {

@@ -33,8 +33,8 @@ npm run test:db
 npm run test:e2e
 ```
 
-- `test:db`：權限、邀請、兩人同時修改、復原
-- `test:e2e`：用瀏覽器模擬兩支手機；加上 `BASE_URL=https://…` 可以改測正式網址
+- `test:db`：權限、家庭密碼、客人連結、兩人同時修改、復原
+- `test:e2e`：用瀏覽器模擬兩支手機。每項測試各自建立一個家庭，所以只能測本機
 
 ## 部署
 
@@ -42,6 +42,22 @@ npm run test:e2e
 2. Supabase 後台 → Authentication → Sign In / Providers：開啟「Allow anonymous sign-ins」。
 3. Supabase 後台 → Realtime → Settings：關閉「Allow public access」。沒關的話，知道旅程編號的人可以收到「有人修改了」的通知（看不到內容）。
 4. Vercel 專案只設定兩個環境變數：`NEXT_PUBLIC_SUPABASE_URL`、`NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`。不要放 service_role 金鑰。
+
+## 家庭和密碼
+
+家人的名字、大頭貼和密碼只存在資料庫。沒有建立家庭的畫面，第一次由管理資料庫的人執行：
+
+```sql
+select private.create_family('家庭密碼', array['第一位', '第二位']);
+```
+
+之後名字、大頭貼和密碼都在 app 的「家人」頁修改。全家都忘記密碼、也沒有手機還登入著時，才需要改資料庫：
+
+```sql
+update public.families set password_hash = private.new_password_hash('新密碼');
+```
+
+## 更新網站
 
 推送程式碼**不會**自動更新網站。更新時先推送，再到 Vercel 建立一次正式部署：只上傳 `package.json` 和 `vercel.json`（排程寫在裡面），安裝指令改成下載這個公開儲存庫的指定 commit 後執行 `npm ci`。在 Vercel 連接 GitHub 之後，就能改成推送後自動更新。
 

@@ -2,15 +2,19 @@ import { createClient, type RealtimeChannel, type SupabaseClient } from '@supaba
 import { toApiError } from './apiError'
 import type { Op, Snapshot } from './types'
 
-export type NewTrip = { tripId: string; inviteCode: string; recoveryCode: string }
 export type TripSummary = { id: string; name: string; startDate: string; endDate: string }
+/** guests 是以前用這條連結加入過的客人 */
 export type InviteInfo = {
   tripId: string
   tripName: string
   alreadyMember: boolean
-  members: { id: string; name: string; isOwner: boolean; avatar: string | null }[]
+  guests: { id: string; name: string; avatar: string | null }[]
 }
-export type Avatars = Record<string, { rev: number; data: string }>
+export type Person = { id: string; name: string; avatarRev: number }
+/** me 為 null 表示還沒選自己是誰 */
+export type Family = { me: string | null; people: Person[] }
+/** 大頭貼編號 → 圖片 */
+export type Faces = Record<string, { rev: number; data: string }>
 export type TripEvents = {
   onChange(rev: number): void
   onOnline(memberIds: string[]): void
@@ -71,32 +75,41 @@ async function call<T>(fn: string, args: Record<string, unknown> = {}): Promise<
   return data as T
 }
 
-export const createTrip = (t: { name: string; start: string; end: string; tz: string; myName: string; others: string[] }) =>
-  call<NewTrip>('create_trip', {
-    p_name: t.name, p_start: t.start, p_end: t.end, p_tz: t.tz, p_my_name: t.myName, p_others: t.others,
-  })
+export const enterFamily = (password: string) => call<'ok' | 'wrong' | 'locked'>('enter_family', { p_password: password })
+/** 不是家人，或超過一個月沒打開時為 null。每次呼叫都重新計算一個月 */
+export const familyHome = () => call<Family | null>('family_home')
+export const choosePerson = (personId: string) => call<void>('choose_person', { p_person: personId })
+/** name 或 avatar 為 null 表示不變 */
+export const savePerson = (personId: string, name: string | null, avatar: string | null) =>
+  call<void>('save_person', { p_person: personId, p_name: name, p_avatar: avatar })
+export const setPassword = (password: string, signOut: boolean) => call<void>('set_password', { p_new: password, p_sign_out: signOut })
+export const getFaces = (ids: string[]) => call<Faces>('get_faces', { p_ids: ids })
+
+/** going 是要去的家人。回傳旅程編號 */
+export const createTrip = (t: { name: string; start: string; end: string; tz: string; going: string[] }) =>
+  call<string>('create_trip', { p_name: t.name, p_start: t.start, p_end: t.end, p_tz: t.tz, p_going: t.going })
 export const getTrip = (tripId: string) => call<Snapshot>('get_trip', { p_trip: tripId })
 export const myTrips = () => call<TripSummary[]>('my_trips')
+export const deleteTrip = (tripId: string) => call<void>('delete_trip', { p_trip: tripId })
+export const setGoing = (tripId: string, memberId: string, going: boolean) =>
+  call<void>('set_going', { p_trip: tripId, p_member: memberId, p_going: going })
+
+export const getInvite = (tripId: string) => call<string | null>('get_invite', { p_trip: tripId })
+export const rotateInvite = (tripId: string) => call<string>('rotate_invite', { p_trip: tripId })
 export const peekInvite = (code: string) => call<InviteInfo>('peek_invite', { p_code: code })
-export const joinTrip = (code: string, who: { memberId: string; recovery?: string } | { newName: string }) =>
+export const joinTrip = (code: string, who: { memberId: string } | { name: string; avatar: string | null }) =>
   call<string>('join_trip', {
     p_code: code,
     p_member: 'memberId' in who ? who.memberId : null,
-    p_new_name: 'newName' in who ? who.newName : null,
-    p_recovery: ('memberId' in who && who.recovery) || null,
+    p_name: 'name' in who ? who.name : null,
+    p_avatar: 'name' in who ? who.avatar : null,
   })
-export const rotateInvite = (tripId: string) => call<string>('rotate_invite', { p_trip: tripId })
-/** 只有建立者能用；舊的救援碼立刻失效 */
-export const newRecovery = (tripId: string) => call<string>('new_recovery', { p_trip: tripId })
-/** 回傳新的邀請碼：舊連結同時失效，被移除的人才不能再進來 */
-export const removeMember = (tripId: string, memberId: string) =>
-  call<string>('remove_member', { p_trip: tripId, p_member: memberId })
-export const deleteTrip = (tripId: string) => call<void>('delete_trip', { p_trip: tripId })
-/** memberId 為 null 時新增一位；name 或 avatar 為 null 表示不變。回傳成員編號 */
-export const saveMember = (tripId: string, memberId: string | null, name: string | null, avatar: string | null) =>
-  call<string>('save_member', { p_trip: tripId, p_member: memberId, p_name: name, p_avatar: avatar })
-export const getAvatars = (tripId: string, memberIds: string[]) =>
-  call<Avatars>('get_avatars', { p_trip: tripId, p_members: memberIds })
+/** 改客人的名字或大頭貼；null 表示不變 */
+export const saveGuest = (tripId: string, memberId: string, name: string | null, avatar: string | null) =>
+  call<void>('save_member', { p_trip: tripId, p_member: memberId, p_name: name, p_avatar: avatar })
+/** 移除客人。回傳新的邀請碼：舊連結同時失效，被移除的人才不能再進來 */
+export const removeGuest = (tripId: string, memberId: string) => call<string>('remove_member', { p_trip: tripId, p_member: memberId })
+
 export const sendOp = (tripId: string, id: string, op: Op) => call<number>('apply_op', { p_trip: tripId, p_id: id, p_op: op })
 export const undoChange = (tripId: string, changeId: string, id: string, force: boolean) =>
   call<number>('undo_change', { p_trip: tripId, p_change: changeId, p_id: id, p_force: force })

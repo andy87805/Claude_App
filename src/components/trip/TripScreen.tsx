@@ -4,9 +4,12 @@ import Link from 'next/link'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { FlipBoard } from '@/components/FlipBoard'
+import { SignIn } from '@/components/SignIn'
+import type { Family } from '@/lib/api'
 import { dayTitle, news as shortNews } from '@/lib/board'
 import { describe } from '@/lib/describe'
 import { resendDrafts } from '@/lib/drafts'
+import { loadFamily } from '@/lib/home'
 import { calm } from '@/lib/motion'
 import { localDate } from '@/lib/next'
 import { dayStops } from '@/lib/ops'
@@ -16,7 +19,7 @@ import { schedule } from '@/lib/schedule'
 import { guessSticker } from '@/lib/stickers'
 import { dateText, toTime } from '@/lib/text'
 import type { Member, Trip } from '@/lib/types'
-import { useAvatars } from '@/lib/useAvatars'
+import { useFaces } from '@/lib/useFaces'
 import { useNews } from '@/lib/useNews'
 import { useTrip } from '@/lib/useTrip'
 import { useTurn } from '@/lib/useTurn'
@@ -39,6 +42,28 @@ import { WhoTile } from './WhoTile'
 
 const NOBODY: Member[] = []
 
+/** 讀不到這趟旅程：家人可能還沒輸入密碼，客人可能被移除，或旅程已經刪除 */
+function Gone({ onSignedIn }: { onSignedIn(): void }) {
+  const [family, setFamily] = useState<Family | null | undefined>(undefined)
+  useEffect(() => void loadFamily().then(setFamily, () => setFamily(null)), [])
+  if (family === undefined) return <main className="page"><p className="note" role="status">讀取中…</p></main>
+  return (
+    <main className="page">
+      <h1>{family?.me ? '這趟旅程已經刪除' : '現在看不到這趟旅程'}</h1>
+      {!family?.me && (
+        <>
+          <SignIn people={family?.people} onDone={onSignedIn} />
+          <section className="tile">
+            <h2>朋友</h2>
+            <p>請再點一次家人給你的連結。如果還是看不到，可能是連結換新了，或旅程已經刪除。</p>
+          </section>
+        </>
+      )}
+      <Link className="btn main" href="/">看我的旅程</Link>
+    </main>
+  )
+}
+
 /** 旅程期間打開時，先看今天 */
 function today({ startDate, endDate, tz }: Trip): string {
   const date = localDate(tz)
@@ -46,27 +71,26 @@ function today({ startDate, endDate, tz }: Trip): string {
 }
 
 export function TripScreen({ tripId }: { tripId: string }) {
+  // 登入後從頭讀一次
+  const [visit, setVisit] = useState(0)
+  return <Visit key={visit} tripId={tripId} onSignedIn={() => setVisit(visit + 1)} />
+}
+
+function Visit({ tripId, onSignedIn }: { tripId: string; onSignedIn(): void }) {
   const trip = useTrip(tripId)
   const { view } = trip
-  const avatars = useAvatars(tripId, view?.members ?? NOBODY)
+  const people = useMemo(() => (view ? [...view.members, ...(view.away ?? [])] : NOBODY), [view])
+  const faces = useFaces(people)
   const editable = trip.status === 'live' || trip.status === 'loading'
-  const context = useMemo<TripContextValue | null>(() => view && { ...trip, view, editable, avatars }, [trip, view, editable, avatars])
+  const context = useMemo<TripContextValue | null>(() => {
+    const avatars = Object.fromEntries(people.flatMap((m) => (faces[m.face] ? [[m.id, faces[m.face]!]] : [])))
+    return view && { ...trip, view, editable, avatars }
+  }, [trip, view, editable, people, faces])
 
-  const gone = trip.status === 'gone'
-  useEffect(() => {
-    if (gone) for (const kind of ['avatars', 'invite']) localStorage.removeItem(`${kind}:${tripId}`)
-  }, [gone, tripId])
+  // 直接打開某一趟也算「有打開」，一個月重新計算
+  useEffect(() => void loadFamily().catch(() => {}), [])
 
-  if (gone) {
-    return (
-      <main className="page">
-        <h1>你已經不在這趟旅程</h1>
-        <p>旅程可能已經刪除，或建立旅程的人把你移出名單。</p>
-        <p>如果你換了手機，或清掉過瀏覽器資料，再點一次家人傳的邀請連結，選自己的名字就能回來。建立旅程的人還要輸入救援碼。</p>
-        <Link className="btn main" href="/">看我的旅程</Link>
-      </main>
-    )
-  }
+  if (trip.status === 'gone') return <Gone onSignedIn={onSignedIn} />
   if (!context) {
     if (trip.status === 'loading') return <main className="page"><p className="note" role="status">讀取中…</p></main>
     return (
@@ -93,7 +117,6 @@ function Loaded({ context }: { context: TripContextValue }) {
     if (editable && savedAt) void resendDrafts({ tripId: latest.current.trip.id, view: latest.current, dispatch, notify })
   }, [editable, savedAt, dispatch, notify])
   const [settings, setSettings] = useState(false)
-  const [recovery, setRecovery] = useState<string | null>(null)
   const [editDay, setEditDay] = useState(false)
   const [openId, setOpenId] = useState<string | null>(null)
   const dayPanel = useId()
@@ -150,7 +173,7 @@ function Loaded({ context }: { context: TripContextValue }) {
         <StatusBanner />
       </header>
       {packing
-        ? <FlipBoard title="打包行李" message={packBoard(packOf(view, view.me))} spoken="" />
+        ? <FlipBoard title="打包行李" message={view.members.some((m) => m.id === view.me) ? packBoard(packOf(view, view.me)) : '看看大家的行李'} spoken="" />
         : <FlipBoard title={day.title || day.city || view.trip.name}
             message={headline ? shortNews(headline, view) : `第${dayIndex + 1}天 ${toTime(day.startMin)}出發`}
             spoken={headline ? describe(headline, view) : ''} />}
@@ -174,7 +197,7 @@ function Loaded({ context }: { context: TripContextValue }) {
           </section>
           <PassportTile onPick={(stop) => pick(stop.id, stop.dayId)} />
           <RecentChanges />
-          {settings ? <TripSettings recovery={recovery} onRecovery={setRecovery} /> : <button type="button" className="btn setup" onClick={() => setSettings(true)}>旅程設定</button>}
+          {settings ? <TripSettings /> : <button type="button" className="btn setup" onClick={() => setSettings(true)}>旅程設定</button>}
         </>
       )}
       <DayTabs days={view.days} current={packing ? null : day.id} onSelect={chooseDay} onPack={() => turnTo(true)} />

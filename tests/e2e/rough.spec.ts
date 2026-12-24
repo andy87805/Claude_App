@@ -37,9 +37,9 @@ test('存不到時打的字還在，恢復後會送出', async ({ phone }) => {
 
 test('剛打完字就關掉網頁，重新打開後字還在', async ({ phone }) => {
   const [a, b] = [await phone(), await phone()]
-  const { invite } = await makeTrip(a)
+  const { family } = await makeTrip(a)
   await addStops(a, '安平古堡')
-  await joinAs(b, invite, '乙')
+  await joinAs(b, family, '乙')
   await openCard(a, '安平古堡')
   await card(a, '安平古堡').getByLabel('備註').pressSequentially('記得帶傘')
   await a.reload()
@@ -49,9 +49,9 @@ test('剛打完字就關掉網頁，重新打開後字還在', async ({ phone })
 
 test('正在拖的地點被家人刪除：拖曳結束，畫面不會自己捲動', async ({ phone }) => {
   const [a, b] = [await phone(), await phone({ height: 500 })]
-  const { invite } = await makeTrip(a)
+  const { family } = await makeTrip(a)
   await addStops(a, '一', '二', '三', '四', '五', '六')
-  await joinAs(b, invite, '乙')
+  await joinAs(b, family, '乙')
   await expect(card(b, '六')).toBeVisible()
   await hold(b, '二', 300)
   await expect(b.locator('.stops.dragging')).toBeVisible()
@@ -67,9 +67,9 @@ test('正在拖的地點被家人刪除：拖曳結束，畫面不會自己捲�
 
 test('正在拖的地點被家人移動：放開後拖曳會結束', async ({ phone }) => {
   const [a, b] = [await phone(), await phone()]
-  const { invite } = await makeTrip(a)
+  const { family } = await makeTrip(a)
   await addStops(a, '一', '二', '三', '四')
-  await joinAs(b, invite, '乙')
+  await joinAs(b, family, '乙')
   await expect(card(b, '四')).toBeVisible()
   await hold(b, '一', 260)
   await grip(a, '一').focus()
@@ -98,9 +98,9 @@ test('拖到最下面時，網頁不會越捲越長', async ({ phone }) => {
 
 test('填路段時間時家人換了順序，時間不會填到別的路段', async ({ phone }) => {
   const [a, b] = [await phone(), await phone()]
-  const { invite } = await makeTrip(a)
+  const { family } = await makeTrip(a)
   await addStops(a, '一', '二', '三')
-  await joinAs(b, invite, '乙')
+  await joinAs(b, family, '乙')
   await expect(card(b, '三')).toBeVisible()
   await card(a, '三').getByRole('button', { name: '填入時間' }).click()
   await card(a, '三').getByLabel('從二到三要幾分鐘').fill('25')
@@ -131,9 +131,9 @@ test('沒有網路時也能從頭打開看過的旅程', async ({ phone }) => {
 
 test('登入憑證過期又連不上：先看得到存下來的行程，恢復後即時同步也回來', async ({ phone }) => {
   const [a, b] = [await phone(), await phone()]
-  const { invite, tripUrl } = await makeTrip(a)
+  const { family, tripUrl } = await makeTrip(a)
   await addStops(a, '安平古堡')
-  await joinAs(b, invite, '乙')
+  await joinAs(b, family, '乙')
   await expect(card(b, '安平古堡')).toBeVisible()
   await b.waitForTimeout(300)
   await b.goto('/new') // 離開旅程頁，改掉憑證的到期時間
@@ -160,21 +160,6 @@ test('路段的輸入欄字夠大，iPhone 不會自動放大畫面', async ({ p
   const small = await a.evaluate(() => [...document.querySelectorAll('input, select, textarea')]
     .filter((e) => parseFloat(getComputedStyle(e).fontSize) < 16).map((e) => e.getAttribute('aria-label') ?? e.id))
   expect(small).toEqual([])
-})
-
-test('建立者可以換新的救援碼', async ({ phone }) => {
-  const [a, c] = [await phone(), await phone()]
-  const { invite, recovery } = await makeTrip(a)
-  await a.getByRole('button', { name: '旅程設定' }).click()
-  await a.getByRole('button', { name: '換新救援碼' }).click()
-  await a.getByRole('dialog').getByRole('button', { name: '換新救援碼' }).click()
-  const fresh = (await a.getByTestId('recovery').textContent())!
-  expect(fresh).not.toBe(recovery)
-  await c.goto(invite)
-  await c.getByRole('radio', { name: '甲' }).click()
-  await c.getByLabel(/救援碼/).fill(fresh)
-  await c.getByRole('button', { name: '進入行程' }).click()
-  await c.waitForURL(/\/trip\?id=/)
 })
 
 test('有一張貓圖下載失敗，第一次用的手機離線時還是打得開行程', async ({ phone }) => {

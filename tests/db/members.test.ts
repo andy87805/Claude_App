@@ -1,176 +1,149 @@
 import type { Member, Snapshot } from '@/lib/types'
-import { call, join, listen, newTrip, newUser } from './helpers'
+import { call, enter, join, listen, newTrip, newUser } from './helpers'
 
 const png = (n: number) => 'data:image/png;base64,' + 'A'.repeat(n)
 
 async function setup() {
   const a = await newUser()
-  const trip = await newTrip(a, ['乙', '丙'])
+  const trip = await newTrip(a, ['乙'])
   const get = (u = a) => call<Snapshot>(u, 'get_trip', { p_trip: trip.tripId })
-  const [owner, yi, bing] = (await get()).members as [Member, Member, Member]
-  return { a, ...trip, get, owner, yi, bing }
+  const [jia, yi] = (await get()).members as [Member, Member]
+  return { a, ...trip, get, jia, yi }
 }
 
-test('選「我是乙」就加入，換手機可以再選一次', async () => {
-  const { inviteCode, yi, get } = await setup()
-  const [phone, tablet] = [await newUser(), await newUser()]
-  expect(await join(phone, inviteCode, { member: yi.id })).toBe(yi.id)
-  expect(await join(tablet, inviteCode, { member: yi.id })).toBe(yi.id)
-  const s = await get(tablet)
-  expect(s.me).toBe(yi.id)
-  expect(s.members.map((m) => m.joined)).toEqual([true, true, false])
-})
-
-test('已加入的人再點連結，不會變成第二個人', async () => {
-  const { inviteCode, tripId, yi, get } = await setup()
-  const b = await newUser()
-  expect((await call(b, 'peek_invite', { p_code: inviteCode })).alreadyMember).toBe(false)
-  await join(b, inviteCode, { member: yi.id })
-  expect(await join(b, inviteCode, { name: '丁' })).toBe(yi.id)
-  expect(await call(b, 'peek_invite', { p_code: inviteCode })).toMatchObject({ tripId, tripName: '測試旅程', alreadyMember: true })
+test('客人用連結加入：自己取名字、放大頭貼', async () => {
+  const { a, inviteCode, tripId, get } = await setup()
+  const g = await newUser()
+  expect(await call(g, 'peek_invite', { p_code: inviteCode })).toEqual({ tripId, tripName: '測試旅程', alreadyMember: false, guests: [] })
+  const id = await join(g, inviteCode, { name: ' 朋友 ', avatar: png(100) })
+  const s = await get(g)
+  expect(s.me).toBe(id)
+  expect(s.members[2]).toEqual({ id, name: '朋友', guest: true, face: id, seq: expect.any(Number), avatarRev: 1 })
+  expect(await call(a, 'get_faces', { p_ids: [id] })).toEqual({ [id]: { rev: 1, data: png(100) } })
+  await expect(join(await newUser(), inviteCode, { name: '壞圖', avatar: 'https://example.com/a.png' })).rejects.toThrow('invalid_input')
+  await expect(join(await newUser(), inviteCode, { name: '  ' })).rejects.toThrow('invalid_input')
   expect((await get()).members).toHaveLength(3)
 })
 
-test('同一支手機連按兩次加入，只會多一個人', async () => {
-  const { inviteCode, get } = await setup()
-  const b = await newUser()
-  const ids = await Promise.all([1, 2, 3].map(() => join(b, inviteCode, { name: '丁' })))
+test('客人換手機，選原本的自己就回來；不能冒充家人', async () => {
+  const { inviteCode, yi, get } = await setup()
+  const id = await join(await newUser(), inviteCode, { name: '朋友' })
+  const tablet = await newUser()
+  expect((await call(tablet, 'peek_invite', { p_code: inviteCode })).guests).toEqual([{ id, name: '朋友', avatar: null }])
+  await expect(join(tablet, inviteCode, { member: yi.id })).rejects.toThrow('invalid_input')
+  expect(await join(tablet, inviteCode, { member: id })).toBe(id)
+  expect((await get(tablet)).members).toHaveLength(3)
+})
+
+test('已經看得到的人再點連結，不會變成第二個人；連按也一樣', async () => {
+  const { a, inviteCode, get, jia } = await setup()
+  const g = await newUser()
+  const ids = await Promise.all([1, 2, 3].map(() => join(g, inviteCode, { name: '朋友' })))
   expect(new Set(ids).size).toBe(1)
-  expect((await get()).members).toHaveLength(4)
+  expect((await call(g, 'peek_invite', { p_code: inviteCode })).alreadyMember).toBe(true)
+  expect(await join(a, inviteCode, { name: '甲二' })).toBe(jia.id)
+  expect((await get()).members).toHaveLength(3)
 })
 
-test('不在名單上可以輸入名字加入', async () => {
-  const { inviteCode, get } = await setup()
-  await join(await newUser(), inviteCode, { name: ' 丁 ' })
-  expect((await get()).members[3]).toMatchObject({ name: '丁', joined: true, isOwner: false })
+test('每趟最多 20 人，沒去的家人不算', async () => {
+  const { a, tripId, inviteCode, yi } = await setup()
+  await Promise.all(Array.from({ length: 18 }, async (_, i) => join(await newUser(), inviteCode, { name: `客人${i}` })))
+  await expect(join(await newUser(), inviteCode, { name: '第 21 位' })).rejects.toThrow('trip_full')
+  const go = (p_going: boolean) => call(a, 'set_going', { p_trip: tripId, p_member: yi.id, p_going })
+  await go(false)
+  await join(await newUser(), inviteCode, { name: '第 20 位' })
+  await expect(go(true)).rejects.toThrow('trip_full')
 })
 
-test('第 11 位被拒絕', async () => {
-  const a = await newUser()
-  const t = await newTrip(a, Array.from({ length: 8 }, (_, i) => `家人${i}`))
-  await join(await newUser(), t.inviteCode, { name: '第十位' })
-  await expect(join(await newUser(), t.inviteCode, { name: '第十一位' })).rejects.toThrow('trip_full')
-  await expect(
-    call(a, 'save_member', { p_trip: t.tripId, p_member: null, p_name: '第十一位', p_avatar: null }),
-  ).rejects.toThrow('trip_full')
+test('每位家人看到同一條連結；換新後舊的失效，已加入的客人不受影響', async () => {
+  const { a, tripId, password, inviteCode, get } = await setup()
+  const [b, g] = [await newUser(), await newUser()]
+  await enter(b, password, '乙')
+  expect(await call(b, 'get_invite', { p_trip: tripId })).toBe(inviteCode)
+  const id = await join(g, inviteCode, { name: '朋友' })
+  const fresh = await call<string>(b, 'rotate_invite', { p_trip: tripId })
+  expect(await call(a, 'get_invite', { p_trip: tripId })).toBe(fresh)
+  await expect(call(await newUser(), 'peek_invite', { p_code: inviteCode })).rejects.toThrow('invite_invalid')
+  await expect(join(await newUser(), inviteCode, { name: '丁' })).rejects.toThrow('invite_invalid')
+  expect((await get(g)).me).toBe(id)
 })
 
-test('冒用建立者要救援碼', async () => {
-  const { inviteCode, recoveryCode, owner, get } = await setup()
-  const x = await newUser()
-  await expect(join(x, inviteCode, { member: owner.id })).rejects.toThrow('recovery_required')
-  await expect(join(x, inviteCode, { member: owner.id, recovery: '0000-0000-0000-0000' })).rejects.toThrow('recovery_invalid')
-  expect(await join(x, inviteCode, { member: owner.id, recovery: recoveryCode.toLowerCase().replaceAll('-', '') })).toBe(owner.id)
-  expect((await get(x)).me).toBe(owner.id)
-})
-
-test('建立者可以換一組新的救援碼，舊的失效', async () => {
-  const { a, tripId, inviteCode, recoveryCode, owner } = await setup()
-  const fresh = await call<string>(a, 'new_recovery', { p_trip: tripId })
-  expect(fresh).toMatch(/^([0-9A-Z]{4}-){3}[0-9A-Z]{4}$/)
-  const x = await newUser()
-  await expect(join(x, inviteCode, { member: owner.id, recovery: recoveryCode })).rejects.toThrow('recovery_invalid')
-  expect(await join(x, inviteCode, { member: owner.id, recovery: fresh })).toBe(owner.id)
-})
-
-test('換新連結後舊的失效，已加入的人不受影響', async () => {
+test('被移除的客人立刻看不到，舊連結也進不來', async () => {
   const { a, tripId, inviteCode, yi, get } = await setup()
-  const b = await newUser()
-  await join(b, inviteCode, { member: yi.id })
-  const fresh = await call<string>(a, 'rotate_invite', { p_trip: tripId })
-  expect(fresh).toMatch(/^[0-9a-f]{32}$/)
-  const c = await newUser()
-  await expect(call(c, 'peek_invite', { p_code: inviteCode })).rejects.toThrow('invite_invalid')
-  await expect(join(c, inviteCode, { name: '丁' })).rejects.toThrow('invite_invalid')
-  expect((await call(c, 'peek_invite', { p_code: fresh })).tripName).toBe('測試旅程')
-  expect((await get(b)).me).toBe(yi.id)
+  const g = await newUser()
+  const id = await join(g, inviteCode, { name: '朋友', avatar: png(100) })
+  const fresh = await call<string>(a, 'remove_member', { p_trip: tripId, p_member: id })
+  await expect(get(g)).rejects.toThrow('not_member')
+  expect((await get()).members.map((m) => m.name)).toEqual(['甲', '乙'])
+  await expect(join(g, inviteCode, { name: '又是我' })).rejects.toThrow('invite_invalid')
+  expect((await call(await newUser(), 'peek_invite', { p_code: fresh })).guests).toEqual([])
+  await expect(join(await newUser(), fresh, { member: id })).rejects.toThrow('invalid_input')
+  // 家人不能被移除，只能改成沒有去
+  await expect(call(a, 'remove_member', { p_trip: tripId, p_member: yi.id })).rejects.toThrow('invalid_input')
 })
 
-test('被移除的人立刻讀不到，也不出現在名單', async () => {
-  const { a, tripId, inviteCode, owner, yi, get } = await setup()
-  const b = await newUser()
-  await join(b, inviteCode, { member: yi.id })
-  const fresh = await call<string>(a, 'remove_member', { p_trip: tripId, p_member: yi.id })
-  await expect(get(b)).rejects.toThrow('not_member')
-  expect((await get()).members.map((m) => m.name)).toEqual(['甲', '丙'])
-  // 連結同時換新，被移除的人不能用舊連結再進來
-  await expect(join(b, inviteCode, { name: '又是乙' })).rejects.toThrow('invite_invalid')
-  expect((await call(await newUser(), 'peek_invite', { p_code: fresh })).members).toHaveLength(2)
-  await expect(join(await newUser(), fresh, { member: yi.id })).rejects.toThrow('invalid_input')
-  await expect(call(a, 'remove_member', { p_trip: tripId, p_member: owner.id })).rejects.toThrow('invalid_input')
-})
-
-test('非建立者不能換連結、移除別人、刪除旅程、改別人的名字', async () => {
-  const { tripId, inviteCode, yi, bing } = await setup()
-  const b = await newUser()
-  await join(b, inviteCode, { member: yi.id })
+test('客人不能管理旅程，只能改自己的名字和大頭貼', async () => {
+  const { a, tripId, inviteCode, yi, people, get } = await setup()
+  const [g, h] = [await newUser(), await newUser()]
+  const id = await join(g, inviteCode, { name: '朋友' })
+  const other = await join(h, inviteCode, { name: '另一位' })
   const denied: [string, object][] = [
+    ['get_invite', {}],
     ['rotate_invite', {}],
-    ['new_recovery', {}],
-    ['remove_member', { p_member: bing.id }],
+    ['remove_member', { p_member: other }],
+    ['set_going', { p_member: yi.id, p_going: false }],
     ['delete_trip', {}],
-    ['save_member', { p_member: bing.id, p_name: 'x', p_avatar: null }],
-    ['save_member', { p_member: null, p_name: 'x', p_avatar: null }],
+    ['save_member', { p_member: other, p_name: 'x', p_avatar: null }],
   ]
   for (const [fn, args] of denied) {
-    await expect(call(b, fn, { p_trip: tripId, ...args }), fn).rejects.toThrow('not_owner')
+    await expect(call(g, fn, { p_trip: tripId, ...args }), fn).rejects.toThrow('not_family')
     await expect(call(await newUser(), fn, { p_trip: tripId, ...args }), fn).rejects.toThrow('not_member')
   }
+  await expect(call(g, 'save_person', { p_person: people['乙'], p_name: 'x', p_avatar: null })).rejects.toThrow('not_family')
+  await expect(call(g, 'set_password', { p_new: 'hello-hello', p_sign_out: true })).rejects.toThrow('not_family')
+  await call(g, 'save_member', { p_trip: tripId, p_member: id, p_name: '好朋友', p_avatar: png(200) })
+  await call(a, 'save_member', { p_trip: tripId, p_member: other, p_name: '家人改的', p_avatar: null })
+  expect((await get()).members.slice(2).map((m) => [m.name, m.avatarRev])).toEqual([['好朋友', 1], ['家人改的', 0]])
 })
 
-test('建立者不能用自己的旅程去改別趟旅程的成員', async () => {
+test('客人看得到同行的人的大頭貼，看不到別趟旅程的客人', async () => {
   const [one, two] = [await setup(), await setup()]
-  await expect(call(one.a, 'remove_member', { p_trip: one.tripId, p_member: two.yi.id })).rejects.toThrow('invalid_input')
-  await expect(
-    call(one.a, 'save_member', { p_trip: one.tripId, p_member: two.yi.id, p_name: 'x', p_avatar: null }),
-  ).rejects.toThrow('invalid_input')
-  await expect(join(await newUser(), one.inviteCode, { member: two.yi.id })).rejects.toThrow('invalid_input')
-  expect((await two.get()).members[1]!.name).toBe('乙')
-})
-
-test('大頭貼：太大或不是圖片被拒絕，存入後 avatarRev 加 1', async () => {
-  const { tripId, inviteCode, yi, get } = await setup()
-  const b = await newUser()
-  await join(b, inviteCode, { member: yi.id })
-  const save = (p_avatar: string) => call(b, 'save_member', { p_trip: tripId, p_member: yi.id, p_name: '乙', p_avatar })
-  for (const bad of [png(120_000), 'https://example.com/a.png', 'data:image/svg+xml;base64,AAAA', 'data:image/png;base64,"><script>'])
-    await expect(save(bad)).rejects.toThrow('invalid_input')
-  await save(png(100))
-  expect((await get()).members[1]!.avatarRev).toBe(1)
-  await save(png(200))
-  expect((await get()).members[1]!.avatarRev).toBe(2)
-  expect(await call(b, 'get_avatars', { p_trip: tripId, p_members: null })).toEqual({ [yi.id]: { rev: 2, data: png(200) } })
-  expect(await call(b, 'get_avatars', { p_trip: tripId, p_members: [] })).toEqual({})
-  const peek = await call(await newUser(), 'peek_invite', { p_code: inviteCode })
-  expect(peek.members[1]).toEqual({ id: yi.id, name: '乙', isOwner: false, avatar: png(200) })
-  await expect(call(await newUser(), 'get_avatars', { p_trip: tripId, p_members: null })).rejects.toThrow('not_member')
+  await call(one.a, 'save_person', { p_person: one.people['乙'], p_name: null, p_avatar: png(100) })
+  const [g, h] = [await newUser(), await newUser()]
+  const id = await join(g, one.inviteCode, { name: '朋友', avatar: png(200) })
+  await join(h, two.inviteCode, { name: '別人' })
+  expect(Object.keys(await call(g, 'get_faces', { p_ids: [one.people['乙'], id] })).sort()).toEqual([one.people['乙'], id].sort())
+  expect(await call(h, 'get_faces', { p_ids: [one.people['乙'], id] })).toEqual({})
+  await expect(call(two.a, 'remove_member', { p_trip: two.tripId, p_member: id })).rejects.toThrow('invalid_input')
+  await expect(call(two.a, 'save_member', { p_trip: two.tripId, p_member: id, p_name: 'x', p_avatar: null })).rejects.toThrow('invalid_input')
 })
 
 test('刪除旅程後，大家都讀不到', async () => {
-  const { a, tripId, inviteCode, yi, get } = await setup()
-  const b = await newUser()
-  await join(b, inviteCode, { member: yi.id })
-  const phone = await listen(b, tripId)
-  await call(a, 'delete_trip', { p_trip: tripId })
-  await expect(get(b)).rejects.toThrow('not_member')
-  expect(await call(a, 'my_trips', {})).toEqual([])
+  const { tripId, password, inviteCode, get } = await setup()
+  const [b, g] = [await newUser(), await newUser()]
+  await enter(b, password, '乙')
+  await join(g, inviteCode, { name: '朋友' })
+  const phone = await listen(g, tripId)
+  await call(b, 'delete_trip', { p_trip: tripId })
+  for (const u of [b, g]) {
+    await expect(get(u)).rejects.toThrow('not_member')
+    expect(await call(u, 'my_trips', {})).toEqual([])
+  }
   await vi.waitFor(() => expect(phone.got).toHaveLength(1), 2000)
   await phone.close()
 })
 
-test('乙加入、改名字時，甲 2 秒內收到廣播，內容只有 { rev }；外人加入頻道得到 CHANNEL_ERROR', async () => {
-  const { a, tripId, inviteCode, yi, get } = await setup()
+test('客人加入、家人改名字時，2 秒內收到廣播，內容只有 { rev }；外人加入頻道得到 CHANNEL_ERROR', async () => {
+  const { a, tripId, inviteCode, people, get } = await setup()
   const phone = await listen(a, tripId)
   expect(phone.status).toBe('SUBSCRIBED')
-  const b = await newUser()
-  await join(b, inviteCode, { member: yi.id })
+  await join(await newUser(), inviteCode, { name: '朋友' })
   await vi.waitFor(() => expect(phone.got).toHaveLength(1), 2000)
-  await call(b, 'save_member', { p_trip: tripId, p_member: yi.id, p_name: '乙乙', p_avatar: null })
+  await call(a, 'save_person', { p_person: people['乙'], p_name: '乙乙', p_avatar: null })
   await vi.waitFor(() => expect(phone.got).toHaveLength(2), 2000)
   const { rev } = (await get()).trip
   expect(phone.got.map(({ id, ...rest }) => rest)).toEqual([{ rev: rev - 1 }, { rev }])
-  const x = await newUser()
-  const outsider = await listen(x, tripId)
+  const outsider = await listen(await newUser(), tripId)
   expect(outsider.status).toBe('CHANNEL_ERROR')
   await Promise.all([phone.close(), outsider.close()])
 })

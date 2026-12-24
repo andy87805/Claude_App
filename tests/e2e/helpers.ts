@@ -1,4 +1,5 @@
 import { type Browser, type Locator, type Page, expect, test as base } from '@playwright/test'
+import { makeFamily } from '../db/sql'
 
 type Phone = (opts?: { width?: number; height?: number; calm?: boolean }) => Promise<Page>
 
@@ -27,32 +28,50 @@ export { expect }
 /** 台灣的今天加上幾天 */
 export const taiwan = (plus: number) => new Date(Date.now() + 8 * 3600_000 + plus * 86400_000).toISOString().slice(0, 10)
 
-export type Made = { tripUrl: string; invite: string; recovery: string }
+export type FamilyLogin = { password: string; tripUrl: string }
+export type Made = { tripUrl: string; family: FamilyLogin }
 
-/** 用畫面建立一趟 2027-02-10 開始、預設三天的旅程，最後停在行程頁 */
+/** 在目前的畫面輸入家庭密碼，再選自己是誰 */
+export async function signIn(page: Page, password: string, who: string) {
+  await page.getByLabel('家庭密碼', { exact: true }).fill(password)
+  await page.getByRole('button', { name: '進入', exact: true }).click()
+  await page.getByRole('list', { name: '家人' }).getByRole('button', { name: who, exact: true }).first().click()
+}
+
+/** 新的家庭，用畫面登入並建立一趟 2027-02-10 開始、預設三天的旅程，最後停在行程頁 */
 export async function makeTrip(page: Page, opts: { name?: string; me?: string; others?: string[]; start?: string; end?: string } = {}): Promise<Made> {
   const { name = '測試旅程', me = '甲', others = ['乙', '丙'], start = '2027-02-10', end = '2027-02-12' } = opts
+  const password = makeFamily([me, ...others])
   await page.goto('/new')
+  await signIn(page, password, me)
   await page.getByLabel('旅程名稱').fill(name)
   await page.getByLabel('開始日期').fill(start)
   await page.getByLabel('結束日期').fill(end)
-  await page.getByLabel('你的名字').fill(me)
-  for (const [i, other] of others.entries()) {
-    await page.getByRole('button', { name: '加一位家人' }).click()
-    await page.getByLabel(`第 ${i + 1} 位家人的名字`).fill(other)
-  }
   await page.getByRole('button', { name: '建立旅程' }).click()
-  const invite = await page.getByLabel('邀請連結').inputValue()
-  const recovery = (await page.getByTestId('recovery').textContent())!.trim()
-  await page.getByRole('link', { name: '看行程' }).click()
   await page.waitForURL(/\/trip\?id=/)
   await expect(page.getByRole('heading', { level: 1, name })).toBeVisible()
-  return { tripUrl: page.url(), invite, recovery }
+  return { tripUrl: page.url(), family: { password, tripUrl: page.url() } }
 }
 
-export async function joinAs(page: Page, invite: string, who: string) {
+/** 另一支手機：打開家人傳的旅程網址，輸入密碼、選自己 */
+export async function joinAs(page: Page, { password, tripUrl }: FamilyLogin, who: string) {
+  await page.goto(tripUrl)
+  await signIn(page, password, who)
+  await expect(page.getByRole('button', { name: '旅程設定' })).toBeVisible()
+}
+
+/** 家人在旅程設定裡產生客人連結 */
+export async function inviteLink(page: Page): Promise<string> {
+  const open = page.getByRole('button', { name: '旅程設定' })
+  if (await open.isVisible()) await open.click()
+  await page.getByRole('button', { name: '產生邀請連結' }).click()
+  return page.getByLabel('邀請連結').inputValue()
+}
+
+/** 客人用連結進來 */
+export async function visit(page: Page, invite: string, name: string) {
   await page.goto(invite)
-  await page.getByRole('radio', { name: who }).click()
+  await page.getByLabel('你的名字').fill(name)
   await page.getByRole('button', { name: '進入行程' }).click()
   await page.waitForURL(/\/trip\?id=/)
 }
@@ -75,7 +94,7 @@ export async function expectNoSideScroll(page: Page) {
   const [scroll, client] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth])
   expect(scroll, '不應該能左右捲動').toBeLessThanOrEqual(client!)
   const small = await page.evaluate(() =>
-    [...document.querySelectorAll<HTMLElement>('button, a, input:not([type=file]):not([type=radio]), select, textarea')]
+    [...document.querySelectorAll<HTMLElement>('button, a, input:not([type=file]):not([type=radio]):not([type=checkbox]), select, textarea')]
       .filter((e) => e.offsetParent !== null)
       .map((e) => ({ what: e.getAttribute('aria-label') ?? e.textContent ?? e.tagName, box: e.getBoundingClientRect() }))
       .filter(({ box }) => box.height < 43.5 || box.width < 43.5)

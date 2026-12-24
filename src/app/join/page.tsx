@@ -4,20 +4,23 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { type FormEvent, useCallback, useEffect, useState } from 'react'
 import { Avatar } from '@/components/Avatar'
+import { PicturePicker } from '@/components/PicturePicker'
+import { SignIn } from '@/components/SignIn'
 import { type InviteInfo, joinTrip, peekInvite } from '@/lib/api'
 import { codeOf } from '@/lib/apiError'
 import { errorText } from '@/lib/text'
 
 const NEW = 'new'
 
+/** 客人用某一趟旅程的連結進來 */
 export default function JoinPage() {
   const router = useRouter()
   const [code, setCode] = useState('')
   const [info, setInfo] = useState<InviteInfo | null>(null)
   const [failed, setFailed] = useState<unknown>(null)
-  const [who, setWho] = useState('')
-  const [newName, setNewName] = useState('')
-  const [recovery, setRecovery] = useState('')
+  const [who, setWho] = useState(NEW)
+  const [name, setName] = useState('')
+  const [avatar, setAvatar] = useState<string | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -56,21 +59,22 @@ export default function JoinPage() {
 
   if (!info) return <main className="page"><p className="note" role="status">讀取中…</p></main>
 
-  const chosen = info.members.find((m) => m.id === who)
-
   async function submit(e: FormEvent) {
     e.preventDefault()
     if (busy || !info) return
     setBusy(true)
     setError('')
     try {
-      await joinTrip(code, who === NEW ? { newName: newName.trim() } : { memberId: who, recovery })
+      await joinTrip(code, who === NEW ? { name: name.trim(), avatar } : { memberId: who })
       router.replace(`/trip?id=${info.tripId}`)
     } catch (err) {
       setError(errorText(err))
       setBusy(false)
       if (codeOf(err) === 'invite_invalid') setFailed(err)
-      if (codeOf(err) === 'invalid_input') void open() // 名單剛好被改過，重新讀取
+      if (codeOf(err) === 'invalid_input') { // 名單剛好被改過，重新讀取
+        setWho(NEW)
+        void open()
+      }
     }
   }
 
@@ -78,40 +82,42 @@ export default function JoinPage() {
     <main className="page">
       <h1>{info.tripName}</h1>
       <form className="stack" onSubmit={submit}>
-        <section className="tile stack pink">
-          <h2 id="who">你是誰？</h2>
-          <div className="who-grid" role="radiogroup" aria-labelledby="who">
-            {info.members.map((m) => (
-              <label key={m.id} className="who">
-                <input type="radio" name="who" checked={who === m.id} onChange={() => setWho(m.id)} />
-                <Avatar memberId={m.id} name={m.name} src={m.avatar} size={76} />
-                <span>{m.name}</span>
+        <section className="tile stack sky">
+          <h2 id="who">{info.guests.length > 0 ? '你來過嗎？' : '歡迎一起來'}</h2>
+          {info.guests.length > 0 && (
+            <div className="who-grid" role="radiogroup" aria-labelledby="who">
+              <label className="who">
+                <input type="radio" name="who" checked={who === NEW} onChange={() => setWho(NEW)} />
+                <Avatar memberId={NEW} name="＋" size={76} />
+                <span>第一次來</span>
               </label>
-            ))}
-            <label className="who">
-              <input type="radio" name="who" checked={who === NEW} onChange={() => setWho(NEW)} />
-              <Avatar memberId={NEW} name="＋" size={76} />
-              <span>名單上沒有我</span>
-            </label>
-          </div>
+              {info.guests.map((m) => (
+                <label key={m.id} className="who">
+                  <input type="radio" name="who" checked={who === m.id} onChange={() => setWho(m.id)} />
+                  <Avatar memberId={m.id} name={m.name} src={m.avatar} size={76} />
+                  <span>{m.name}</span>
+                </label>
+              ))}
+            </div>
+          )}
           {who === NEW && (
-            <label className="field">
-              <span>你的名字</span>
-              <input value={newName} onChange={(e) => setNewName(e.target.value)} maxLength={40} pattern=".*\S.*" required autoFocus />
-            </label>
+            <div className="person">
+              <PicturePicker memberId={NEW} name={name || '＋'} label="你的大頭貼" src={avatar} size={72} onPick={setAvatar} onError={setError} />
+              <label className="field">
+                <span>你的名字</span>
+                <input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} pattern=".*\S.*" required autoComplete="nickname" />
+              </label>
+            </div>
           )}
-          {chosen?.isOwner && (
-            <label className="field">
-              <span>救援碼</span>
-              <input value={recovery} onChange={(e) => setRecovery(e.target.value)} required autoFocus
-                autoComplete="off" autoCapitalize="characters" spellCheck={false} placeholder="XXXX-XXXX-XXXX-XXXX" />
-              <small>{chosen.name}是建立旅程的人，要輸入建立時拿到的救援碼。</small>
-            </label>
-          )}
+          {who === NEW && <p className="note">點圓圈可以放大頭貼，不放也沒關係。</p>}
         </section>
         {error && <p className="note warn" role="alert">{error}</p>}
-        <button className="btn main" disabled={!who || busy}>{busy ? '加入中…' : '進入行程'}</button>
+        <button className="btn main" disabled={busy}>{busy ? '加入中…' : '進入行程'}</button>
       </form>
+      <details className="tile stack fold">
+        <summary>我是家人</summary>
+        <SignIn onDone={open} />
+      </details>
     </main>
   )
 }

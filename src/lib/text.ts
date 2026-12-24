@@ -15,10 +15,8 @@ export const dayCount = (start: string, end: string) => (Date.parse(end) - Date.
 const MESSAGES: Partial<Record<ReturnType<typeof codeOf>, string>> = {
   network: '現在連不上，請檢查網路後再試一次',
   invite_invalid: '這條連結已經換新了，請家人再傳一次',
-  recovery_required: '請輸入救援碼',
-  recovery_invalid: '救援碼不對，請再檢查一次',
-  trip_full: '這趟旅程已經有 10 個人了，沒辦法再加',
-  not_owner: '只有建立旅程的人可以這樣做',
+  trip_full: '這趟旅程已經有 20 個人了，沒辦法再加',
+  not_family: '這支手機要重新輸入家庭密碼才能這樣做',
   not_member: '這支手機不在這趟旅程裡',
 }
 

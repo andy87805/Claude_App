@@ -15,12 +15,12 @@ const MAX_ITEMS = 100
 
 const count = (items: PackItem[]) => `${items.filter((p) => p.done).length} / ${items.length}`
 
-/** 每個人自己的打包清單。家人的只能看 */
+/** 每個人自己的打包清單。別人的只能看；這趟沒去的人沒有自己的清單 */
 export function PackPage({ rainy }: { rainy: number[] }) {
   const { view, avatars } = useTripContext()
   const [picked, setPicked] = useState(view.me)
   const bag = useRef<HTMLDivElement>(null)
-  const who = view.members.find((m) => m.id === picked) ?? view.members.find((m) => m.id === view.me)!
+  const who = view.members.find((m) => m.id === picked) ?? view.members.find((m) => m.id === view.me) ?? view.members[0]!
   const mine = who.id === view.me
   const items = packOf(view, who.id)
   const rain = rainText(rainy)

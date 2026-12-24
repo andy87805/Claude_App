@@ -8,10 +8,10 @@ const stamp = (p: Page) => hero(p).getByRole('button', { name: '到了，蓋章'
 /** 昨天到明天的旅程，今天有兩站 */
 async function onTheRoad(phone: (o?: { calm?: boolean; width?: number }) => Promise<Page>, opts: { calm?: boolean; width?: number } = {}) {
   const [a, b] = [await phone(opts), await phone()]
-  const { invite } = await makeTrip(a, { start: taiwan(-1), end: taiwan(1) })
+  const { family } = await makeTrip(a, { start: taiwan(-1), end: taiwan(1) })
   await addStops(a, '安平古堡', '赤崁樓')
   await setLeg(a, '赤崁樓', 30)
-  await joinAs(b, invite, '乙')
+  await joinAs(b, family, '乙')
   return [a, b] as const
 }
 

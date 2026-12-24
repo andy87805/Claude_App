@@ -1,5 +1,5 @@
 const CODES = [
-  'not_member', 'not_owner', 'invite_invalid', 'recovery_required', 'recovery_invalid',
+  'not_member', 'not_family', 'invite_invalid',
   'trip_full', 'invalid_input', 'gone', 'undo_conflict', 'not_yours', 'trip_changed',
 ] as const
 

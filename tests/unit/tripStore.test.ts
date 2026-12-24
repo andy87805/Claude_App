@@ -170,6 +170,13 @@ test('連上頻道後 5 秒會再讀一次，補上剛連線時漏掉的通知',
   expect(ids(store)).toEqual(['a', 'n'])
 })
 
+test('即時連線被拒絕時馬上重讀：剛進來就被移除的人不用等一分鐘', async () => {
+  server.getPlan = [async () => { throw new ApiError('not_member') }]
+  server.cb!.onStatus(false)
+  await settle(1000)
+  expect(store.getState().status).toBe('gone')
+})
+
 test('讀取中又收到 5 次通知，只再讀 1 次', async () => {
   const before = server.gets
   const old = server.snap

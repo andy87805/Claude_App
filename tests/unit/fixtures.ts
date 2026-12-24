@@ -14,7 +14,7 @@ export const snapshot = (more: Partial<Snapshot> = {}): Snapshot => ({
   days: [day('d1'), day('d2', { date: '2027-02-11' })],
   stops: [stop('a', 'a0'), stop('b', 'a1'), stop('x', 'a2', { deleted: true })],
   legs: [{ fromStop: 'a', toStop: 'b', mode: 'drive', minutes: 20 }],
-  members: [{ id: 'm1', name: '甲', isOwner: true, joined: true, avatarRev: 0 }],
+  members: [{ id: 'm1', name: '甲', guest: false, face: 'p1', seq: 1, avatarRev: 0 }],
   changes: [],
   ...more,
 })

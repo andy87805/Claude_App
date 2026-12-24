@@ -197,8 +197,9 @@ export function createTripStore(tripId: string, deps: TripStoreDeps): TripStore 
       onOnline: (online) => emit({ online }),
       onStatus: (up) => {
         clearTimeout(connectTimer)
-        if (!up) return emit({ online: [] })
-        void refresh()
+        if (!up) emit({ online: [] })
+        void refresh() // 沒連上也讀一次：可能是剛被移除，伺服器不讓連
+        if (!up) return
         connectTimer = setTimeout(() => void refresh(), AFTER_CONNECT_MS)
       },
       onFailed: () => {

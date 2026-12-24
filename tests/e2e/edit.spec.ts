@@ -113,9 +113,9 @@ test('Google 地圖按鈕的網址正確並另開分頁', async ({ phone }) => {
 
 test('備註打到一半時收到家人的修改，打的字不會不見', async ({ phone }) => {
   const [a, b] = [await phone(), await phone()]
-  const { invite } = await makeTrip(a)
+  const { family } = await makeTrip(a)
   await addStops(a, '安平古堡')
-  await joinAs(b, invite, '乙')
+  await joinAs(b, family, '乙')
   await openCard(a, '安平古堡')
   await openCard(b, '安平古堡')
   const note = card(a, '安平古堡').getByLabel('備註')

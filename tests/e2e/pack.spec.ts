@@ -56,9 +56,9 @@ for (const calm of [false, true]) {
 
 test('家人看得到我的清單，但不能改；按日期回到行程', async ({ phone }) => {
   const [a, b] = [await phone(), await phone()]
-  const { invite } = await makeTrip(a)
+  const { family } = await makeTrip(a)
   await addStops(a, '安平古堡')
-  await joinAs(b, invite, '乙')
+  await joinAs(b, family, '乙')
   await goPack(a)
   await add(a, '泳鏡')
   await item(a, '泳鏡').click()
@@ -158,15 +158,3 @@ for (const calm of [false, true]) {
     await expect(a.locator('.luggage')).toHaveCount(0)
   })
 }
-
-test('剛產生的救援碼，去打包頁再回來還在', async ({ phone }) => {
-  const a = await phone()
-  await makeTrip(a)
-  await a.getByRole('button', { name: '旅程設定' }).click()
-  await a.getByRole('button', { name: /救援碼/ }).click()
-  await a.getByRole('dialog').getByRole('button', { name: /產生|換/ }).click()
-  const code = await a.getByTestId('recovery').textContent()
-  await goPack(a)
-  await a.getByRole('button', { name: /^第 1 天/ }).click()
-  await expect(a.getByTestId('recovery')).toHaveText(code!)
-})

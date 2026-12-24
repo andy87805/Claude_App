@@ -98,9 +98,9 @@ test('一天 15 站時，每一站都按得到', async ({ phone }) => {
 
 test('換貼紙，家人的手機也跟著換；可以只用鍵盤', async ({ phone }) => {
   const [a, b] = [await phone(), await phone()]
-  const { invite } = await makeTrip(a)
+  const { family } = await makeTrip(a)
   await addStops(a, '安平古堡')
-  await joinAs(b, invite, '乙')
+  await joinAs(b, family, '乙')
   await openCard(a, '安平古堡')
   const button = card(a, '安平古堡').getByRole('button', { name: '貼紙：古蹟，點一下更換' })
   await button.click()
@@ -163,9 +163,9 @@ const flights = (page: Page) => page.evaluate(() => (window as Window & { flight
 
 async function pair(phone: (o?: { calm?: boolean; height?: number }) => Promise<Page>, opts: { calm?: boolean; height?: number } = {}) {
   const [a, b] = [await phone(opts), await phone()]
-  const { invite } = await makeTrip(a)
+  const { family } = await makeTrip(a)
   await addStops(a, '安平古堡', '赤崁樓')
-  await joinAs(b, invite, '乙')
+  await joinAs(b, family, '乙')
   await expect(a.getByRole('listitem', { name: '乙，在線' })).toBeVisible()
   await countFlights(a)
   return [a, b] as const
