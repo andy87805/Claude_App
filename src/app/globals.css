@@ -163,3 +163,16 @@ button { background: none; border: 0; padding: 0; cursor: pointer; touch-action:
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after, ::backdrop { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+
+/* 翻牌看板。--n 是格數，字的大小跟著變 */
+.board { container-type: inline-size; padding: 13px; background: var(--ink); color: #fff; }
+.big, .small { display: flex; gap: 1cqw; }
+.big { --w: calc(100cqw / var(--n)); }
+.small { --w: calc(100cqw / var(--n)); margin-top: 9px; color: var(--ye); }
+.cell { --h: calc(var(--w) * 1.08); position: relative; flex: 1; height: var(--h); font-weight: 900; font-size: calc(var(--w) * .68); }
+.small .cell { font-size: calc(var(--w) * .62); }
+.cell b { position: absolute; left: 0; right: 0; height: calc(50% - .5px); overflow: hidden; text-align: center; white-space: nowrap; background: #2e323d; backface-visibility: hidden; }
+.cell .t, .cell .ft { top: 0; line-height: var(--h); border-radius: 6px 6px 0 0; background: #363b48; transform-origin: 50% 100%; }
+.cell .u, .cell .fu { bottom: 0; line-height: 0; border-radius: 0 0 6px 6px; transform-origin: 50% 0; }
+.cell .ft, .cell .fu { visibility: hidden; z-index: 1; }
+.fly { position: fixed; left: 0; top: 0; z-index: 30; pointer-events: none; will-change: transform; }
