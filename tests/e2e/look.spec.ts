@@ -1,4 +1,4 @@
-import { addStops, card, expect, expectNoSideScroll, makeTrip, openCard, openDay, order, setLeg, test } from './helpers'
+import { addStops, card, expect, expectNoSideScroll, joinAs, makeTrip, openCard, openDay, order, setLeg, test } from './helpers'
 
 const EIGHT = ['乙', '丙', '丁', '戊', '己', '庚', '辛']
 
@@ -108,4 +108,57 @@ test('一天 15 站時，每一站都按得到', async ({ phone }) => {
     await pins.nth(i).click()
     await expect(card(a, names[i]!).getByLabel('備註')).toBeVisible()
   }
+})
+
+test('換貼紙，家人的手機也跟著換；可以只用鍵盤', async ({ phone }) => {
+  const [a, b] = [await phone(), await phone()]
+  const { invite } = await makeTrip(a)
+  await addStops(a, '安平古堡')
+  await joinAs(b, invite, '乙')
+  await openCard(a, '安平古堡')
+  const button = card(a, '安平古堡').getByRole('button', { name: '貼紙：古蹟，點一下更換' })
+  await button.click()
+  const choices = card(a, '安平古堡').getByRole('group', { name: '選一張貼紙' })
+  await expect(choices.getByRole('button')).toHaveCount(24)
+  await expect(choices.getByRole('button', { name: '古蹟' })).toHaveAttribute('aria-pressed', 'true')
+  await expectNoSideScroll(a)
+  await a.keyboard.press('Escape')
+  await expect(choices).toBeHidden()
+  await expect(button).toBeFocused()
+
+  await a.keyboard.press('Enter')
+  await choices.getByRole('button', { name: '海邊' }).press('Enter')
+  await expect(choices).toBeHidden()
+  await expect(card(a, '安平古堡').getByRole('button', { name: '貼紙：海邊，點一下更換' })).toBeFocused()
+  await openCard(b, '安平古堡')
+  await expect(card(b, '安平古堡').getByRole('button', { name: '貼紙：海邊，點一下更換' })).toBeVisible()
+})
+
+test('展開的卡像登機證，有抵達、離開、停留', async ({ phone }) => {
+  const a = await phone()
+  await makeTrip(a)
+  await addStops(a, '安平古堡')
+  await openCard(a, '安平古堡')
+  await expect(card(a, '安平古堡').locator('dl')).toHaveText('抵達09:00離開10:00停留1 小時')
+})
+
+test('換位置的動畫還沒播完就再拖一次，順序仍然正確', async ({ phone }) => {
+  const a = await phone({ height: 1600 })
+  await makeTrip(a)
+  await addStops(a, '一', '二', '三')
+  const drag = async (name: string, onto: string) => {
+    const grip = (await card(a, name).getByRole('button', { name: /移動/ }).boundingBox())!
+    await a.mouse.move(grip.x + 20, grip.y + 20)
+    await a.mouse.down()
+    const goal = (await card(a, onto).locator('.card').boundingBox())! // 按下時滑動會停住，看著停好的位置拖
+    await a.mouse.move(grip.x + 20, goal.y + goal.height / 2, { steps: 4 })
+    await a.mouse.up()
+  }
+  await drag('三', '一')
+  expect(await order(a)).toEqual(['三', '一', '二'])
+  expect(await a.evaluate(() => document.querySelector('.stops')!.getAnimations({ subtree: true }).length), '還在滑動').toBeGreaterThan(0)
+  await a.evaluate(() => document.querySelector('.stops')!.getAnimations({ subtree: true }).forEach((x) => (x.playbackRate = 0.05)))
+  await drag('二', '三') // 滑動中的卡會交錯，拖疊在最上面的那張
+  expect(await order(a)).toEqual(['二', '三', '一'])
+  await expect.poll(() => a.evaluate(() => [...document.querySelectorAll('.stops li')].every((li) => getComputedStyle(li).transform === 'none'))).toBe(true)
 })

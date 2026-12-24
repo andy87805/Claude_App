@@ -53,6 +53,8 @@ export async function joinAs(page: Page, invite: string, who: string) {
 }
 
 export async function expectNoSideScroll(page: Page) {
+  // 進場動畫會暫時縮小，等播完再量
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.effect?.getTiming().iterations === Infinity || a.playState !== 'running'))
   const [scroll, client] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth])
   expect(scroll, '不應該能左右捲動').toBeLessThanOrEqual(client!)
   const small = await page.evaluate(() =>

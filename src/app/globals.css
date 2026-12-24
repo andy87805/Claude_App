@@ -144,7 +144,7 @@ button { background: none; border: 0; padding: 0; cursor: pointer; touch-action:
 .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .field input[type='time'] { appearance: none; font-variant-numeric: tabular-nums; }
 
-.stops { display: grid; grid-template-columns: minmax(0, 1fr); }
+.stops { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); }
 .stops.dragging { user-select: none; -webkit-user-select: none; }
 .stops.dragging li:not(.held) { transition: transform .18s; }
 .stops .held { position: relative; z-index: 2; }
@@ -154,8 +154,7 @@ button { background: none; border: 0; padding: 0; cursor: pointer; touch-action:
 .card { background: #fff; border-radius: 18px; }
 .card.open { background: var(--or); }
 .card-top { display: flex; align-items: stretch; }
-.card-main { flex: 1; display: flex; align-items: center; gap: 10px; min-height: 64px; padding: 8px 0 8px 12px; text-align: left; border-radius: 18px; }
-.tag { flex: none; max-width: 72px; padding: 3px 9px; border-radius: 10px; background: var(--ye); font-size: 14px; font-weight: 800; line-height: 1.3; }
+.card-main { flex: 1; display: flex; align-items: center; gap: 10px; min-height: 66px; padding: 7px 0 7px 9px; text-align: left; border-radius: 18px; }
 .card-name { flex: 1; }
 .card-name b { display: block; font-size: 18px; font-weight: 900; line-height: 1.25; }
 .card-name small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--mut); font-size: 14px; }
@@ -165,10 +164,19 @@ button { background: none; border: 0; padding: 0; cursor: pointer; touch-action:
 .grip:disabled { opacity: .35; cursor: default; }
 .late { margin: 0 12px; padding: 0 0 10px; font-weight: 900; color: #b3261e; }
 .open .late { color: var(--ink); }
-.details { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 4px 14px 14px; }
-.details dl { display: flex; gap: 28px; margin: 0; }
+.details { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 14px; border-top: 2.5px dashed var(--ink); animation: unfold .42s cubic-bezier(.2, 1.2, .4, 1); transform-origin: 50% 0; }
+/* 登機證票根的缺角 */
+.details::before, .details::after { content: ''; position: absolute; top: -11px; width: 20px; height: 20px; border-radius: 50%; background: var(--tile); }
+.details::before { left: -10px; }
+.details::after { right: -10px; }
+@keyframes unfold { from { transform: scaleY(.4); opacity: .3; } }
+.details dl { display: flex; justify-content: space-between; gap: 10px; margin: 0; }
 .details dt { font-size: 14px; font-weight: 700; }
-.details dd { margin: 0; font-size: 23px; font-weight: 900; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.details dd { margin: 0; font-size: 21px; font-weight: 900; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.pick-button { display: flex; justify-content: center; align-items: center; gap: 10px; width: 100%; }
+.choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(68px, 1fr)); gap: 6px; margin-top: 8px; padding: 8px; border-radius: 16px; background: #fff; }
+.choices button { display: grid; justify-items: center; align-content: start; gap: 2px; padding: 8px 2px 6px; border-radius: 14px; font-size: 13px; font-weight: 700; line-height: 1.2; text-align: center; }
+.choices [aria-pressed='true'] { background: var(--ye); }
 
 .leg { display: flex; align-items: center; gap: 6px; margin-left: 22px; padding: 6px 0 6px 14px; border-left: 3px dotted #9aa1b1; font-size: 15px; font-weight: 700; }
 .leg select, .minutes input { font-size: 16px; }

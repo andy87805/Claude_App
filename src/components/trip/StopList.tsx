@@ -3,6 +3,7 @@ import { dayStops } from '@/lib/ops'
 import { rankAt } from '@/lib/rank'
 import type { Timed } from '@/lib/schedule'
 import type { Day, Stop } from '@/lib/types'
+import { useGlide } from '@/lib/useGlide'
 import { useTripContext } from './context'
 import { LegRow } from './LegRow'
 import { StopCard } from './StopCard'
@@ -40,8 +41,10 @@ export function StopList({ day, stops, timed, openId, onOpen }: Props) {
   const refocus = useRef<string | null>(null)
   const pointerId = useRef(-1)
 
+  const list = useRef<HTMLOListElement>(null)
   // 用鍵盤移動後，瀏覽器會讓把手失去焦點，要放回來
   const orderKey = stops.map((s) => s.id).join()
+  const glide = useGlide(list, orderKey, drag !== null)
   useLayoutEffect(() => {
     if (refocus.current) grips.current.get(refocus.current)?.focus()
     refocus.current = null
@@ -68,6 +71,7 @@ export function StopList({ day, stops, timed, openId, onOpen }: Props) {
   function onPointerDown(e: ReactPointerEvent, index: number) {
     if (!editable || e.button !== 0 || held.current) return
     pointerId.current = e.pointerId
+    glide.stop() // 還在滑動時量到的位置不準
     const boxes = stops.map((s) => {
       const box = items.current.get(s.id)!.getBoundingClientRect()
       return { id: s.id, top: box.top + scrollY, height: box.height }
@@ -95,6 +99,7 @@ export function StopList({ day, stops, timed, openId, onOpen }: Props) {
     follow(clientY)
     const drag = held.current
     if (!drag) return
+    glide.capture()
     setDrag(null)
     if (drag.to === drag.from) return
     // 拖曳期間家人可能改過順序，所以用「放在誰的後面」決定位置
@@ -161,7 +166,7 @@ export function StopList({ day, stops, timed, openId, onOpen }: Props) {
 
   return (
     <>
-      <ol className={`stops ${dragging ? 'dragging' : ''}`}>
+      <ol ref={list} className={`stops ${dragging ? 'dragging' : ''}`}>
         {timed.map((t, i) => {
           const { stop } = t
           const y = shift(stop.id)

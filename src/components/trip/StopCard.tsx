@@ -1,14 +1,15 @@
 import { type ReactNode, useId } from 'react'
+import { Sticker } from '@/components/Sticker'
 import { DraftField } from '@/components/DraftField'
 import { draftKey } from '@/lib/drafts'
 import { placeUrl } from '@/lib/gmaps'
 import { rankAt } from '@/lib/rank'
 import { dayStops } from '@/lib/ops'
 import { clock, type Timed } from '@/lib/schedule'
-import { STICKERS, stickerLabel } from '@/lib/stickers'
 import { dayLabel, durationText, toMinutes, toTime } from '@/lib/text'
 import type { StopPatch } from '@/lib/types'
 import { useTripContext } from './context'
+import { StickerPicker } from './StickerPicker'
 
 const STAYS = [0, 15, 30, 45, 60, 75, 90, 105, 120, 150, 180, 210, 240, 300, 360, 420, 480, 600, 720]
 
@@ -21,7 +22,7 @@ export function StopCard({ timed, open, onToggle, grip }: Props) {
     <div className={`card ${open ? 'open' : ''}`}>
       <div className="card-top">
         <button type="button" className="card-main" aria-expanded={open} aria-controls={panel} onClick={onToggle}>
-          <span className="tag">{stickerLabel(stop.sticker)}</span>
+          <Sticker id={stop.sticker} size={50} />
           <span className="card-name">
             <b data-testid="stop-name">{stop.name}</b>
             {!open && stop.note && <small>{stop.note}</small>}
@@ -58,6 +59,7 @@ function Details({ id, timed: { stop, arrive, leave } }: { id: string; timed: Ti
       <dl>
         <div><dt>抵達</dt><dd>{clock(arrive)}</dd></div>
         <div><dt>離開</dt><dd>{clock(leave)}</dd></div>
+        <div><dt>停留</dt><dd>{stop.stayMin === 0 ? '不停留' : durationText(stop.stayMin)}</dd></div>
       </dl>
       <a className="btn dark" href={placeUrl(stop)} target="_blank" rel="noopener noreferrer">用 Google 地圖打開</a>
       <div className="pair">
@@ -76,21 +78,14 @@ function Details({ id, timed: { stop, arrive, leave } }: { id: string; timed: Ti
       <DraftField label="名稱" required value={stop.name} maxLength={40} draftKey={draftKey(view.trip.id, 'stop', stop.id, 'name')} disabled={!editable} onCommit={(name) => update({ name })} />
       <DraftField label="備註" multiline value={stop.note} maxLength={500} draftKey={draftKey(view.trip.id, 'stop', stop.id, 'note')} disabled={!editable} placeholder="例如：記得帶傘、要先訂位"
         onCommit={(note) => update({ note })} />
-      <div className="pair">
-        <label className="field">
-          <span>貼紙</span>
-          <select value={stop.sticker} disabled={!editable} onChange={(e) => update({ sticker: e.target.value })}>
-            {STICKERS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
-          </select>
-        </label>
-        <label className="field">
-          <span>移到別天</span>
-          <select value="" disabled={!editable || view.days.length < 2} onChange={(e) => moveTo(e.target.value)}>
-            <option value="" disabled>選日期</option>
-            {view.days.map((d, i) => d.id !== stop.dayId && <option key={d.id} value={d.id}>{dayLabel(d.date, i)}</option>)}
-          </select>
-        </label>
-      </div>
+      <StickerPicker value={stop.sticker} disabled={!editable} onPick={(sticker) => update({ sticker })} />
+      <label className="field">
+        <span>移到別天</span>
+        <select value="" disabled={!editable || view.days.length < 2} onChange={(e) => moveTo(e.target.value)}>
+          <option value="" disabled>選日期</option>
+          {view.days.map((d, i) => d.id !== stop.dayId && <option key={d.id} value={d.id}>{dayLabel(d.date, i)}</option>)}
+        </select>
+      </label>
       <button type="button" className="btn" disabled={!editable} onClick={remove}>刪除這個地點</button>
     </div>
   )
