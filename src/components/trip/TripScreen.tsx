@@ -2,10 +2,11 @@
 
 import Link from 'next/link'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { FlipBoard } from '@/components/FlipBoard'
 import { dayTitle } from '@/lib/board'
 import { resendDrafts } from '@/lib/drafts'
-import { dayUrls } from '@/lib/gmaps'
+import { calm } from '@/lib/motion'
 import { localNow } from '@/lib/next'
 import { dayStops } from '@/lib/ops'
 import { rankAt } from '@/lib/rank'
@@ -21,6 +22,7 @@ import { DayHeader } from './DayHeader'
 import { DayTabs } from './DayTabs'
 import { HeroTile } from './HeroTile'
 import { RecentChanges } from './RecentChanges'
+import { RouteTile } from './RouteTile'
 import { StatusBanner } from './StatusBanner'
 import { StopList } from './StopList'
 import { TripSettings } from './TripSettings'
@@ -83,13 +85,14 @@ function Loaded({ context }: { context: TripContextValue }) {
   }, [editable, savedAt, dispatch, notify])
   const [settings, setSettings] = useState(false)
   const [editDay, setEditDay] = useState(false)
+  const [openId, setOpenId] = useState<string | null>(null)
   const dayPanel = useId()
   const [picked, setPicked] = useState<string | null>(null)
   const day = view.days.find((d) => d.id === picked) ?? view.days.find((d) => d.date === today(view.trip)) ?? view.days[0]!
   const dayIndex = view.days.indexOf(day)
   const title = dayTitle(day, dayIndex)
   const stops = dayStops(view, day.id)
-  const routes = dayUrls(stops, day.mode)
+  const timed = schedule(day, stops, view.legs)
 
   const add = (name: string) =>
     dispatch({
@@ -100,6 +103,14 @@ function Loaded({ context }: { context: TripContextValue }) {
       },
     })
 
+  /** 從路線卡打開一站，並捲到它 */
+  const pick = (id: string) => {
+    flushSync(() => setOpenId(id))
+    const card = document.querySelector<HTMLElement>(`[data-stop="${id}"]`)
+    card?.querySelector('button[aria-expanded]')?.scrollIntoView({ block: 'center', behavior: calm() ? 'auto' : 'smooth' })
+    card?.querySelector<HTMLElement>('button[aria-expanded]')?.focus({ preventScroll: true })
+  }
+
   return (
     <main className="grid">
       <header className="head">
@@ -108,8 +119,9 @@ function Loaded({ context }: { context: TripContextValue }) {
         <StatusBanner />
       </header>
       <FlipBoard title={day.title || day.city || view.trip.name} message={`第${dayIndex + 1}天 ${toTime(day.startMin)}出發`} spoken="" />
-      <HeroTile day={day} timed={schedule(day, stops, view.legs)} />
+      <HeroTile day={day} timed={timed} />
       <WhoTile />
+      {timed.length > 0 && <RouteTile day={day} timed={timed} onPick={pick} />}
       <section className="tile stack list">
         <header className="list-head">
           <div>
@@ -119,16 +131,8 @@ function Loaded({ context }: { context: TripContextValue }) {
           <button type="button" className="btn" aria-expanded={editDay} aria-controls={dayPanel} onClick={() => setEditDay(!editDay)}>當天設定</button>
         </header>
         {editDay && <DayHeader key={day.id} id={dayPanel} day={day} />}
-        <StopList key={day.id} day={day} stops={stops} />
+        <StopList key={day.id} day={day} stops={stops} timed={timed} openId={openId} onOpen={setOpenId} />
         <AddStop onAdd={add} disabled={!editable} />
-        {routes.map((url, i) => (
-          <a key={url} className="btn dark" href={url} target="_blank" rel="noopener noreferrer">
-            用 Google 地圖看整天路線{routes.length > 1 && `（${i + 1}/${routes.length}）`}
-          </a>
-        ))}
-        {day.mode === 'transit' && stops.length > 1 && (
-          <p className="note">大眾運輸要一段一段查，請按每一段的「導航」。</p>
-        )}
       </section>
       <RecentChanges />
       {settings ? <TripSettings /> : <button type="button" className="btn setup" onClick={() => setSettings(true)}>旅程設定</button>}

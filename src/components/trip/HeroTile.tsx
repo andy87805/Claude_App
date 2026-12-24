@@ -51,14 +51,12 @@ export function HeroTile({ day, timed }: { day: Day; timed: Timed[] }) {
         <div>
           <h2>{!next ? '下一站' : over ? '今天最後一站' : isToday ? '下一站' : '第一站'}</h2>
           <p className="next" data-testid="next">{next?.stop.name ?? '這天還沒有地點'}</p>
-          {wait > 0 && <p className="wait">還有 {wait} 天出發</p>}
         </div>
-        {next && next.arrive !== null && (
-          <p className="when">
-            <b>{clock(next.arrive)}</b>
-            {leg?.minutes != null && <span>{MODE_LABEL[leg.mode]} {durationText(leg.minutes)}</span>}
-          </p>
-        )}
+        <div className="when">
+          {next && next.arrive !== null && <b>{clock(next.arrive)}</b>}
+          {leg?.minutes != null && <p>{MODE_LABEL[leg.mode]} {durationText(leg.minutes)}</p>}
+          {wait > 0 && <p>還有 {wait} 天出發</p>}
+        </div>
       </div>
       {next && <Landmark id={next.stop.id} sticker={next.stop.sticker} />}
       <button type="button" className="cat" aria-label="摸摸布偶貓" onClick={jump}>

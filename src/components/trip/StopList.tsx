@@ -1,7 +1,7 @@
 import { type KeyboardEvent, type PointerEvent as ReactPointerEvent, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { dayStops } from '@/lib/ops'
 import { rankAt } from '@/lib/rank'
-import { schedule } from '@/lib/schedule'
+import type { Timed } from '@/lib/schedule'
 import type { Day, Stop } from '@/lib/types'
 import { useTripContext } from './context'
 import { LegRow } from './LegRow'
@@ -23,9 +23,10 @@ type Drag = {
 /** 靠近螢幕上下緣時自動捲動 */
 const EDGE = 90
 
-export function StopList({ day, stops }: { day: Day; stops: Stop[] }) {
+type Props = { day: Day; stops: Stop[]; timed: Timed[]; openId: string | null; onOpen(id: string | null): void }
+
+export function StopList({ day, stops, timed, openId, onOpen }: Props) {
   const { view, dispatch, editable } = useTripContext()
-  const [openId, setOpenId] = useState<string | null>(null)
   // 快速放開時，最後一次移動可能還沒重新繪製，所以用 ref 保存最新的拖曳狀態
   const held = useRef<Drag | null>(null)
   const [drag, showDrag] = useState<Drag | null>(null)
@@ -38,7 +39,6 @@ export function StopList({ day, stops }: { day: Day; stops: Stop[] }) {
   const grips = useRef(new Map<string, HTMLButtonElement>())
   const refocus = useRef<string | null>(null)
   const pointerId = useRef(-1)
-  const timed = schedule(day, stops, view.legs)
 
   // 用鍵盤移動後，瀏覽器會讓把手失去焦點，要放回來
   const orderKey = stops.map((s) => s.id).join()
@@ -166,14 +166,14 @@ export function StopList({ day, stops }: { day: Day; stops: Stop[] }) {
           const { stop } = t
           const y = shift(stop.id)
           return (
-            <li key={stop.id} aria-label={stop.name} className={stop.id === drag?.id ? 'held' : undefined}
+            <li key={stop.id} data-stop={stop.id} aria-label={stop.name} className={stop.id === drag?.id ? 'held' : undefined}
               style={y ? { transform: `translateY(${y}px)` } : undefined}
               ref={(el) => {
                 if (el) items.current.set(stop.id, el)
                 else items.current.delete(stop.id)
               }}>
               {i > 0 && <LegRow key={`${stops[i - 1]!.id}:${stop.id}`} from={stops[i - 1]!} to={stop} leg={t.leg} dayMode={day.mode} />}
-              <StopCard timed={t} open={openId === stop.id} onToggle={() => setOpenId(openId === stop.id ? null : stop.id)}
+              <StopCard timed={t} open={openId === stop.id} onToggle={() => onOpen(openId === stop.id ? null : stop.id)}
                 grip={
                   <button type="button" className="grip" disabled={!editable} aria-label={`移動${stop.name}，可以拖曳，或用上下鍵`}
                     ref={(el) => {

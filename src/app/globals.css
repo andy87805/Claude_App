@@ -87,6 +87,22 @@ button { background: none; border: 0; padding: 0; cursor: pointer; touch-action:
 .crew .avatar:not(.photo) { border: 3px solid #fff; }
 .crew .here::after { content: ''; position: absolute; left: calc(50% + 14px); top: 44px; width: 17px; height: 17px; border: 3px solid var(--pk); border-radius: 50%; background: #128a56; }
 
+/* 今天路線 */
+.route { display: grid; gap: 10px; overflow: hidden; background: #8fd0ff; }
+.tile-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.pill { padding: 4px 13px; border-radius: 20px; background: #fff; font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.route .note { color: var(--ink); }
+.map { position: relative; margin: 0 -16px; }
+.map svg { display: block; width: 100%; height: 100%; }
+.land { fill: #d8f3c4; stroke: #fff; stroke-width: 6; }
+.line { fill: none; stroke: var(--ink); stroke-width: 4; stroke-dasharray: 2 9; stroke-linecap: round; }
+.map li { position: absolute; width: 54px; height: 54px; transform: translate(-50%, -62%); transition: left .5s, top .5s; }
+.map button { display: block; width: 100%; height: 100%; }
+.map button .stk { width: 100%; height: 100%; }
+.map b { position: absolute; right: -6px; top: -5px; min-width: 25px; height: 25px; border: 2px solid #fff; border-radius: 13px; background: var(--ink); color: #fff; font-size: 14px; line-height: 21px; text-align: center; }
+.car { position: absolute; width: 38px; height: 38px; pointer-events: none; }
+.car .stk { height: 100%; }
+
 /* 日期：手機固定在下方，寬螢幕在上方 */
 .days { position: fixed; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom)); translate: -50% 0; z-index: 9; max-width: calc(100vw - 24px); padding: 6px; border-radius: 32px; background: var(--ink); color: #fff; box-shadow: 0 8px 22px rgb(20 22 29 / .28); }
 .rail { --w: 84px; position: relative; display: flex; overflow-x: auto; border-radius: 26px; scrollbar-width: none; }
@@ -195,7 +211,7 @@ button { background: none; border: 0; padding: 0; cursor: pointer; touch-action:
 .stk .sh path:not([fill='none']) { fill: var(--ink); }
 
 /* 主角：貓騎車去下一站 */
-.hero { position: relative; height: 270px; padding: 0; overflow: hidden; isolation: isolate; background: var(--sk); }
+.hero { position: relative; height: 284px; padding: 0; overflow: hidden; isolation: isolate; background: var(--sk); }
 .scene { position: absolute; inset: 0; width: 100%; height: 100%; }
 .clouds { animation: clouds 46s linear infinite; }
 .hills { animation: hills 15s linear infinite; }
@@ -209,7 +225,6 @@ button { background: none; border: 0; padding: 0; cursor: pointer; touch-action:
 @keyframes road { to { transform: translateX(-60px); } }
 .hero-text { position: relative; z-index: 2; display: flex; justify-content: space-between; gap: 12px; padding: 14px 16px; }
 .next { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 27px; font-weight: 900; line-height: 1.15; }
-.wait { font-size: 15px; font-weight: 700; }
 .when { flex: none; text-align: right; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .when b { display: block; font-size: 27px; font-weight: 900; line-height: 1.15; }
 .landmark { position: absolute; right: 7%; bottom: 22px; width: 118px; height: 118px; }

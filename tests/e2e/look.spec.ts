@@ -80,3 +80,32 @@ test('旅程當天，主角卡換成接下來要去的那一站', async ({ phone
   await expect(a.locator('.hero').getByTestId('next')).toHaveText('赤崁樓')
   await expect(a.locator('.hero')).toContainText('開車 30 分')
 })
+
+test('路線卡照順序編號，按了會打開那一站', async ({ phone }) => {
+  const a = await phone()
+  await makeTrip(a)
+  await expect(a.locator('.route')).toHaveCount(0)
+  await addStops(a, '安平古堡', '赤崁樓', '花園夜市')
+  const pins = a.locator('.route').getByRole('button')
+  await expect(pins).toHaveCount(3)
+  expect(await pins.evaluateAll((l) => l.map((e) => e.getAttribute('aria-label')))).toEqual(['第 1 站 安平古堡', '第 2 站 赤崁樓', '第 3 站 花園夜市'])
+  await expect(a.locator('.route')).toContainText('還有 2 段沒填時間')
+  await pins.nth(1).click()
+  await expect(card(a, '赤崁樓').getByLabel('備註')).toBeInViewport()
+  await card(a, '赤崁樓').getByRole('button', { name: /移動/ }).press('ArrowUp')
+  await expect(pins.first()).toHaveAttribute('aria-label', '第 1 站 赤崁樓')
+})
+
+test('一天 15 站時，每一站都按得到', async ({ phone }) => {
+  const a = await phone({ width: 360 })
+  await makeTrip(a)
+  const names = Array.from({ length: 15 }, (_, i) => `景點${i + 1}`)
+  await addStops(a, ...names)
+  const pins = a.locator('.route').getByRole('button')
+  await expect(pins).toHaveCount(15)
+  await expectNoSideScroll(a)
+  for (const i of [0, 7, 14]) {
+    await pins.nth(i).click()
+    await expect(card(a, names[i]!).getByLabel('備註')).toBeVisible()
+  }
+})

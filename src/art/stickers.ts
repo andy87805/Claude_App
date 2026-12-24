@@ -99,6 +99,12 @@ export const ART: Record<string, Shape[]> = {
   mountain: [
     s(YELLOW, oval(76, 24, 13)), s(LEAF, 'M36 92L68 34L98 92z'), s(GREEN, 'M2 92L40 14L78 92z'), s(WHITE, 'M40 14L26 43L34 39L41 47L48 39L55 44z'), flat('#2c9a69', 'M58 60L66 76L50 92H70L78 92z'),
   ],
+  /** 路線卡的小車，不能選 */
+  car: [
+    s(INK, rect(18, 20, 17, 10, 4) + rect(64, 20, 17, 10, 4) + rect(18, 70, 17, 10, 4) + rect(64, 70, 17, 10, 4)),
+    s(ORANGE, 'M10 38Q10 25 24 25H72Q92 28 94 50Q92 72 72 75H24Q10 75 10 62z'), s(WHITE, rect(26, 33, 30, 34, 6)),
+    s(SKY, 'M60 33Q74 40 74 50T60 67z'), s(YELLOW, oval(87, 37, 4) + oval(87, 63, 4)),
+  ],
   pin: [
     flat('#c9cedb', oval(50, 91, 22, 5)), s(RED, 'M50 90Q18 56 18 36A32 32 0 0 1 82 36Q82 56 50 90z'), s(WHITE, oval(50, 36, 14)), flat(INK, oval(45, 35, 2.2) + oval(55, 35, 2.2)), line('M46 41Q50 44 54 41'),
   ],
