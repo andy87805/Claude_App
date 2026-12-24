@@ -1,0 +1,37 @@
+import type { Op, Snapshot, Stop } from './types'
+
+/** 某一天還在的地點，順序與資料庫相同（rank 再 id，逐字元比較） */
+export function dayStops(s: Snapshot, dayId: string): Stop[] {
+  return s.stops
+    .filter((x) => x.dayId === dayId && !x.deleted)
+    .sort((a, b) => (a.rank !== b.rank ? (a.rank < b.rank ? -1 : 1) : a.id < b.id ? -1 : 1))
+}
+
+/** 把一個操作套在行程上；不改動傳入的物件，對象不存在時原樣回傳 */
+export function applyOp(s: Snapshot, op: Op): Snapshot {
+  const alive = (id: string) => s.stops.some((x) => x.id === id && !x.deleted)
+  const editStop = (id: string, patch: Partial<Stop>): Snapshot => ({
+    ...s,
+    stops: s.stops.map((x) => (x.id === id ? { ...x, ...patch } : x)),
+  })
+
+  switch (op.t) {
+    case 'stop.add':
+      return s.stops.some((x) => x.id === op.stop.id) ? s : { ...s, stops: [...s.stops, { ...op.stop, deleted: false }] }
+    case 'stop.update':
+      return alive(op.id) ? editStop(op.id, op.patch) : s
+    case 'stop.move':
+      return alive(op.id) ? editStop(op.id, { dayId: op.dayId, rank: op.rank }) : s
+    case 'stop.remove':
+      return alive(op.id) ? editStop(op.id, { deleted: true }) : s
+    case 'stop.restore':
+      return editStop(op.id, { deleted: false })
+    case 'day.update':
+      return { ...s, days: s.days.map((d) => (d.id === op.id ? { ...d, ...op.patch } : d)) }
+    case 'leg.set': {
+      if (!alive(op.fromStop) || !alive(op.toStop)) return s
+      const { t: _, ...leg } = op
+      return { ...s, legs: [...s.legs.filter((l) => l.fromStop !== op.fromStop || l.toStop !== op.toStop), leg] }
+    }
+  }
+}
