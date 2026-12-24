@@ -24,13 +24,13 @@ export { expect }
 
 export type Made = { tripUrl: string; invite: string; recovery: string }
 
-/** 用畫面建立一趟 2027-02-10 到 2027-02-12 的旅程，最後停在行程頁 */
-export async function makeTrip(page: Page, opts: { name?: string; me?: string; others?: string[] } = {}): Promise<Made> {
-  const { name = '測試旅程', me = '甲', others = ['乙', '丙'] } = opts
+/** 用畫面建立一趟 2027-02-10 開始、預設三天的旅程，最後停在行程頁 */
+export async function makeTrip(page: Page, opts: { name?: string; me?: string; others?: string[]; end?: string } = {}): Promise<Made> {
+  const { name = '測試旅程', me = '甲', others = ['乙', '丙'], end = '2027-02-12' } = opts
   await page.goto('/new')
   await page.getByLabel('旅程名稱').fill(name)
   await page.getByLabel('開始日期').fill('2027-02-10')
-  await page.getByLabel('結束日期').fill('2027-02-12')
+  await page.getByLabel('結束日期').fill(end)
   await page.getByLabel('你的名字').fill(me)
   for (const [i, other] of others.entries()) {
     await page.getByRole('button', { name: '加一位家人' }).click()
@@ -77,6 +77,9 @@ export async function addStops(page: Page, ...names: string[]) {
 export const card = (page: Page, name: string) => page.getByRole('listitem', { name, exact: true })
 export const openCard = (page: Page, name: string) => card(page, name).getByRole('button', { name: /詳細/ }).click()
 export const order = (page: Page) => page.getByTestId('stop-name').allTextContents()
+
+/** 展開當天的標題、城市、出發時間、主要交通 */
+export const openDay = (page: Page) => page.getByRole('button', { name: '當天設定' }).click()
 
 export async function setLeg(page: Page, to: string, minutes: number) {
   await card(page, to).getByRole('button', { name: /分鐘|填入時間/ }).click()

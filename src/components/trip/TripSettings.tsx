@@ -72,7 +72,7 @@ export function TripSettings() {
   )
 
   return (
-    <section className="tile stack" aria-label="旅程設定">
+    <section className="tile stack setup" aria-label="旅程設定">
       <h2>旅程設定</h2>
       <ul className="stack">{(isOwner ? view.members : me ? [me] : []).map(editor)}</ul>
 

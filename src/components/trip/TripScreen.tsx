@@ -1,12 +1,15 @@
 'use client'
 
 import Link from 'next/link'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { FlipBoard } from '@/components/FlipBoard'
+import { dayTitle } from '@/lib/board'
 import { resendDrafts } from '@/lib/drafts'
 import { dayUrls } from '@/lib/gmaps'
 import { dayStops } from '@/lib/ops'
 import { rankAt } from '@/lib/rank'
 import { guessSticker } from '@/lib/stickers'
+import { dateText, toTime } from '@/lib/text'
 import type { Member, Trip } from '@/lib/types'
 import { useAvatars } from '@/lib/useAvatars'
 import { useTrip } from '@/lib/useTrip'
@@ -14,11 +17,11 @@ import { AddStop } from './AddStop'
 import { TripContext, type TripContextValue } from './context'
 import { DayHeader } from './DayHeader'
 import { DayTabs } from './DayTabs'
-import { OnlineBar } from './OnlineBar'
 import { RecentChanges } from './RecentChanges'
 import { StatusBanner } from './StatusBanner'
 import { StopList } from './StopList'
 import { TripSettings } from './TripSettings'
+import { WhoTile } from './WhoTile'
 
 const NOBODY: Member[] = []
 
@@ -76,8 +79,12 @@ function Loaded({ context }: { context: TripContextValue }) {
     if (editable && savedAt) void resendDrafts({ tripId: latest.current.trip.id, view: latest.current, dispatch, notify })
   }, [editable, savedAt, dispatch, notify])
   const [settings, setSettings] = useState(false)
+  const [editDay, setEditDay] = useState(false)
+  const dayPanel = useId()
   const [picked, setPicked] = useState<string | null>(null)
   const day = view.days.find((d) => d.id === picked) ?? view.days.find((d) => d.date === today(view.trip)) ?? view.days[0]!
+  const dayIndex = view.days.indexOf(day)
+  const title = dayTitle(day, dayIndex)
   const stops = dayStops(view, day.id)
   const routes = dayUrls(stops, day.mode)
 
@@ -91,32 +98,37 @@ function Loaded({ context }: { context: TripContextValue }) {
     })
 
   return (
-    <main className="page">
-      <Link className="back" href="/">回到旅程列表</Link>
-      <h1>{view.trip.name}</h1>
-      <StatusBanner />
-      <OnlineBar />
-      <DayTabs days={view.days} current={day.id} onSelect={setPicked} />
-      <DayHeader key={day.id} day={day} />
-      <section className="tile stack">
-        <h2>行程</h2>
+    <main className="grid">
+      <header className="head">
+        <Link className="round" href="/" aria-label="回到旅程列表"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" /></svg></Link>
+        <h1>{view.trip.name}</h1>
+        <StatusBanner />
+      </header>
+      <FlipBoard title={day.title || day.city || view.trip.name} message={`第${dayIndex + 1}天 ${toTime(day.startMin)}出發`} spoken="" />
+      <WhoTile />
+      <section className="tile stack list">
+        <header className="list-head">
+          <div>
+            <h2>{title}</h2>
+            <p>{dateText(day.date)}</p>
+          </div>
+          <button type="button" className="btn" aria-expanded={editDay} aria-controls={dayPanel} onClick={() => setEditDay(!editDay)}>當天設定</button>
+        </header>
+        {editDay && <DayHeader key={day.id} id={dayPanel} day={day} />}
         <StopList key={day.id} day={day} stops={stops} />
         <AddStop onAdd={add} disabled={!editable} />
+        {routes.map((url, i) => (
+          <a key={url} className="btn dark" href={url} target="_blank" rel="noopener noreferrer">
+            用 Google 地圖看整天路線{routes.length > 1 && `（${i + 1}/${routes.length}）`}
+          </a>
+        ))}
+        {day.mode === 'transit' && stops.length > 1 && (
+          <p className="note">大眾運輸要一段一段查，請按每一段的「導航」。</p>
+        )}
       </section>
-      {routes.length > 0 && (
-        <div className="row">
-          {routes.map((url, i) => (
-            <a key={url} className="btn dark" href={url} target="_blank" rel="noopener noreferrer">
-              用 Google 地圖看整天路線{routes.length > 1 && `（${i + 1}/${routes.length}）`}
-            </a>
-          ))}
-        </div>
-      )}
-      {day.mode === 'transit' && stops.length > 1 && (
-        <p className="note">大眾運輸要一段一段查，請按每一段的「導航」。</p>
-      )}
       <RecentChanges />
-      {settings ? <TripSettings /> : <button type="button" className="btn outline" onClick={() => setSettings(true)}>旅程設定</button>}
+      {settings ? <TripSettings /> : <button type="button" className="btn setup" onClick={() => setSettings(true)}>旅程設定</button>}
+      <DayTabs days={view.days} current={day.id} onSelect={setPicked} />
     </main>
   )
 }

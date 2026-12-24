@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Avatar } from '@/components/Avatar'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { describe } from '@/lib/describe'
 import { whenText } from '@/lib/text'
@@ -7,7 +8,7 @@ import { useTripContext } from './context'
 const FIRST = 5
 
 export function RecentChanges() {
-  const { view, undo, notify, editable } = useTripContext()
+  const { view, undo, notify, editable, avatars } = useTripContext()
   const [all, setAll] = useState(false)
   const [conflict, setConflict] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
@@ -22,13 +23,14 @@ export function RecentChanges() {
   }
 
   return (
-    <section className="tile stack" aria-label="最近修改">
+    <section className="tile stack changes-tile" aria-label="最近修改">
       <h2>最近修改</h2>
       {shown.length === 0 && <p className="note">還沒有人改過行程。</p>}
       <ul className="changes">
         {shown.map((c) => (
           <li key={c.id}>
-            <span>
+            <Avatar memberId={c.memberId} name={c.memberName} src={avatars[c.memberId]} size={38} />
+            <span className="what">
               {describe(c, view)}
               <small>{whenText(c.at)}</small>
             </span>

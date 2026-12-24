@@ -1,9 +1,10 @@
-import { addStops, card, expect, expectNoSideScroll, joinAs, makeTrip, openCard, order, setLeg, test } from './helpers'
+import { addStops, card, expect, expectNoSideScroll, joinAs, makeTrip, openCard, openDay, order, setLeg, test } from './helpers'
 
 test('新增三站、填路段時間，抵達時間正確推算', async ({ phone }) => {
   const a = await phone()
   await makeTrip(a)
   await addStops(a, '台南車站', '安平古堡', '花園夜市')
+  await openDay(a)
   await a.getByLabel('出發時間').fill('09:30')
   await setLeg(a, '安平古堡', 20)
   await expect(card(a, '安平古堡').getByTestId('arrive')).toHaveText('10:50') // 9:30 + 停留 60 + 20
@@ -82,6 +83,7 @@ test('固定 18:00 趕不上時顯示「會晚到 25 分」', async ({ phone }) 
   const a = await phone()
   await makeTrip(a)
   await addStops(a, '海邊', '晚餐')
+  await openDay(a)
   await a.getByLabel('出發時間').fill('17:05')
   await setLeg(a, '晚餐', 20)
   await openCard(a, '晚餐')
@@ -137,6 +139,7 @@ for (const width of [360, 390, 1280])
     const long = '名稱很長的地點'.repeat(5) + 'WWWWW'
     await makeTrip(a, { name: 'W'.repeat(40) })
     await addStops(a, long, '安平古堡')
+    await openDay(a)
     await a.getByLabel('出發時間').fill('23:30')
     await setLeg(a, '安平古堡', 999)
     await openCard(a, long)

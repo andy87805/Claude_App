@@ -4,11 +4,12 @@ import { MODE_LABEL, toMinutes, toTime } from '@/lib/text'
 import type { Day, DayPatch, Mode } from '@/lib/types'
 import { useTripContext } from './context'
 
-export function DayHeader({ day }: { day: Day }) {
+/** 當天的標題、城市、出發時間、主要交通 */
+export function DayHeader({ id, day }: { id: string; day: Day }) {
   const { view, dispatch, editable } = useTripContext()
   const update = (patch: DayPatch) => dispatch({ t: 'day.update', id: day.id, patch })
   return (
-    <section className="tile day-head">
+    <div className="day-head" id={id}>
       <DraftField label="當天標題" className="wide" value={day.title} maxLength={40} draftKey={draftKey(view.trip.id, 'day', day.id, 'title')} placeholder="例如：老城散步" disabled={!editable}
         onCommit={(title) => update({ title })} />
       <DraftField label="城市" value={day.city} maxLength={40} draftKey={draftKey(view.trip.id, 'day', day.id, 'city')} placeholder="例如：台南" disabled={!editable}
@@ -21,6 +22,6 @@ export function DayHeader({ day }: { day: Day }) {
           {Object.entries(MODE_LABEL).map(([mode, label]) => <option key={mode} value={mode}>{label}</option>)}
         </select>
       </label>
-    </section>
+    </div>
   )
 }
