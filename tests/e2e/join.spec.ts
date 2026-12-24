@@ -167,3 +167,9 @@ test('可以加到手機桌面：設定檔和圖示都打得開', async ({ phone
   await a.getByText('放到手機桌面').click()
   await expect(a.getByText(/加入主畫面/)).toBeVisible()
 })
+
+test('排程用的網址會叫醒資料庫', async ({ request }) => {
+  const res = await request.get('/api/awake')
+  expect(res.status()).toBe(204)
+  expect(res.headers()['cache-control']).toBe('no-store')
+})

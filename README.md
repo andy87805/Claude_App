@@ -43,9 +43,11 @@ npm run test:e2e
 3. Supabase 後台 → Realtime → Settings：關閉「Allow public access」。沒關的話，知道旅程編號的人可以收到「有人修改了」的通知（看不到內容）。
 4. Vercel 專案只設定兩個環境變數：`NEXT_PUBLIC_SUPABASE_URL`、`NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`。不要放 service_role 金鑰。
 
-推送程式碼**不會**自動更新網站。更新時先推送，再到 Vercel 建立一次正式部署：只上傳 `package.json`，安裝指令改成下載這個公開儲存庫的指定 commit 後執行 `npm ci`。在 Vercel 連接 GitHub 之後，就能改成推送後自動更新。
+推送程式碼**不會**自動更新網站。更新時先推送，再到 Vercel 建立一次正式部署：只上傳 `package.json` 和 `vercel.json`（排程寫在裡面），安裝指令改成下載這個公開儲存庫的指定 commit 後執行 `npm ci`。在 Vercel 連接 GitHub 之後，就能改成推送後自動更新。
 
-免費的 Supabase 專案一週沒人用會暫停，要到後台按「Restore」才會恢復，資料不會不見。
+有新的 `supabase/migrations/` 時，**先更新資料庫，再更新網站**。
+
+免費的 Supabase 專案一週沒人用會暫停。`vercel.json` 的排程每天三次打開 `/api/awake`，讓資料庫保持使用中。如果還是被暫停，到後台按「Restore」就會恢復，資料不會不見。
 
 ## 程式怎麼分
 
@@ -53,4 +55,5 @@ npm run test:e2e
 - `src/lib/ops.ts`：把一個操作套用到行程上。畫面先套用，伺服器確認後再以伺服器為準。
 - `src/lib/tripStore.ts`：送出、重試、離線快取、收到通知後重讀。
 - `src/lib/api.ts`：唯一呼叫 Supabase 的檔案。
+- `src/lib/weather.ts`、`src/lib/places.ts`：天氣由每支手機直接向 [Open-Meteo](https://open-meteo.com/) 查，不經過伺服器；常去的城市內建座標。
 - `src/components/trip/`：旅程頁的各個區塊。
