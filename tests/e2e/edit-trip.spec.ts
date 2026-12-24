@@ -85,7 +85,7 @@ test('少一天：先說地點會移到哪裡，按取消不會改，按確定�
   await form.getByRole('button', { name: '儲存' }).click()
   const ask = a.getByRole('dialog', { name: '會拿掉 1 天，確定要改嗎？' })
   await expect(ask).toContainText('第 3 天 2 月 12 日（五）')
-  await expect(ask).toContainText('2 個地點移到新的第 2 天 2 月 11 日（四）')
+  await expect(ask).toContainText('2 個行程移到新的第 2 天 2 月 11 日（四）')
   await ask.getByRole('button', { name: '取消' }).click()
   await expect(tabs(a)).toHaveCount(3)
   await expect(form.getByLabel('結束日期')).toHaveValue('2027-02-11')

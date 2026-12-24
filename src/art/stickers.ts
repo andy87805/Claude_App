@@ -1,3 +1,4 @@
+import { KIND_ART } from './kinds'
 import { PACK_ART } from './pack'
 import { SKY_ART } from './sky'
 import { arch, BLUE, CREAM, flat, GREEN, INK, line, ORANGE, oval, PINK, rect, RED, repeat, roof, s, type Shape, SKY, WHITE, YELLOW } from './shapes'
@@ -10,6 +11,7 @@ const LIME = '#8fe0b2'
 
 /** 景點貼紙，畫在 100×100 的格子裡。編號和 src/lib/stickers.ts 相同 */
 export const ART: Record<string, Shape[]> = {
+  ...KIND_ART,
   ...PACK_ART,
   ...SKY_ART,
   nightmarket: [

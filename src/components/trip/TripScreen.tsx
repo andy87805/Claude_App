@@ -14,18 +14,16 @@ import { calm } from '@/lib/motion'
 import { localDate } from '@/lib/next'
 import { dayStops } from '@/lib/ops'
 import { packBoard, packOf } from '@/lib/pack'
-import { rankAt } from '@/lib/rank'
 import { schedule } from '@/lib/schedule'
-import { guessSticker } from '@/lib/stickers'
 import { dateText, toTime } from '@/lib/text'
-import type { At, Member, Trip } from '@/lib/types'
+import type { Member, Trip } from '@/lib/types'
 import { useFaces } from '@/lib/useFaces'
 import { useNews } from '@/lib/useNews'
 import { useTrip } from '@/lib/useTrip'
 import { useTurn } from '@/lib/useTurn'
 import { useWeather } from '@/lib/useWeather'
-import { spotOf, useNear } from '@/lib/useNear'
-import { AddField } from './AddField'
+import { useNear } from '@/lib/useNear'
+import { BookingTile } from './BookingTile'
 import { TripContext, type TripContextValue } from './context'
 import { DayHeader } from './DayHeader'
 import { DayTabs } from './DayTabs'
@@ -33,10 +31,11 @@ import { HeroTile } from './HeroTile'
 import { PackPage } from './PackPage'
 import { Backdrop, Landmarks } from './Backdrop'
 import { PassportTile } from './PassportTile'
-import { PlacePicker } from './PlacePicker'
 import { RecentChanges } from './RecentChanges'
 import { RouteTile } from './RouteTile'
 import { StatusBanner } from './StatusBanner'
+import { StayTile } from './StayTile'
+import { StopForm } from './StopForm'
 import { StopList } from './StopList'
 import { TripSettings } from './TripSettings'
 import { useBadge } from './useBadge'
@@ -128,29 +127,9 @@ function Loaded({ context }: { context: TripContextValue }) {
   const dayIndex = view.days.indexOf(day)
   const title = dayTitle(day, dayIndex)
   const stops = dayStops(view, day.id)
-  const timed = schedule(day, stops, view.legs)
+  const timed = schedule(day, stops, view.legs, view.members.length)
 
-  const add = (name: string, at?: At) =>
-    dispatch({
-      t: 'stop.add', at,
-      stop: {
-        id: crypto.randomUUID(), dayId: day.id, rank: rankAt(stops, stops.length), name,
-        placeId: null, stayMin: 60, fixedMin: null, sticker: guessSticker(name), note: '',
-      },
-    })
-
-  // 加地點時先選好是哪一個，才不會標到同名的地方
-  const [adding, setAdding] = useState<{ name: string; done(added: boolean): void } | null>(null)
-  const finish = (at?: At) => {
-    add(adding!.name, at)
-    adding!.done(true)
-    setAdding(null)
-  }
-  const cancel = () => {
-    adding?.done(false)
-    setAdding(null)
-  }
-  const before = stops.map(spotOf).findLast(Boolean) ?? null
+  const [adding, setAdding] = useState(false)
   const near = useNear(day.id, stops) ?? null
 
   const weather = useWeather(view)
@@ -170,6 +149,18 @@ function Loaded({ context }: { context: TripContextValue }) {
     setPicked(id)
     turnTo(false)
   }
+
+  /** 加到別天時，切過去看 */
+  const showDay = (id: string) => {
+    if (id !== day.id) chooseDay(id)
+  }
+
+  // 看過的照片存在手機裡，沒有網路時也看得到
+  const photos = view.stops.flatMap((s) => (s.deleted || !s.photo ? [] : [s.photo.src])).join('\n')
+  useEffect(() => {
+    if (!photos || !('serviceWorker' in navigator)) return
+    void navigator.serviceWorker.getRegistration().then((r) => r?.active?.postMessage({ photos: photos.split('\n') }))
+  }, [photos])
 
   /** 從路線卡或護照打開一站，並捲到它 */
   const pick = (id: string, dayId = day.id) => {
@@ -201,6 +192,7 @@ function Loaded({ context }: { context: TripContextValue }) {
           <>
             <HeroTile day={day} timed={timed} sky={weather.info[day.id]!.day?.sky ?? 'sun'} />
             <WeatherTile info={weather.info[day.id]!} />
+            <StayTile key={`stay ${day.id}`} day={day} openId={openId} onOpen={setOpenId} onAdded={showDay} />
             <section className="tile stack list" ref={listTile}>
               <header className="list-head">
                 <div>
@@ -211,13 +203,11 @@ function Loaded({ context }: { context: TripContextValue }) {
               </header>
               {editDay && <DayHeader key={`head ${day.id}`} id={dayPanel} day={day} />}
               <StopList key={`list ${day.id}`} day={day} stops={stops} timed={timed} openId={openId} onOpen={setOpenId} badge={badge} />
-              <AddField label="加一個地點" placeholder="例如：安平古堡" onAdd={(name) => new Promise((done) => setAdding({ name, done }))} disabled={!editable} />
-              {adding && (
-                <PlacePicker title={`要加哪一個「${adding.name}」？`} name={adding.name} sticker={guessSticker(adding.name)} near={near} from={before} action="加入行程"
-                  onPick={(at) => finish(at)} onSkip={() => finish()} onClose={cancel} />
-              )}
+              <button type="button" className="btn main" disabled={!editable} onClick={() => setAdding(true)}>新增行程</button>
+              {adding && <StopForm dayId={day.id} onClose={() => setAdding(false)} onAdded={showDay} />}
             </section>
-            {timed.length > 0 && <RouteTile day={day} timed={timed} near={near} />}
+            {timed.some((t) => t.number !== null) && <RouteTile day={day} timed={timed} near={near} />}
+            <BookingTile onPick={(stop) => pick(stop.id, stop.dayId)} />
             <PassportTile onPick={(stop) => pick(stop.id, stop.dayId)} />
             <RecentChanges />
             <TripSettings open={settings} onToggle={setSettings} />

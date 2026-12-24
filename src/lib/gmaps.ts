@@ -1,3 +1,4 @@
+import { isPlace, isRide } from './kinds'
 import type { Mode, Stop } from './types'
 
 // 免金鑰的 Google 地圖連結：https://developers.google.com/maps/documentation/urls/get-started
@@ -13,8 +14,8 @@ function mapsUrl(path: string, params: Record<string, string | null | undefined>
   return `https://www.google.com/maps/${path}/?${query.join('&')}`
 }
 
-/** 自己標過位置的用座標，其他用名稱，Google 才會顯示那家店的資料 */
-const at = (s: Stop): string => (s.pinned && s.lat != null ? `${s.lat},${s.lon}` : s.name)
+/** 自己標過位置的用座標，其他用名稱，Google 才會顯示那家店的資料。飯店用當地名稱比較準 */
+const at = (s: Stop): string => (s.pinned && s.lat != null ? `${s.lat},${s.lon}` : s.stay?.alt || s.name)
 
 export function placeUrl(stop: Stop): string {
   return mapsUrl('search', { query: at(stop), query_place_id: stop.placeId })
@@ -42,7 +43,15 @@ export function legUrl(from: Stop, to: Stop, mode: Mode): string {
 /** 整天的路線；站太多時分成幾條接續。Google 不支援大眾運輸加中途點，所以只能逐段看 */
 export function dayUrls(stops: Stop[], mode: Mode): string[] {
   if (mode === 'transit') return []
-  const urls: string[] = []
-  for (let i = 0; i < stops.length - 1; i += MAX_WAYPOINTS + 1) urls.push(routeUrl(stops.slice(i, i + MAX_WAYPOINTS + 2), mode))
-  return urls
+  // 中間搭了飛機或車，就從下車的地方重新開始
+  const runs: Stop[][] = [[]]
+  for (const s of stops) {
+    if (isRide(s)) runs.push([])
+    else if (isPlace(s)) runs.at(-1)!.push(s)
+  }
+  return runs.flatMap((run) => {
+    const urls: string[] = []
+    for (let i = 0; i < run.length - 1; i += MAX_WAYPOINTS + 1) urls.push(routeUrl(run.slice(i, i + MAX_WAYPOINTS + 2), mode))
+    return urls
+  })
 }

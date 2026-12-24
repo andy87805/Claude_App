@@ -178,7 +178,7 @@ export function StopPlacer({ stop, onClose }: { stop: Stop; onClose(): void }) {
   }
   if (near === undefined) return null
   return (
-    <PlacePicker title={`「${stop.name}」在哪裡？`} name={stop.name} sticker={stop.sticker} near={near} from={from}
+    <PlacePicker title={`「${stop.name}」在哪裡？`} name={stop.stay?.alt || stop.name} sticker={stop.sticker} near={near} from={from}
       start={stop.lat != null && stop.lon != null ? { lat: stop.lat, lon: stop.lon } : null} action="放在這裡" onPick={save} onClose={onClose} />
   )
 }

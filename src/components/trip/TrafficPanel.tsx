@@ -33,7 +33,7 @@ export function TrafficPanel({ day, timed }: { day: Day; timed: Timed[] }) {
   }
 
   const found = shown?.drives?.filter((d) => d.minutes !== null) ?? []
-  const number = (id: string) => timed.findIndex((t) => t.stop.id === id) + 1
+  const number = (id: string) => timed.find((t) => t.stop.id === id)?.number
   const name = (id: string) => timed.find((t) => t.stop.id === id)?.stop.name
 
   function fill() {

@@ -1,5 +1,5 @@
 import { quote, makeFamily, sql } from '../db/sql'
-import { expect, expectNoSideScroll, joinAs, makeTrip, signIn, test } from './helpers'
+import { addStops, expect, expectNoSideScroll, joinAs, makeTrip, signIn, test } from './helpers'
 import { PNG } from './png'
 
 const crew = (p: import('@playwright/test').Page) => p.getByRole('list', { name: '成員' }).getByRole('listitem')
@@ -88,9 +88,7 @@ test('建立時取消勾選的人不在成員裡，但看得到也能改；設�
   await b.goto('/')
   await signIn(b, password, '乙')
   await b.getByRole('link', { name: /測試旅程/ }).click()
-  await b.getByLabel('加一個地點').fill('安平古堡')
-  await b.getByLabel('加一個地點').press('Enter')
-  await b.getByRole('button', { name: '只加名稱' }).click()
+  await addStops(b, '安平古堡')
   await expect(a.getByRole('listitem', { name: '安平古堡', exact: true })).toBeVisible()
   await b.getByRole('button', { name: '打包', exact: true }).click()
   await expect(b.getByRole('heading', { name: '甲的清單' })).toBeVisible()

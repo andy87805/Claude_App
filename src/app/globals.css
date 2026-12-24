@@ -127,6 +127,61 @@ button.who { width: 100%; height: 100%; }
 .crew .here { z-index: 1; }
 .crew .here::after { content: ''; position: absolute; right: 3px; bottom: 3px; width: 14px; height: 14px; border: 2.5px solid #fff; border-radius: 50%; background: #128a56; }
 
+/* 住宿：晚上的顏色，跟白天的行程分開 */
+.stays { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; background: #cfc8f7; }
+.stays > .tile-head .btn { min-height: 44px; padding: 4px 14px; border-radius: 22px; font-size: 15px; background: #fff; }
+.stays > ul { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.stays .note { color: var(--ink); }
+.stay { background: #fff; border-radius: 18px; }
+.stay .card-main { width: 100%; padding-right: 14px; }
+.stay .card-main > svg { flex: none; transition: rotate .25s; }
+.stay.open .card-main > svg { rotate: 180deg; }
+.stay .card-name small { white-space: normal; color: #4a3f9a; font-weight: 700; }
+.stay.out .card-name small { color: #8a3d00; }
+.stay .details::before, .stay .details::after { background: #cfc8f7; }
+.tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+.tags:empty { display: none; }
+.tags i { padding: 0 9px; border-radius: 11px; background: #e9ebf0; font-size: 13px; font-style: normal; font-weight: 700; }
+.tags .paid { background: var(--gr); }
+.tags .unpaid { background: var(--ye); }
+.alt { font-size: 17px; font-weight: 700; }
+.words { white-space: pre-wrap; }
+.stay .details .btn:not(.dark) { background: #ece9fc; }
+.details .facts { display: grid; grid-template-columns: minmax(0, 1fr); justify-content: stretch; gap: 0; padding: 4px 14px; border-radius: 16px; background: #f3f1fd; }
+.facts > div { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 44px; }
+.facts > div + div { border-top: 1.5px solid #d9d4f4; }
+.facts dd { display: flex; align-items: center; gap: 7px; font-size: 17px; text-align: right; }
+.details dd small { display: block; font-size: 14px; font-weight: 700; }
+.snap { display: block; flex: none; overflow: hidden; padding: 3px; border-radius: 11px; background: #fff; box-shadow: 0 2px 6px rgb(20 22 29 / .3); }
+.snap img { display: block; width: 100%; height: 100%; border-radius: 8px; object-fit: cover; }
+.photo { margin: 0; }
+.photo img { display: block; width: 100%; max-height: 280px; border: 5px solid #fff; border-radius: 16px; object-fit: cover; }
+.photo a { display: inline-flex; align-items: center; min-height: 44px; color: inherit; font-size: 14px; }
+.finds { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; min-height: 0; overflow-y: auto; }
+.finds button { display: grid; gap: 4px; width: 100%; padding: 6px; border-radius: 16px; background: var(--tile); font-size: 14px; font-weight: 700; text-align: left; }
+.finds img { width: 100%; aspect-ratio: 4 / 3; border-radius: 11px; object-fit: cover; }
+.booking li button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 6px 0; text-align: left; }
+.booking li + li { border-top: 1.5px solid #dfe2e9; }
+.booking li button > span:last-child { flex: 1; }
+.booking b, .booking small { display: block; line-height: 1.3; }
+.booking small { color: var(--mut); font-size: 14px; font-variant-numeric: tabular-nums; }
+.riders { display: flex; flex-wrap: wrap; margin-top: 4px; }
+.riders > span + span { margin-left: -6px; }
+.riders .avatar:not(.photo) { border: 2px solid #fff; }
+.riders.named { gap: 8px 14px; }
+.riders.named > span { display: grid; justify-items: center; margin: 0; font-size: 14px; font-weight: 700; }
+
+/* 新增行程、新增住宿 */
+.sheet > form.stack { min-height: 0; overflow-y: auto; padding: 4px; }
+@media (min-width: 960px) { .sheet:has(> form.stack) { width: 620px; height: auto; max-height: calc(100dvh - 48px); } }
+fieldset.who-grid { margin: 0; padding: 0; border: 0; }
+.kinds { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; border: 0; }
+.kinds legend, .who-grid legend, .tag { padding: 0 0 6px; font-size: 15px; font-weight: 700; }
+.kinds label { position: relative; display: grid; place-items: center; min-width: 64px; min-height: 46px; padding: 4px 16px; border-radius: 23px; background: var(--tile); font-weight: 800; cursor: pointer; }
+.kinds input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.kinds label:has(:checked) { background: var(--ink); color: #fff; }
+.kinds label:has(:focus-visible) { outline: 3px solid var(--ink); outline-offset: 2px; }
+
 /* 今天路線 */
 .route { display: grid; gap: 10px; overflow: hidden; background: #8fd0ff; }
 .tile-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
@@ -196,13 +251,15 @@ button.who { width: 100%; height: 100%; }
   html { scroll-padding: 96px 0 20px; }
   .grid {
     grid-template-columns: repeat(12, minmax(0, 1fr));
-    grid-template-rows: auto auto auto 90px repeat(3, auto) 1fr;
+    grid-template-rows: auto auto auto 90px repeat(5, auto) 1fr;
     grid-template-areas:
       'top top top top top top top top top top top top'
       'board board board board board hero hero hero hero hero hero hero'
       'sky sky sky sky sky hero hero hero hero hero hero hero'
       'list list list list list hero hero hero hero hero hero hero'
+      'list list list list list stays stays stays stays stays stays stays'
       'list list list list list route route route route route route route'
+      'list list list list list booking booking booking booking booking booking booking'
       'list list list list list pass pass pass pass pass pass pass'
       'list list list list list changes changes changes changes changes changes changes'
       'list list list list list setup setup setup setup setup setup setup';
@@ -218,7 +275,9 @@ button.who { width: 100%; height: 100%; }
   .grid > .hero { grid-area: hero; }
   .weather { grid-area: sky; }
   .list { grid-area: list; }
+  .stays { grid-area: stays; }
   .route { grid-area: route; }
+  .booking { grid-area: booking; }
   .passport { grid-area: pass; }
   .changes-tile { grid-area: changes; }
   .setup { grid-area: setup; }
@@ -241,6 +300,8 @@ button.who { width: 100%; height: 100%; }
 .field input[type='time'] { appearance: none; font-variant-numeric: tabular-nums; }
 
 .stops { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); }
+/* 中間沒有路程的，留一點空隙 */
+.stops > li + li:not(:has(> .leg)) { padding-top: 8px; }
 .stops.dragging { user-select: none; -webkit-user-select: none; }
 .stops.dragging li:not(.held) { transition: transform .18s; }
 .stops .held { position: relative; z-index: 2; }
@@ -259,6 +320,19 @@ button.who { width: 100%; height: 100%; }
 .card-name b { display: block; font-size: 18px; font-weight: 900; line-height: 1.25; }
 .card-name small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--mut); font-size: 14px; }
 .card time { flex: none; max-width: 76px; font-size: 19px; font-weight: 900; line-height: 1.2; text-align: right; font-variant-numeric: tabular-nums; }
+.card.k-flight:not(.open) { background: #dff0ff; }
+.card.k-ticket:not(.open), .card.k-todo:not(.open), .card.k-memo:not(.open) { background: #fff6dc; }
+.finished .card-name b { text-decoration: line-through; text-decoration-thickness: 2px; }
+.boarding { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.boarding > span { display: grid; line-height: 1.25; }
+.boarding > span:last-child { text-align: right; }
+.boarding small { font-size: 14px; font-weight: 700; }
+.boarding b { font-size: 18px; }
+.boarding strong { font-size: 28px; font-weight: 900; font-variant-numeric: tabular-nums; }
+.boarding svg { flex: none; }
+.details .code { letter-spacing: .06em; }
+.tick { flex: none; display: grid; place-items: center; width: 46px; border-radius: 18px; }
+.tick i { width: 28px; height: 28px; border: 2.5px solid #7d8494; border-radius: 50%; background: #fff; }
 .grip { flex: none; width: 46px; display: grid; place-items: center; color: #6b7180; font-size: 22px; touch-action: none; cursor: grab; border-radius: 18px; }
 .open .grip { color: var(--ink); }
 .grip:disabled { opacity: .35; cursor: default; }
@@ -413,7 +487,7 @@ button.who { width: 100%; height: 100%; }
 .pack-item small { display: block; font-size: 14px; color: #1f5fa8; }
 .rain-tip { width: 100%; background: var(--ye); }
 .pack-item i { flex: none; width: 28px; height: 28px; border: 2.5px solid #7d8494; border-radius: 50%; }
-.done .pack-item i { border-color: var(--ink); background: var(--gr) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 12.5l4 4 8-9' fill='none' stroke='%2314161d' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+.done .pack-item i, .tick[aria-pressed='true'] i { border-color: var(--ink); background: var(--gr) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 12.5l4 4 8-9' fill='none' stroke='%2314161d' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
 .pack-list .drop { flex: none; width: 44px; color: var(--mut); font-size: 17px; border-radius: 16px; }
 .pack-item:disabled, .drop:disabled { opacity: .55; cursor: default; }
 .common { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; border: 0; }

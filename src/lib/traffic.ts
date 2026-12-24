@@ -16,8 +16,7 @@ const modeOf = (leg: Leg | null, day: Day): Mode => leg?.mode ?? day.mode
 
 /** 要查的路段：開車，而且兩站都知道位置 */
 export function driveLegs(day: Day, timed: Timed[]): { from: Stop; to: Stop }[] {
-  return timed.flatMap(({ stop, leg }, i) => {
-    const from = timed[i - 1]?.stop
+  return timed.flatMap(({ stop, from, leg }) => {
     return from && modeOf(leg, day) === 'drive' && from.lat != null && stop.lat != null ? [{ from, to: stop }] : []
   })
 }
@@ -37,11 +36,11 @@ function nowThere(tz: string, now: Date): string {
 type Ask = (from: Stop, to: Stop, departAt: string | null) => Promise<{ minutes: number; delay: number } | null>
 
 /** 照順序查：前一段查到的時間，會影響下一段幾點出發。還沒到的時間用預定的出發時間查，已經過了就用現在 */
-export async function driveTimes(day: Day, stops: Stop[], legs: Leg[], tz: string, ask: Ask, now = new Date()): Promise<Drive[]> {
+export async function driveTimes(day: Day, stops: Stop[], legs: Leg[], tz: string, ask: Ask, now = new Date(), people = 0): Promise<Drive[]> {
   const drives: Drive[] = []
   let known = legs
-  for (const { from, to } of driveLegs(day, schedule(day, stops, legs))) {
-    const leave = schedule(day, stops, known).find((t) => t.stop.id === from.id)!.leave ?? day.startMin
+  for (const { from, to } of driveLegs(day, schedule(day, stops, legs, people))) {
+    const leave = schedule(day, stops, known, people).find((t) => t.stop.id === from.id)!.leave ?? day.startMin
     const planned = localTime(day.date, leave)
     const later = planned > nowThere(tz, now)
     const got = await ask(from, to, later ? planned : null)

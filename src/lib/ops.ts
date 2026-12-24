@@ -1,9 +1,9 @@
 import type { Op, Snapshot, Stop } from './types'
 
-/** 某一天還在的地點，順序與資料庫相同（rank 再 id，逐字元比較） */
+/** 某一天還在的行程（不含住宿），順序與資料庫相同（rank 再 id，逐字元比較） */
 export function dayStops(s: Snapshot, dayId: string): Stop[] {
   return s.stops
-    .filter((x) => x.dayId === dayId && !x.deleted)
+    .filter((x) => x.dayId === dayId && !x.deleted && x.kind !== 'stay')
     .sort((a, b) => (a.rank !== b.rank ? (a.rank < b.rank ? -1 : 1) : a.id < b.id ? -1 : 1))
 }
 
@@ -19,7 +19,7 @@ export function applyOp(s: Snapshot, op: Op): Snapshot {
 
   switch (op.t) {
     case 'stop.add':
-      return s.stops.some((x) => x.id === op.stop.id) ? s : { ...s, stops: [...s.stops, { ...op.stop, stamped: false, lat: null, lon: null, pinned: false, ...op.at, deleted: false }] }
+      return s.stops.some((x) => x.id === op.stop.id) ? s : { ...s, stops: [...s.stops, { stamped: false, lat: null, lon: null, pinned: false, photo: null, kind: 'place', stay: null, flight: null, ...op.stop, ...op.at, deleted: false }] }
     case 'stop.update': {
       if (!alive(op.id)) return s
       // 改了名字就是別的地方，位置要重新找

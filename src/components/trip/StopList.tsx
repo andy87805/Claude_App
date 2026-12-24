@@ -167,7 +167,7 @@ export function StopList({ day, stops, timed, openId, onOpen, badge }: Props) {
     return 0
   }
 
-  if (stops.length === 0) return <p className="note">這一天還沒有地點。在下面輸入第一個想去的地方。</p>
+  if (stops.length === 0) return <p className="note">這一天還沒有行程。</p>
 
   return (
     <>
@@ -182,8 +182,8 @@ export function StopList({ day, stops, timed, openId, onOpen, badge }: Props) {
                 if (el) items.current.set(stop.id, el)
                 else items.current.delete(stop.id)
               }}>
-              {i > 0 && <LegRow key={`${stops[i - 1]!.id}:${stop.id}`} from={stops[i - 1]!} to={stop} leg={t.leg} dayMode={day.mode} />}
-              <StopCard timed={t} number={i + 1} badge={badge?.stopId === stop.id ? badge : null} open={openId === stop.id} onToggle={() => onOpen(openId === stop.id ? null : stop.id)}
+              {t.from && <LegRow key={`${t.from.id}:${stop.id}`} from={t.from} to={stop} leg={t.leg} dayMode={day.mode} />}
+              <StopCard timed={t} badge={badge?.stopId === stop.id ? badge : null} open={openId === stop.id} onToggle={() => onOpen(openId === stop.id ? null : stop.id)}
                 grip={
                   <button type="button" className="grip" disabled={!editable} aria-label={`移動${stop.name}，可以拖曳，或用上下鍵`}
                     ref={(el) => {

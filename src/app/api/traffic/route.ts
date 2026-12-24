@@ -24,7 +24,7 @@ export async function POST(request: Request): Promise<Response> {
     const view = (await trip.json()) as Snapshot
     const day = view.days.find((d) => d.id === dayId)
     if (!day) return reply({ ok: false, why: 'denied' })
-    const drives = await driveTimes(day, dayStops(view, day.id), view.legs, view.trip.tz, (from, to, at) => tomtom(key, from, to, at))
+    const drives = await driveTimes(day, dayStops(view, day.id), view.legs, view.trip.tz, (from, to, at) => tomtom(key, from, to, at), new Date(), view.members.length)
     return reply({ ok: true, drives })
   } catch {
     return reply({ ok: false, why: 'failed' })

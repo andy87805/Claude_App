@@ -58,14 +58,14 @@ function ask(params: Record<string, string>): Promise<Hit[]> {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 /** 「度小月（午餐）」只查「度小月」 */
-const plain = (name: string) => name.replace(/[（(【[].*?[)）】\]]/g, ' ').replace(/\s+/g, ' ').trim() || name
+export const plain = (name: string) => name.replace(/[（(【[].*?[)）】\]]/g, ' ').replace(/\s+/g, ' ').trim() || name
 
 const nearby = (name: string, near: Spot) =>
   ask({ q: plain(name), bounded: '1', viewbox: [near.lon - NEARBY, near.lat + NEARBY, near.lon + NEARBY, near.lat - NEARBY].map((n) => n.toFixed(2)).join() })
 const anywhere = (name: string, tz: string) => ask({ q: plain(name), ...(COUNTRY[tz] && { countrycodes: COUNTRY[tz].toLowerCase() }) })
 
 /** 比對名稱用：不管大小寫、空格和符號，「X park」等於「Xpark」 */
-const norm = (text: string) => text.normalize('NFKC').toLowerCase().replaceAll('臺', '台').replace(/[^\p{L}\p{N}]/gu, '')
+export const norm = (text: string) => text.normalize('NFKC').toLowerCase().replaceAll('臺', '台').replace(/[^\p{L}\p{N}]/gu, '')
 const same = (h: Hit, name: string) => norm(h.name) === norm(plain(name))
 /** 其中一個包含另一個，例如「奇美」和「奇美博物館」。一個字不算 */
 const alike = (h: Hit, name: string) => {

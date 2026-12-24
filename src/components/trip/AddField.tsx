@@ -6,8 +6,7 @@ import { isComposingKey } from '@/lib/ime'
 type Props = {
   label: string
   placeholder: string
-  /** 回傳 Promise 時，等它說加好了（true）才清空 */
-  onAdd(name: string): void | Promise<boolean>
+  onAdd(name: string): void
   disabled: boolean
 }
 
@@ -19,9 +18,8 @@ export function AddField({ label, placeholder, onAdd, disabled }: Props) {
   const add = () => {
     const clean = name.trim()
     if (!clean || disabled) return
-    const later = onAdd(clean)
-    if (later) void later.then((added) => added && setName(''))
-    else setName('')
+    onAdd(clean)
+    setName('')
   }
 
   return (

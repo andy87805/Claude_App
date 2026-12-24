@@ -1,6 +1,7 @@
 import { useId, useLayoutEffect, useRef } from 'react'
 import { Sticker } from '@/components/Sticker'
 import { play, SPRING } from '@/lib/motion'
+import { isPlace } from '@/lib/kinds'
 import { dayStops } from '@/lib/ops'
 import { dayLabel } from '@/lib/text'
 import type { Stop } from '@/lib/types'
@@ -13,7 +14,7 @@ export const INK_DELAY_MS = 800
 export function PassportTile({ onPick }: { onPick(stop: Stop): void }) {
   const { view } = useTripContext()
   const title = useId()
-  const days = view.days.map((day, i) => ({ day, label: dayLabel(day.date, i), stops: dayStops(view, day.id) })).filter((d) => d.stops.length > 0)
+  const days = view.days.map((day, i) => ({ day, label: dayLabel(day.date, i), stops: dayStops(view, day.id).filter(isPlace) })).filter((d) => d.stops.length > 0)
   const all = days.flatMap((d) => d.stops)
 
   return (

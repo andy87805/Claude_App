@@ -74,6 +74,9 @@ update public.families set password_hash = private.new_password_hash('新密碼'
 - `src/lib/api.ts`：唯一呼叫 Supabase 的檔案。
 - `src/lib/weather.ts`、`src/lib/places.ts`：天氣由每支手機直接向 [Open-Meteo](https://open-meteo.com/) 查，不經過伺服器；常去的城市內建座標。
 - `src/lib/geo.ts`、`src/components/trip/PlacePicker.tsx`、`src/lib/useLeaflet.ts`：地圖和地點位置來自 [OpenStreetMap](https://www.openstreetmap.org/copyright)。加地點時由人從清單挑選（或拖動地圖對準），不會自動猜；挑好的位置存進資料庫，全家共用。請遵守它的[查詢規定](https://operations.osmfoundation.org/policies/nominatim/)和[地圖規定](https://operations.osmfoundation.org/policies/tiles/)：每秒最多 1 次、不能邊打字邊查、要標出處、不能預先下載。
+- `src/lib/kinds.ts`、`src/lib/stays.ts`：行程的種類；住宿只存一筆，再算出每一天。
+- `src/lib/photos.ts`：照片來自[維基共享資源](https://commons.wikimedia.org/)和觀光署的旅宿資料，都由手機直接讀，只存網址和出處。`public/tw-hotels.json` 用 `node scripts/tw-hotels.mjs` 更新。
+- `src/app/api/photo/`、`src/lib/safeGet.ts`：讀使用者貼的網頁，找裡面的照片。
 - `src/art/landmarks.ts`：每個國家的背景顏色和三個代表物。`src/lib/zones.ts` 加新的國家時，這裡也要加。
 - `src/app/api/traffic/`、`src/lib/traffic.ts`：路況。按了按鈕才查，金鑰只在伺服器。
 - `src/components/trip/`：旅程頁的各個區塊。

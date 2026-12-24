@@ -17,10 +17,12 @@ import { TrafficPanel } from './TrafficPanel'
 export function RouteTile({ day, timed, near }: { day: Day; timed: Timed[]; near: Spot | null }) {
   const { editable } = useTripContext()
   const tile = useTurn<HTMLElement>(day.id, 80)
-  const stops = timed.map((t) => t.stop)
+  const places = timed.filter((t) => t.number !== null)
+  const stops = places.map((t) => t.stop)
   const [big, setBig] = useState(false)
   const [placing, setPlacing] = useState<Stop | null>(null)
-  const urls = dayUrls(stops, day.mode)
+  // 搭了飛機的前後不連在一起，只有真的要走的路才算
+  const urls = dayUrls(timed.map((t) => t.stop), day.mode)
   const pins = stops.flatMap((s, i): Pin[] => {
     const spot = spotOf(s)
     return spot ? [{ id: s.id, name: s.name, sticker: s.sticker, number: i + 1, lat: spot.lat, lon: spot.lon, url: placeUrl(s) }] : []
@@ -31,7 +33,7 @@ export function RouteTile({ day, timed, near }: { day: Day; timed: Timed[]; near
     <section className="tile route" ref={tile} aria-label="今天路線">
       <header className="tile-head">
         <h2>今天路線</h2>
-        {timed.length > 1 && <span className="pill">{travelText(timed)}</span>}
+        {places.length > 1 && <span className="pill">{travelText(timed)}</span>}
       </header>
       <span id="car-art" hidden><Sticker id="car" /></span>
       {(pins.length > 0 || near) && (
@@ -48,7 +50,7 @@ export function RouteTile({ day, timed, near }: { day: Day; timed: Timed[]; near
         {pins.length > 0 && <button type="button" className="btn" onClick={() => setBig(true)}>放大地圖</button>}
         <TrafficPanel day={day} timed={timed} />
       </div>
-      {day.mode === 'transit' && timed.length > 1 && <p className="note">大眾運輸要一段一段查，請按每一段的「導航」。</p>}
+      {day.mode === 'transit' && places.length > 1 && <p className="note">大眾運輸要一段一段查，請按每一段的「導航」。</p>}
       {urls.map((url, i) => (
         <a key={url} className="btn dark" href={url} target="_blank" rel="noopener noreferrer">
           用 Google 地圖看整天路線{urls.length > 1 && `（${i + 1}/${urls.length}）`}

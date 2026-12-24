@@ -110,7 +110,7 @@ export function TripBasics() {
             {cuts.map((c) => (
               <li key={c.date}>
                 <b>{dayLabel(c.date, c.index)}</b>
-                {c.stops > 0 ? `${c.stops} 個地點移到新的${dayLabel(c.to.date, c.to.index)}` : '沒有排地點'}
+                {c.stops > 0 ? `${c.stops} 個行程移到新的${dayLabel(c.to.date, c.to.index)}` : '沒有排行程'}
               </li>
             ))}
           </ul>

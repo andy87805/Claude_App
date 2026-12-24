@@ -83,7 +83,7 @@ test('斷線時顯示「離線」與存檔時間、按鈕停用；恢復後看�
   await expect(card(b, '安平古堡')).toBeVisible()
   await b.context().setOffline(true)
   await expect(b.getByText(/離線中，現在看到的是.*\d{2}:\d{2} 存下來的行程/)).toBeVisible()
-  await expect(b.getByRole('button', { name: '加入', exact: true })).toBeDisabled()
+  await expect(b.getByRole('button', { name: '新增行程' })).toBeDisabled()
   await openCard(b, '安平古堡') // 離線仍然可以看詳細
   await expect(card(b, '安平古堡').getByLabel('停留')).toBeDisabled()
   await addStops(a, '赤崁樓')
@@ -92,7 +92,7 @@ test('斷線時顯示「離線」與存檔時間、按鈕停用；恢復後看�
   await b.context().setOffline(false)
   await expect(card(b, '赤崁樓')).toBeVisible()
   await expect(b.getByText(/離線中/)).toBeHidden()
-  await expect(b.getByRole('button', { name: '加入', exact: true })).toBeEnabled()
+  await expect(b.getByRole('button', { name: '新增行程' })).toBeEnabled()
 })
 
 test('乙進來時甲看到乙在線，乙離開後消失', async ({ phone }) => {

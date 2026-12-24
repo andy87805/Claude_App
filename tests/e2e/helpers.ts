@@ -16,6 +16,8 @@ export const test = base.extend<{ phone: Phone }>({
       await context.route(/open-meteo\.com/, (r) => r.abort())
       // 不連真的地圖和地點查詢；要測地圖的自己再攔截一次
       await context.route(/openstreetmap\.org/, (r) => r.abort())
+      // 不連真的照片來源；要測照片的自己再攔截一次
+      await context.route(/wikipedia\.org|wikimedia\.org|taiwanstay\.net\.tw/, (r) => r.abort())
       const page = await context.newPage()
       page.on('pageerror', (e) => errors.push(e.message))
       page.on('dialog', (d) => errors.push(`跳出對話框：${d.message()}`) && void d.dismiss())
@@ -105,12 +107,19 @@ export async function expectNoSideScroll(page: Page) {
   expect(small, '按鈕至少 44px').toEqual([])
 }
 
+/** 打開「新增行程」，填好地點名稱，到選位置那一步 */
+export async function askPlace(page: Page, name: string) {
+  await page.getByRole('button', { name: '新增行程' }).click()
+  const form = page.getByRole('dialog', { name: '新增行程' })
+  await form.getByLabel('名稱').fill(name)
+  await form.getByRole('button', { name: '下一步：選位置' }).click()
+  return page.getByRole('dialog', { name: `要加哪一個「${name}」？` })
+}
+
 /** 加地點，不選位置 */
 export async function addStops(page: Page, ...names: string[]) {
   for (const name of names) {
-    await page.getByLabel('加一個地點').fill(name)
-    await page.getByLabel('加一個地點').press('Enter')
-    await page.getByRole('dialog').getByRole('button', { name: '只加名稱' }).click()
+    await (await askPlace(page, name)).getByRole('button', { name: '只加名稱' }).click()
     await expect(card(page, name)).toBeVisible()
   }
 }
@@ -123,9 +132,7 @@ export const order = (page: Page) => page.getByTestId('stop-name').allTextConten
 /** 加地點，選清單的第一個 */
 export async function pickStops(page: Page, ...names: string[]) {
   for (const name of names) {
-    await page.getByLabel('加一個地點').fill(name)
-    await page.getByLabel('加一個地點').press('Enter')
-    const box = page.getByRole('dialog')
+    const box = await askPlace(page, name)
     await box.getByRole('list', { name: '搜尋結果' }).getByRole('button').first().click({ timeout: 15_000 })
     await box.getByRole('button', { name: '加入行程' }).click()
     await expect(card(page, name)).toBeVisible()

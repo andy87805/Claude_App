@@ -1,3 +1,4 @@
+import { kindOf } from './kinds'
 import { dateText, durationText, MODE_LABEL, rangeText, toTime } from './text'
 import type { Change, DayPatch, Snapshot, StopPatch, TripPatch } from './types'
 import { zoneName } from './zones'
@@ -17,7 +18,7 @@ export function describe(change: Change, s: Snapshot): string {
     case 'stop.add':
       return `${who}加了${what}`
     case 'stop.update':
-      return who + stopText(what, op.patch)
+      return who + stopText(what, op.patch, s.stops.some((x) => x.id === op.id && kindOf(x) === 'todo'))
     case 'stop.move': {
       if (change.sameDay) return `${who}調整了${what}的順序`
       const day = dayNo(op.dayId)
@@ -36,9 +37,12 @@ export function describe(change: Change, s: Snapshot): string {
   }
 }
 
-function stopText(what: string, p: StopPatch): string {
+function stopText(what: string, p: StopPatch, todo: boolean): string {
   if (Object.keys(p).length > 1) return `改了${what}的內容`
+  if (p.stamped !== undefined && todo) return p.stamped ? `做完了${what}` : `把${what}改回還沒做`
   if (p.stamped !== undefined) return p.stamped ? `在${what}蓋章了` : `取消了${what}的蓋章`
+  if (p.stay !== undefined) return `改了${what}的住宿資料`
+  if (p.photo !== undefined) return p.photo ? `放了${what}的照片` : `拿掉了${what}的照片`
   if (p.name !== undefined) return `把${what}改名為「${p.name}」`
   if (p.stayMin !== undefined) return `把${what}停留改成 ${durationText(p.stayMin)}`
   if (p.fixedMin === null) return `取消${what}的固定時間`

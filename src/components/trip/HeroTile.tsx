@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { CatRider } from '@/components/Cat'
 import { Scene } from '@/components/Scene'
 import { Sticker } from '@/components/Sticker'
+import { isRide } from '@/lib/kinds'
 import { play } from '@/lib/motion'
 import { canStamp, daysUntil, nextStop } from '@/lib/next'
 import { clock, type Timed } from '@/lib/schedule'
@@ -14,7 +15,7 @@ import { StampButton } from './StampButton'
 
 /** 布偶貓騎車去下一站 */
 export function HeroTile({ day, timed, sky }: { day: Day; timed: Timed[]; sky: Sky }) {
-  const { trip } = useTripContext().view
+  const { trip, me } = useTripContext().view
   const today = useToday(trip.tz)
   const tile = useRef<HTMLElement>(null)
   const cat = useRef<HTMLSpanElement>(null)
@@ -27,7 +28,10 @@ export function HeroTile({ day, timed, sky }: { day: Day; timed: Timed[]; sky: S
   }, [])
 
   const next = nextStop(timed)
-  const last = timed.at(-1)
+  const places = timed.filter((t) => t.number !== null)
+  const last = places.at(-1)
+  // 整天只有搭車搭飛機時，顯示自己要搭的那一班
+  const ride = last ? undefined : timed.find(({ stop: s }) => isRide(s) && (!s.flight?.who.length || s.flight.who.includes(me)))
   const isToday = day.date === today
   const done = !next && last
   const stampable = next && canStamp(day.date, today)
@@ -47,16 +51,17 @@ export function HeroTile({ day, timed, sky }: { day: Day; timed: Timed[]; sky: S
       <Scene sky={sky} />
       <div className="hero-text">
         <div>
-          <h2>{done ? '章都蓋好了' : !next || next !== timed[0] || isToday ? '下一站' : '第一站'}</h2>
-          <p className="next" data-testid="next">{next?.stop.name ?? (!done ? '這天還沒有地點' : isToday ? '今天都走完了' : '這天都走完了')}</p>
+          <h2>{ride ? (ride.stop.flight ? '你的航班' : '要搭的車') : done ? '章都蓋好了' : !next || next !== places[0] || isToday ? '下一站' : '第一站'}</h2>
+          <p className="next" data-testid="next">{(next ?? ride)?.stop.name ?? (!done ? '這天還沒有地點' : isToday ? '今天都走完了' : '這天都走完了')}</p>
         </div>
         <div className="when">
-          {next && next.arrive !== null && <b>{clock(next.arrive)}</b>}
+          {(next ?? ride)?.arrive != null && <b>{clock((next ?? ride)!.arrive)}</b>}
           {leg?.minutes != null && <p>{MODE_LABEL[leg.mode]} {durationText(leg.minutes)}</p>}
           {wait > 0 && <p>還有 {wait} 天出發</p>}
         </div>
       </div>
       {last && <Landmark id={(next ?? last).stop.id} sticker={(next ?? last).stop.sticker} />}
+      {ride && <Landmark id={ride.stop.id} sticker={ride.stop.sticker} />}
       <button type="button" className="cat" aria-label="摸摸布偶貓" onClick={jump}>
         <span ref={cat}><CatRider /></span>
       </button>

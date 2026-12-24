@@ -1,3 +1,4 @@
+import { kindOf } from './kinds'
 import type { Change, Day, Snapshot } from './types'
 
 /** 看板的格數：放得下就用最少的格數，字最大 */
@@ -18,7 +19,7 @@ export const dayTitle = (day: Pick<Day, 'title' | 'city'>, index: number): strin
   day.title || [`第 ${index + 1} 天`, day.city].filter(Boolean).join(' ')
 
 /** 家人改了什麼，寫成看板放得下的短句。完整的說明見 describe.ts */
-export function news({ op, memberName: who, label, sameDay, undoOf }: Change, { days }: Snapshot): string {
+export function news({ op, memberName: who, label, sameDay, undoOf }: Change, { days, stops }: Snapshot): string {
   /** 改日期後，那一天可能已經不在 */
   const dayNo = (id: string) => {
     const index = days.findIndex((d) => d.id === id)
@@ -39,7 +40,7 @@ export function news({ op, memberName: who, label, sameDay, undoOf }: Change, { 
     case 'stop.restore':
       return `${who}救回${label}`
     case 'stop.update':
-      return op.patch.stamped ? `${who}蓋章${label}` : `${who}改了${label}`
+      return op.patch.stamped ? `${who}${stops.some((s) => s.id === op.id && kindOf(s) === 'todo') ? '做完' : '蓋章'}${label}` : `${who}改了${label}`
     case 'day.update':
       return `${who}改了${dayNo(op.id) ?? '行程'}`
     case 'trip.update': {

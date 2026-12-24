@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { addStops, card, expect, expectNoSideScroll, joinAs, makeTrip, openCard, order, pickStops, taiwan, test } from './helpers'
+import { askPlace, addStops, card, expect, expectNoSideScroll, joinAs, makeTrip, openCard, order, pickStops, taiwan, test } from './helpers'
 
 const PLACES: Record<string, [number, number]> = { 安平古堡: [23.0016, 120.1606], 赤崁樓: [22.9975, 120.2025], 花園夜市: [23.0115, 120.2] }
 const TILE = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkqPr/HwAEOQKAZ1x9AAAAAABJRU5ErkJggg==', 'base64')
@@ -133,12 +133,7 @@ test('加地點時先選是哪一個：空格寫法也找得到，同名的看�
   })
   const { family } = await makeTrip(a, { name: '桃園行' })
   await joinAs(b, family, '乙')
-  const field = a.getByLabel('加一個地點')
-  const ask = async (name: string) => {
-    await field.fill(name)
-    await field.press('Enter')
-    return a.getByRole('dialog', { name: `要加哪一個「${name}」？` })
-  }
+  const ask = (name: string) => askPlace(a, name)
   let box = await ask('X park')
   await expect(box.getByRole('button', { name: '加入行程' })).toBeDisabled()
   const right = box.getByRole('button', { name: /^Xpark.*桃園市中壢區/ })
@@ -146,14 +141,15 @@ test('加地點時先選是哪一個：空格寫法也找得到，同名的看�
   await expect(box.getByRole('list', { name: '搜尋結果' }).getByRole('listitem')).toHaveCount(1)
   // 關掉就不加，打的字還在
   await box.getByRole('button', { name: '關閉' }).click()
-  await expect(field).toHaveValue('X park')
+  const form = a.getByRole('dialog', { name: '新增行程' })
+  await expect(form.getByLabel('名稱')).toHaveValue('X park')
   expect(await order(a)).toEqual([])
-  box = await ask('X park')
+  await form.getByRole('button', { name: '下一步：選位置' }).click()
   await right.click({ timeout: 15_000 })
   await expect(right).toHaveAttribute('aria-pressed', 'true')
   await expectNoSideScroll(a)
   await box.getByRole('button', { name: '加入行程' }).click()
-  await expect(field).toHaveValue('')
+  await expect(form).toHaveCount(0)
   await expect(pins(b)).toHaveCount(1)
   // 只有一個叫這個名字，Google 地圖用名稱打開才有店家資料
   const query = async (name: RegExp) => new URL((await route(b).getByRole('link', { name }).getAttribute('href'))!).searchParams.get('query')

@@ -2,6 +2,18 @@ export type Mode = 'drive' | 'transit' | 'walk'
 
 export type Day = { id: string; date: string; title: string; city: string; startMin: number; mode: Mode }
 
+/** 照片只記網址和出處。page 是照片出自哪一頁，by 是作者或網站 */
+export type Photo = { src: string; page: string; by: string }
+
+/** place 地點、flight 航班、ride 其他交通、ticket 票券、todo 待辦、memo 備註、stay 住宿 */
+export type Kind = 'place' | 'flight' | 'ride' | 'ticket' | 'todo' | 'memo' | 'stay'
+
+export type Meals = 'none' | 'breakfast' | 'dinner' | 'both'
+/** 住宿的資料。入住日是 dayId，入住時間是 fixedMin。site 是在哪裡訂的，booker 是誰訂的（成員編號），alt 是當地名稱（給司機看、查地圖用）。meals、paid 是 null 表示還沒確認 */
+export type Stay = { nights: number; outMin: number | null; meals: Meals | null; paid: boolean | null; site: string; booker: string | null; alt: string }
+/** 航班。起飛是 fixedMin，加上 stayMin 是抵達，都是當地時間。who 是誰搭（成員編號），空的表示全部的人 */
+export type Flight = { no: string; from: string; to: string; code: string; who: string[] }
+
 export type Stop = {
   id: string
   dayId: string
@@ -19,6 +31,13 @@ export type Stop = {
   lon?: number | null
   /** 位置是自己標的 */
   pinned?: boolean
+  /** 舊版存在手機裡的行程沒有這幾欄；沒有種類就是地點 */
+  kind?: Kind
+  /** 住宿才有 */
+  stay?: Stay | null
+  /** 航班才有 */
+  flight?: Flight | null
+  photo?: Photo | null
   deleted: boolean
 }
 
@@ -30,7 +49,7 @@ export type Member = { id: string; name: string; guest: boolean; face: string; s
 /** 打包清單的一樣東西 */
 export type PackItem = { id: string; memberId: string; name: string; done: boolean }
 
-export type StopPatch = Partial<Pick<Stop, 'name' | 'placeId' | 'stayMin' | 'fixedMin' | 'sticker' | 'note' | 'stamped'>>
+export type StopPatch = Partial<Pick<Stop, 'name' | 'placeId' | 'stayMin' | 'fixedMin' | 'sticker' | 'note' | 'stamped' | 'stay' | 'flight' | 'photo'>>
 export type DayPatch = Partial<Pick<Day, 'title' | 'city' | 'startMin' | 'mode'>>
 export type TripPatch = Partial<Pick<Trip, 'name' | 'startDate' | 'endDate' | 'tz'>>
 /** 改日期時地點跟著誰：order 第 1 天還是第 1 天；dates 留在原本的日期 */
@@ -39,7 +58,7 @@ export type Keep = 'order' | 'dates'
 /** 行程的修改，會列在「最近修改」 */
 export type TripOp =
   /** at 是加入時就選好的位置 */
-  | { t: 'stop.add'; stop: Omit<Stop, 'deleted' | 'lat' | 'lon' | 'pinned'>; at?: At }
+  | { t: 'stop.add'; stop: Omit<Stop, 'deleted' | 'lat' | 'lon' | 'pinned' | 'photo'>; at?: At }
   | { t: 'stop.update'; id: string; patch: StopPatch }
   | { t: 'stop.move'; id: string; dayId: string; rank: string }
   | { t: 'stop.remove'; id: string }

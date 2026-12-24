@@ -1,4 +1,3 @@
-import { dayStops } from './ops'
 import { dayCount } from './text'
 import type { Keep, Snapshot, Trip } from './types'
 
@@ -7,6 +6,7 @@ export type Cut = {
   /** 原本是第幾天（從 0 開始）、哪一天 */
   index: number
   date: string
+  /** 地點、住宿和其他行程一共幾個 */
   stops: number
   /** 改好之後是第幾天、哪一天 */
   to: { index: number; date: string }
@@ -34,6 +34,6 @@ export function cutDays(view: Snapshot, start: string, end: string, keep: Keep):
     const date = plus(d.date, shift)
     if (date >= from && date <= to) return []
     const near = date < from ? from : to
-    return [{ index, date: d.date, stops: dayStops(view, d.id).length, to: { index: daysFrom(start, near), date: near } }]
+    return [{ index, date: d.date, stops: view.stops.filter((s) => s.dayId === d.id && !s.deleted).length, to: { index: daysFrom(start, near), date: near } }]
   })
 }
