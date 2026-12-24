@@ -35,3 +35,28 @@ export async function newTrip(user: SupabaseClient, others: string[] = []): Prom
   if (error) throw new Error(error.message)
   return data as NewTrip
 }
+
+/** 呼叫函式；失敗時丟出錯誤代碼 */
+export async function call<T = any>(user: SupabaseClient, fn: string, args: Record<string, unknown>): Promise<T> {
+  const { data, error } = await user.rpc(fn, args)
+  if (error) throw new Error(error.message)
+  return data as T
+}
+
+export const join = (user: SupabaseClient, code: string, who: { member?: string; name?: string; recovery?: string }) =>
+  call<string>(user, 'join_trip', {
+    p_code: code,
+    p_member: who.member ?? null,
+    p_new_name: who.name ?? null,
+    p_recovery: who.recovery ?? null,
+  })
+
+/** 加入旅程的即時頻道；got 會收集收到的廣播內容 */
+export async function listen(user: SupabaseClient, tripId: string) {
+  const got: Record<string, unknown>[] = []
+  await user.realtime.setAuth()
+  const channel = user.channel(`trip:${tripId}`, { config: { private: true } })
+  channel.on('broadcast', { event: 'change' }, (m) => got.push(m.payload))
+  const status = await new Promise<string>((resolve) => channel.subscribe((s) => resolve(s)))
+  return { got, status, close: () => user.removeAllChannels() }
+}

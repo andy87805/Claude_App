@@ -7,8 +7,8 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "test:unit": "vitest run tests/unit",
-    "test:db": "vitest run tests/db",
+    "test:unit": "vitest run --project unit",
+    "test:db": "vitest run --project db",
     "test:e2e": "playwright test"
   },
   "dependencies": {
