@@ -71,12 +71,16 @@ export function StopList({ day, stops, timed, openId, onOpen }: Props) {
   function onPointerDown(e: ReactPointerEvent, index: number) {
     if (!editable || e.button !== 0 || held.current) return
     pointerId.current = e.pointerId
+    const id = stops[index]!.id
+    const seen = items.current.get(id)!.getBoundingClientRect().top
     glide.stop() // 還在滑動時量到的位置不準
+    // 滑到一半就被抓住的卡片留在手指下，不要跳走
+    const ahead = seen - items.current.get(id)!.getBoundingClientRect().top
     const boxes = stops.map((s) => {
       const box = items.current.get(s.id)!.getBoundingClientRect()
       return { id: s.id, top: box.top + scrollY, height: box.height }
     })
-    setDrag({ id: stops[index]!.id, boxes, from: index, startY: e.clientY + scrollY, clientY: e.clientY, dy: 0, to: index, pageHeight: document.documentElement.scrollHeight })
+    setDrag({ id, boxes, from: index, startY: e.clientY + scrollY - ahead, clientY: e.clientY, dy: ahead, to: index, pageHeight: document.documentElement.scrollHeight })
   }
 
   function follow(clientY: number) {
