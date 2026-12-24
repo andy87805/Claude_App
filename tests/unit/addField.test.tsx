@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { AddStop } from '@/components/trip/AddStop'
+import { AddField } from '@/components/trip/AddField'
 
 afterEach(cleanup)
 
 function setup() {
   const onAdd = vi.fn()
-  render(<AddStop onAdd={onAdd} disabled={false} />)
+  render(<AddField label="加一個地點" placeholder="例如：安平古堡" onAdd={onAdd} disabled={false} />)
   return { onAdd, input: screen.getByLabelText<HTMLInputElement>('加一個地點') }
 }
 

@@ -3,7 +3,10 @@
 import { useId, useState } from 'react'
 import { isComposingKey } from '@/lib/ime'
 
-export function AddStop({ onAdd, disabled }: { onAdd(name: string): void; disabled: boolean }) {
+type Props = { label: string; placeholder: string; onAdd(name: string): void; disabled: boolean }
+
+/** 打一個名稱就加入，可以連續加 */
+export function AddField({ label, placeholder, onAdd, disabled }: Props) {
   const id = useId()
   const [name, setName] = useState('')
 
@@ -17,8 +20,8 @@ export function AddStop({ onAdd, disabled }: { onAdd(name: string): void; disabl
   return (
     <div className="add">
       <div className="field">
-        <label htmlFor={id}>加一個地點</label>
-        <input id={id} value={name} maxLength={40} readOnly={disabled} placeholder="例如：安平古堡" enterKeyHint="done"
+        <label htmlFor={id}>{label}</label>
+        <input id={id} value={name} maxLength={40} readOnly={disabled} placeholder={placeholder} enterKeyHint="done"
           onChange={(e) => setName(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !isComposingKey(e)) add()

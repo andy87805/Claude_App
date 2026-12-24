@@ -3,6 +3,7 @@ import { cleanup, render } from '@testing-library/react'
 import { afterEach, expect, test } from 'vitest'
 import { ART } from '@/art/stickers'
 import { Sticker } from '@/components/Sticker'
+import { COMMON, packIcon } from '@/lib/pack'
 import { STICKERS } from '@/lib/stickers'
 
 afterEach(cleanup)
@@ -11,6 +12,12 @@ const html = (id: string) => render(<Sticker id={id} />).container.innerHTML
 test('24 種貼紙都有圖', () => {
   expect(STICKERS).toHaveLength(24)
   expect(STICKERS.filter((s) => !ART[s.id]?.length).map((s) => s.id)).toEqual([])
+})
+
+test('打包清單的東西都有圖，認不出來的用紙箱', () => {
+  const names = [...COMMON, '護照', '充電器', '換洗衣物', '相機', '球鞋', '錢包', '玩具', '故事書', '神祕的東西']
+  expect(names.filter((n) => !ART[packIcon(n)]?.length)).toEqual([])
+  expect(packIcon('神祕的東西')).toBe('box')
 })
 
 test('認不得的貼紙畫成「其他」', () => {

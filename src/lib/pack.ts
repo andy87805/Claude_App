@@ -3,6 +3,13 @@ import type { PackItem, Snapshot } from './types'
 /** 舊快取沒有打包清單 */
 export const packOf = (view: Snapshot, memberId: string): PackItem[] => (view.packs ?? []).filter((p) => p.memberId === memberId)
 
+/** 看板上的一句話 */
+export function packBoard(items: PackItem[]): string {
+  if (items.length === 0) return '清單還是空的'
+  const left = items.filter((p) => !p.done).length
+  return left ? `還有${left}樣沒裝` : '全部裝好了'
+}
+
 /** 由上往下找第一個符合的，所以越明確的放越前面 */
 const ICONS: [icon: string, match: RegExp][] = [
   ['umbrella', /傘|雨衣|雨鞋/],

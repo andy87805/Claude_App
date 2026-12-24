@@ -10,6 +10,7 @@ import { resendDrafts } from '@/lib/drafts'
 import { calm } from '@/lib/motion'
 import { localDate } from '@/lib/next'
 import { dayStops } from '@/lib/ops'
+import { packBoard, packOf } from '@/lib/pack'
 import { rankAt } from '@/lib/rank'
 import { schedule } from '@/lib/schedule'
 import { guessSticker } from '@/lib/stickers'
@@ -19,11 +20,12 @@ import { useAvatars } from '@/lib/useAvatars'
 import { useNews } from '@/lib/useNews'
 import { useTrip } from '@/lib/useTrip'
 import { useTurn } from '@/lib/useTurn'
-import { AddStop } from './AddStop'
+import { AddField } from './AddField'
 import { TripContext, type TripContextValue } from './context'
 import { DayHeader } from './DayHeader'
 import { DayTabs } from './DayTabs'
 import { HeroTile } from './HeroTile'
+import { PackPage } from './PackPage'
 import { PassportTile } from './PassportTile'
 import { RecentChanges } from './RecentChanges'
 import { RouteTile } from './RouteTile'
@@ -114,9 +116,15 @@ function Loaded({ context }: { context: TripContextValue }) {
   // 看板先顯示家人改了什麼，選日期後改回說明那一天
   const [readId, setReadId] = useState<string | null>(null)
   const headline = news && news.change.id !== readId ? news.change : null
+  const [packing, setPacking] = useState(false)
+  const turnTo = (pack: boolean) => {
+    setPacking(pack)
+    setReadId(news?.change.id ?? null)
+    if (pack !== packing) scrollTo(0, 0)
+  }
   const chooseDay = (id: string) => {
     setPicked(id)
-    setReadId(news?.change.id ?? null)
+    turnTo(false)
   }
 
   /** 從路線卡或護照打開一站，並捲到它 */
@@ -131,34 +139,40 @@ function Loaded({ context }: { context: TripContextValue }) {
   }
 
   return (
-    <main className="grid">
+    <main className={packing ? 'grid packing' : 'grid'}>
       <header className="head">
         <Link className="round" href="/" aria-label="回到旅程列表"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" /></svg></Link>
         <h1>{view.trip.name}</h1>
         <StatusBanner />
       </header>
-      <FlipBoard title={day.title || day.city || view.trip.name}
-        message={headline ? shortNews(headline, view) : `第${dayIndex + 1}天 ${toTime(day.startMin)}出發`}
-        spoken={headline ? describe(headline, view) : ''} />
-      <HeroTile day={day} timed={timed} />
-      <WhoTile />
-      {timed.length > 0 && <RouteTile day={day} timed={timed} onPick={pick} />}
-      <section className="tile stack list" ref={listTile}>
-        <header className="list-head">
-          <div>
-            <h2>{title}</h2>
-            <p>{dateText(day.date)}</p>
-          </div>
-          <button type="button" className="btn" aria-expanded={editDay} aria-controls={dayPanel} onClick={() => setEditDay(!editDay)}>當天設定</button>
-        </header>
-        {editDay && <DayHeader key={`head ${day.id}`} id={dayPanel} day={day} />}
-        <StopList key={`list ${day.id}`} day={day} stops={stops} timed={timed} openId={openId} onOpen={setOpenId} badge={badge} />
-        <AddStop onAdd={add} disabled={!editable} />
-      </section>
-      <PassportTile onPick={(stop) => pick(stop.id, stop.dayId)} />
-      <RecentChanges />
-      {settings ? <TripSettings /> : <button type="button" className="btn setup" onClick={() => setSettings(true)}>旅程設定</button>}
-      <DayTabs days={view.days} current={day.id} onSelect={chooseDay} />
+      {packing
+        ? <FlipBoard title="打包行李" message={packBoard(packOf(view, view.me))} spoken="" />
+        : <FlipBoard title={day.title || day.city || view.trip.name}
+            message={headline ? shortNews(headline, view) : `第${dayIndex + 1}天 ${toTime(day.startMin)}出發`}
+            spoken={headline ? describe(headline, view) : ''} />}
+      {packing ? <PackPage /> : (
+        <>
+          <HeroTile day={day} timed={timed} />
+          <WhoTile />
+          {timed.length > 0 && <RouteTile day={day} timed={timed} onPick={pick} />}
+          <section className="tile stack list" ref={listTile}>
+            <header className="list-head">
+              <div>
+                <h2>{title}</h2>
+                <p>{dateText(day.date)}</p>
+              </div>
+              <button type="button" className="btn" aria-expanded={editDay} aria-controls={dayPanel} onClick={() => setEditDay(!editDay)}>當天設定</button>
+            </header>
+            {editDay && <DayHeader key={`head ${day.id}`} id={dayPanel} day={day} />}
+            <StopList key={`list ${day.id}`} day={day} stops={stops} timed={timed} openId={openId} onOpen={setOpenId} badge={badge} />
+            <AddField label="加一個地點" placeholder="例如：安平古堡" onAdd={add} disabled={!editable} />
+          </section>
+          <PassportTile onPick={(stop) => pick(stop.id, stop.dayId)} />
+          <RecentChanges />
+          {settings ? <TripSettings /> : <button type="button" className="btn setup" onClick={() => setSettings(true)}>旅程設定</button>}
+        </>
+      )}
+      <DayTabs days={view.days} current={packing ? null : day.id} onSelect={chooseDay} onPack={() => turnTo(true)} />
     </main>
   )
 }
