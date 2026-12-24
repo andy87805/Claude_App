@@ -194,6 +194,7 @@ test('只有航班的日子，主圖顯示自己要搭的那一班', async ({ ph
   for (const who of ['乙', '丙']) await form.getByRole('checkbox', { name: who }).uncheck()
   await form.getByRole('button', { name: '加入行程' }).click()
   await expect(a.getByTestId('next')).toHaveText('JL 802 桃園到成田')
+  await expect.poll(async () => (await a.locator('.board .small .t').allTextContents()).join('')).toContain('第1天10:40起飛')
   await expect(card(b, 'JL 802 桃園到成田')).toBeVisible()
   await expect(b.getByTestId('next')).toHaveText('這天還沒有地點')
 })

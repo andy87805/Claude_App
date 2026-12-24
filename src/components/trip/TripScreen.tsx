@@ -11,11 +11,11 @@ import { describe } from '@/lib/describe'
 import { resendDrafts } from '@/lib/drafts'
 import { loadFamily } from '@/lib/home'
 import { calm } from '@/lib/motion'
-import { localDate } from '@/lib/next'
+import { boardTime, localDate } from '@/lib/next'
 import { dayStops } from '@/lib/ops'
 import { packBoard, packOf } from '@/lib/pack'
 import { schedule } from '@/lib/schedule'
-import { dateText, toTime } from '@/lib/text'
+import { dateText } from '@/lib/text'
 import type { Member, Trip } from '@/lib/types'
 import { useFaces } from '@/lib/useFaces'
 import { useNews } from '@/lib/useNews'
@@ -186,7 +186,7 @@ function Loaded({ context }: { context: TripContextValue }) {
         {packing
           ? <FlipBoard title="打包行李" message={view.members.some((m) => m.id === view.me) ? packBoard(packOf(view, view.me)) : '看看大家的行李'} spoken="" />
           : <FlipBoard title={day.title || day.city || view.trip.name}
-              message={headline ? shortNews(headline, view) : `第${dayIndex + 1}天 ${toTime(day.startMin)}出發`}
+              message={headline ? shortNews(headline, view) : `第${dayIndex + 1}天${boardTime(day, timed, view.me)}`}
               spoken={headline ? describe(headline, view) : ''} />}
         {packing ? <PackPage rainy={weather.rainy} /> : (
           <>

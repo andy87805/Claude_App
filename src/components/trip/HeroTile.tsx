@@ -2,9 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { CatRider } from '@/components/Cat'
 import { Scene } from '@/components/Scene'
 import { Sticker } from '@/components/Sticker'
-import { isRide } from '@/lib/kinds'
 import { play } from '@/lib/motion'
-import { canStamp, daysUntil, nextStop } from '@/lib/next'
+import { canStamp, daysUntil, nextStop, onlyRide } from '@/lib/next'
 import { clock, type Timed } from '@/lib/schedule'
 import { durationText, MODE_LABEL } from '@/lib/text'
 import type { Day } from '@/lib/types'
@@ -31,7 +30,7 @@ export function HeroTile({ day, timed, sky }: { day: Day; timed: Timed[]; sky: S
   const places = timed.filter((t) => t.number !== null)
   const last = places.at(-1)
   // 整天只有搭車搭飛機時，顯示自己要搭的那一班
-  const ride = last ? undefined : timed.find(({ stop: s }) => isRide(s) && (!s.flight?.who.length || s.flight.who.includes(me)))
+  const ride = onlyRide(timed, me)
   const isToday = day.date === today
   const done = !next && last
   const stampable = next && canStamp(day.date, today)

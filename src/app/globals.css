@@ -173,6 +173,9 @@ button.who { width: 100%; height: 100%; }
 
 /* 新增行程、新增住宿 */
 .sheet > form.stack { min-height: 0; overflow-y: auto; padding: 4px; }
+/* 表單比畫面長時，送出的按鈕固定在最下面 */
+.sheet > form.stack > .btn.main { position: sticky; bottom: 0; z-index: 1; flex: none; box-shadow: 0 0 0 5px #fff; }
+.sheet > form.stack > .btn.main:disabled { opacity: 1; background: #ffb597; color: rgb(20 22 29 / .55); }
 @media (min-width: 960px) { .sheet:has(> form.stack) { width: 620px; height: auto; max-height: calc(100dvh - 48px); } }
 fieldset.who-grid { margin: 0; padding: 0; border: 0; }
 .kinds { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; border: 0; }
@@ -407,7 +410,7 @@ fieldset.who-grid { margin: 0; padding: 0; border: 0; }
 @keyframes waves { to { transform: translateX(-120px); } }
 @keyframes road { to { transform: translateX(-60px); } }
 .hero-text { position: relative; z-index: 2; display: flex; justify-content: space-between; gap: 12px; padding: 14px 16px; }
-.next { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 27px; font-weight: 900; line-height: 1.15; }
+.next { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 27px; font-weight: 900; line-height: 1.15; word-break: keep-all; overflow-wrap: anywhere; }
 .when { flex: none; text-align: right; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .when b { display: block; font-size: 27px; font-weight: 900; line-height: 1.15; }
 .landmark { position: absolute; right: 7%; bottom: calc(22px + var(--bar)); width: 118px; height: 118px; }
