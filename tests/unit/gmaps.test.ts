@@ -37,3 +37,10 @@ test('dayUrls：中途點都有地點代碼才帶 waypoint_place_ids；名稱裡
 test('dayUrls：大眾運輸回傳空陣列；少於 2 站回傳空陣列', () => {
   expect([dayUrls(six, 'transit'), dayUrls(six.slice(0, 1), 'drive'), dayUrls([], 'drive')]).toEqual([[], [], []])
 })
+
+test('自己標過位置的用座標，其他用名稱', () => {
+  const found = stop('安平古堡', 'a0', { lat: 23, lon: 120.16 })
+  expect(new URL(placeUrl(found)).searchParams.get('query')).toBe('安平古堡')
+  expect(new URL(placeUrl({ ...found, pinned: true })).searchParams.get('query')).toBe('23,120.16')
+  expect(new URL(legUrl({ ...found, pinned: true }, stop('赤崁樓', 'a1'), 'drive')).searchParams.get('origin')).toBe('23,120.16')
+})

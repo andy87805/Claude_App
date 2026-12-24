@@ -1,5 +1,6 @@
 import { createClient, type RealtimeChannel, type SupabaseClient } from '@supabase/supabase-js'
 import { toApiError } from './apiError'
+import type { TrafficAnswer } from './traffic'
 import type { Op, Snapshot } from './types'
 
 export type TripSummary = { id: string; name: string; startDate: string; endDate: string }
@@ -113,6 +114,25 @@ export const removeGuest = (tripId: string, memberId: string) => call<string>('r
 export const sendOp = (tripId: string, id: string, op: Op) => call<number>('apply_op', { p_trip: tripId, p_id: id, p_op: op })
 export const undoChange = (tripId: string, changeId: string, id: string, force: boolean) =>
   call<number>('undo_change', { p_trip: tripId, p_change: changeId, p_id: id, p_force: force })
+
+/** 存地點在地圖上的位置。name 是查的時候的名稱；沒存（家人先存了、剛改名或刪除）時回傳 false */
+export const placeStop = (tripId: string, stop: { id: string; name: string }, at: { lat: number; lon: number }, pinned: boolean) =>
+  call<boolean>('place_stop', { p_trip: tripId, p_stop: stop.id, p_name: stop.name, p_lat: at.lat, p_lon: at.lon, p_pinned: pinned })
+
+/** 查當天每段開車要多久。由我們的伺服器去查，金鑰才不會外流 */
+export async function askTraffic(tripId: string, dayId: string): Promise<TrafficAnswer> {
+  try {
+    const { data } = await supabase().auth.getSession()
+    const res = await fetch('/api/traffic', {
+      method: 'POST', signal: AbortSignal.timeout(60_000),
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${data.session?.access_token}` },
+      body: JSON.stringify({ tripId, dayId }),
+    })
+    return (await res.json()) as TrafficAnswer
+  } catch {
+    return { ok: false, why: 'failed' }
+  }
+}
 
 let leaving: Promise<unknown> = Promise.resolve()
 

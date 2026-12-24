@@ -12,7 +12,7 @@ export const FORECAST_DAYS = 16
 const FRESH_MS = 3 * 60 * 60_000
 const TIMEOUT_MS = 8000
 /** 一個時區對應好幾國的不放，免得查不到 */
-const COUNTRY: Record<string, string> = { 'Asia/Taipei': 'TW', 'Asia/Tokyo': 'JP', 'Asia/Seoul': 'KR', 'Asia/Shanghai': 'CN' }
+export const COUNTRY: Record<string, string> = { 'Asia/Taipei': 'TW', 'Asia/Tokyo': 'JP', 'Asia/Seoul': 'KR', 'Asia/Shanghai': 'CN' }
 
 /** 世界氣象組織的天氣代碼 */
 export function skyOf(code: number): Sky {

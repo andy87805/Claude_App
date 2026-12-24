@@ -14,6 +14,11 @@ export type Stop = {
   note: string
   /** 蓋過章了。舊版存在手機裡的行程沒有這一欄 */
   stamped?: boolean
+  /** 地圖上的位置，還沒找到時是 null。由 placeStop 存，不是操作的一部分 */
+  lat?: number | null
+  lon?: number | null
+  /** 位置是自己標的 */
+  pinned?: boolean
   deleted: boolean
 }
 
@@ -33,7 +38,7 @@ export type Keep = 'order' | 'dates'
 
 /** 行程的修改，會列在「最近修改」 */
 export type TripOp =
-  | { t: 'stop.add'; stop: Omit<Stop, 'deleted'> }
+  | { t: 'stop.add'; stop: Omit<Stop, 'deleted' | 'lat' | 'lon' | 'pinned'> }
   | { t: 'stop.update'; id: string; patch: StopPatch }
   | { t: 'stop.move'; id: string; dayId: string; rank: string }
   | { t: 'stop.remove'; id: string }

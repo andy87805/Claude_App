@@ -7,12 +7,18 @@ import { CatRider } from '@/components/Cat'
 import { PasteInvite } from '@/components/PasteInvite'
 import { Scene } from '@/components/Scene'
 import { SignIn } from '@/components/SignIn'
-import type { Person } from '@/lib/api'
+import { TripTicket, whenOf } from '@/components/TripTicket'
+import type { Person, TripSummary } from '@/lib/api'
 import { type Home, loadHome } from '@/lib/home'
-import { rangeText } from '@/lib/text'
 import { usePeopleFaces } from '@/lib/useFaces'
 
 const NOBODY: Person[] = []
+
+/** 還沒結束的由近到遠，去過的由新到舊 */
+function sorted(trips: TripSummary[], today: string) {
+  const past = trips.filter((t) => whenOf(t, today) === 'past').reverse()
+  return { past, coming: trips.filter((t) => !past.includes(t)) }
+}
 
 export default function HomePage() {
   const [home, setHome] = useState<Home | null>(null)
@@ -20,15 +26,24 @@ export default function HomePage() {
   useEffect(load, [load])
   const faces = usePeopleFaces(home?.family?.people ?? NOBODY)
   const me = home?.family?.people.find((p) => p.id === home.family!.me)
+  const today = new Date().toLocaleDateString('sv-SE') // 這支手機的日期，格式是 2027-02-10
+  const { past, coming } = sorted(home?.trips ?? [], today)
   const guest = home !== null && !home.family && home.trips.length > 0
 
   return (
-    <main className="page">
+    <main className="page home">
       <header className="tile hero home-hero">
         <Scene />
         <h1>我們的旅程</h1>
+        {me && (
+          <Link className="me" href="/family" aria-label={`${me.name}，換人、改大頭貼、換密碼`}>
+            <Avatar memberId={me.id} name={me.name} src={faces[me.id]} size={40} />
+            <b>{me.name}</b>
+          </Link>
+        )}
         <div className="cat"><span><CatRider /></span></div>
       </header>
+      <div className="home-body">
       {home === null && <p className="note" role="status">讀取中…</p>}
       {home?.stale && (
         <div className="note warn row">
@@ -39,28 +54,19 @@ export default function HomePage() {
       {home?.family && !me && <SignIn people={home.family.people} onDone={load} />}
       {(me || guest) && (
         <>
-          {me && (
-            <Link className="tile me" href="/family">
-              <Avatar memberId={me.id} name={me.name} src={faces[me.id]} size={56} />
-              <b>{me.name}</b>
-              <span>換人、改大頭貼、換密碼</span>
-            </Link>
-          )}
-          {home!.trips.length === 0 ? (
-            <section className="tile"><h2>還沒有旅程</h2><p>建立一趟，全家打開就看得到。</p></section>
-          ) : (
-            <ul className="stack">
-              {home!.trips.map((t) => (
-                <li key={t.id}>
-                  <Link className="tile trip-link" href={`/trip?id=${t.id}`}>
-                    <b>{t.name}</b>
-                    <span>{rangeText(t.startDate, t.endDate)}</span>
-                  </Link>
-                </li>
-              ))}
+          {home!.trips.length === 0 && <section className="blank"><h2>還沒有旅程</h2><p>建立一趟，全家打開就看得到。</p></section>}
+          {coming.length > 0 && (
+            <ul className="tickets" aria-label="旅程">
+              {coming.map((t, i) => <li key={t.id}><TripTicket trip={t} today={today} first={i === 0} /></li>)}
             </ul>
           )}
           {me && <Link className="btn main" href="/new">建立新旅程</Link>}
+          {past.length > 0 && (
+            <details className="past" open={coming.length === 0}>
+              <summary>去過的旅程（{past.length}）</summary>
+              <ul className="tickets">{past.map((t) => <li key={t.id}><TripTicket trip={t} today={today} /></li>)}</ul>
+            </details>
+          )}
         </>
       )}
       {home && !home.family && !home.stale && (
@@ -78,6 +84,7 @@ export default function HomePage() {
         <h2>Android</h2>
         <p>用 Chrome 打開這個網頁，按右上角選單，再按「加到主畫面」。</p>
       </details>
+      </div>
     </main>
   )
 }

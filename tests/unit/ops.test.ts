@@ -57,3 +57,12 @@ test('改旅程：名稱、日期、時區馬上看到，每天的內容等伺�
   const next = applyOp(s, { t: 'trip.update', patch: { name: '東京五天', tz: 'Asia/Tokyo', startDate: '2027-03-01', endDate: '2027-03-02' }, keep: 'order', was: s.trip })
   expect(next).toEqual({ ...s, trip: { ...s.trip, name: '東京五天', tz: 'Asia/Tokyo', startDate: '2027-03-01', endDate: '2027-03-02' } })
 })
+
+test('改名後位置清掉重找；名稱沒變就留著', () => {
+  const s = snapshot({ stops: [stop('a', 'a0', { lat: 23, lon: 120, pinned: true })] })
+  const at = (patch: object) => {
+    const { lat, pinned } = applyOp(s, { t: 'stop.update', id: 'a', patch }).stops[0]!
+    return [lat, pinned]
+  }
+  expect([at({ name: '別的地方' }), at({ name: 'a', note: '帶傘' })]).toEqual([[null, false], [23, true]])
+})

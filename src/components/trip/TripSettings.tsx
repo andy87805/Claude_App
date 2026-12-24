@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { type ReactNode, useEffect, useState } from 'react'
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { Avatar } from '@/components/Avatar'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { DraftField } from '@/components/DraftField'
@@ -8,6 +8,7 @@ import { PicturePicker } from '@/components/PicturePicker'
 import { ShareLink } from '@/components/ShareLink'
 import { deleteTrip, getInvite, removeGuest, rotateInvite, saveGuest, setGoing } from '@/lib/api'
 import { codeOf } from '@/lib/apiError'
+import { calm } from '@/lib/motion'
 import { errorText } from '@/lib/text'
 import type { SaveResult } from '@/lib/tripStore'
 import type { Member } from '@/lib/types'
@@ -16,7 +17,34 @@ import { TripBasics } from './TripBasics'
 
 type Ask = { title: string; action: string; body: ReactNode; run(): Promise<unknown> }
 
-export function TripSettings() {
+/** 標題列一直都在，點一下打開、再點一下收合 */
+export function TripSettings({ open, onToggle }: { open: boolean; onToggle(open: boolean): void }) {
+  const panel = useId()
+  const head = useRef<HTMLButtonElement>(null)
+  const close = () => {
+    onToggle(false)
+    head.current!.focus({ preventScroll: true })
+    head.current!.scrollIntoView({ block: 'center', behavior: calm() ? 'auto' : 'smooth' })
+  }
+  return (
+    <section className={open ? 'tile setup open' : 'tile setup'} aria-label="旅程設定">
+      <h2>
+        <button type="button" ref={head} aria-expanded={open} aria-controls={panel} onClick={() => onToggle(!open)}>
+          旅程設定
+          <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M5 9l7 7 7-7" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+        </button>
+      </h2>
+      {open && (
+        <div className="stack" id={panel}>
+          <Panel />
+          <button type="button" className="btn" onClick={close}>收起設定</button>
+        </div>
+      )}
+    </section>
+  )
+}
+
+function Panel() {
   const { view, editable, notify, refresh, avatars } = useTripContext()
   const router = useRouter()
   const { id: tripId, name: tripName } = view.trip
@@ -68,8 +96,7 @@ export function TripSettings() {
   )
 
   return (
-    <section className="tile stack setup" aria-label="旅程設定">
-      <h2>旅程設定</h2>
+    <>
       <TripBasics />
       {family ? (
         <>
@@ -122,6 +149,6 @@ export function TripSettings() {
       {ask && (
         <ConfirmDialog title={ask.title} action={ask.action} onClose={() => setAsk(null)} onConfirm={() => run(ask.run)}>{ask.body}</ConfirmDialog>
       )}
-    </section>
+    </>
   )
 }

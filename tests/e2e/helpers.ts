@@ -14,6 +14,8 @@ export const test = base.extend<{ phone: Phone }>({
       await context.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort())
       // 不連真的天氣服務；要測天氣的自己再攔截一次
       await context.route(/open-meteo\.com/, (r) => r.abort())
+      // 不連真的地圖和地點查詢；要測地圖的自己再攔截一次
+      await context.route(/openstreetmap\.org/, (r) => r.abort())
       const page = await context.newPage()
       page.on('pageerror', (e) => errors.push(e.message))
       page.on('dialog', (d) => errors.push(`跳出對話框：${d.message()}`) && void d.dismiss())
@@ -63,7 +65,7 @@ export async function joinAs(page: Page, { password, tripUrl }: FamilyLogin, who
 /** 家人在旅程設定裡產生客人連結 */
 export async function inviteLink(page: Page): Promise<string> {
   const open = page.getByRole('button', { name: '旅程設定' })
-  if (await open.isVisible()) await open.click()
+  if ((await open.getAttribute('aria-expanded')) === 'false') await open.click()
   await page.getByRole('button', { name: '產生邀請連結' }).click()
   return page.getByLabel('邀請連結').inputValue()
 }
@@ -95,7 +97,7 @@ export async function expectNoSideScroll(page: Page) {
   expect(scroll, '不應該能左右捲動').toBeLessThanOrEqual(client!)
   const small = await page.evaluate(() =>
     [...document.querySelectorAll<HTMLElement>('button, a, input:not([type=file]):not([type=radio]):not([type=checkbox]), select, textarea')]
-      .filter((e) => e.offsetParent !== null)
+      .filter((e) => e.offsetParent !== null && !e.closest('.leaflet-control-attribution')) // 地圖出處是一行小字裡的連結
       .map((e) => ({ what: e.getAttribute('aria-label') ?? e.textContent ?? e.tagName, box: e.getBoundingClientRect() }))
       .filter(({ box }) => box.height < 43.5 || box.width < 43.5)
       .map(({ what, box }) => `${what} ${Math.round(box.width)}×${Math.round(box.height)}`),

@@ -42,6 +42,7 @@ npm run test:e2e
 2. Supabase 後台 → Authentication → Sign In / Providers：開啟「Allow anonymous sign-ins」。
 3. Supabase 後台 → Realtime → Settings：關閉「Allow public access」。沒關的話，知道旅程編號的人可以收到「有人修改了」的通知（看不到內容）。
 4. Vercel 專案只設定兩個環境變數：`NEXT_PUBLIC_SUPABASE_URL`、`NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`。不要放 service_role 金鑰。
+5. 要用「查路況和開車時間」時，到 [TomTom](https://my.tomtom.com/) 免費申請金鑰（不用信用卡），在 Vercel 加上環境變數 `TOMTOM_KEY`，再重新部署一次。沒有設定時，按了會說還沒開通，其他功能不受影響。
 
 ## 家庭和密碼
 
@@ -72,4 +73,6 @@ update public.families set password_hash = private.new_password_hash('新密碼'
 - `src/lib/tripStore.ts`：送出、重試、離線快取、收到通知後重讀。
 - `src/lib/api.ts`：唯一呼叫 Supabase 的檔案。
 - `src/lib/weather.ts`、`src/lib/places.ts`：天氣由每支手機直接向 [Open-Meteo](https://open-meteo.com/) 查，不經過伺服器；常去的城市內建座標。
+- `src/lib/geo.ts`、`src/lib/usePlaces.ts`、`src/lib/useLeaflet.ts`：地圖和地點位置來自 [OpenStreetMap](https://www.openstreetmap.org/copyright)。查到的位置存進資料庫，全家只查一次。請遵守它的[查詢規定](https://operations.osmfoundation.org/policies/nominatim/)和[地圖規定](https://operations.osmfoundation.org/policies/tiles/)：每秒最多 1 次、不能邊打字邊查、要標出處、不能預先下載。
+- `src/app/api/traffic/`、`src/lib/traffic.ts`：路況。按了按鈕才查，金鑰只在伺服器。
 - `src/components/trip/`：旅程頁的各個區塊。

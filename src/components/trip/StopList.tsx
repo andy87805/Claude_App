@@ -183,7 +183,7 @@ export function StopList({ day, stops, timed, openId, onOpen, badge }: Props) {
                 else items.current.delete(stop.id)
               }}>
               {i > 0 && <LegRow key={`${stops[i - 1]!.id}:${stop.id}`} from={stops[i - 1]!} to={stop} leg={t.leg} dayMode={day.mode} />}
-              <StopCard timed={t} badge={badge?.stopId === stop.id ? badge : null} open={openId === stop.id} onToggle={() => onOpen(openId === stop.id ? null : stop.id)}
+              <StopCard timed={t} number={i + 1} badge={badge?.stopId === stop.id ? badge : null} open={openId === stop.id} onToggle={() => onOpen(openId === stop.id ? null : stop.id)}
                 grip={
                   <button type="button" className="grip" disabled={!editable} aria-label={`移動${stop.name}，可以拖曳，或用上下鍵`}
                     ref={(el) => {

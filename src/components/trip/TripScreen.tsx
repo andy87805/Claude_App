@@ -171,6 +171,7 @@ function Loaded({ context }: { context: TripContextValue }) {
         <Link className="round" href="/" aria-label="回到旅程列表"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" /></svg></Link>
         <h1>{view.trip.name}</h1>
         <StatusBanner />
+        <WhoTile />
       </header>
       {packing
         ? <FlipBoard title="打包行李" message={view.members.some((m) => m.id === view.me) ? packBoard(packOf(view, view.me)) : '看看大家的行李'} spoken="" />
@@ -181,8 +182,6 @@ function Loaded({ context }: { context: TripContextValue }) {
         <>
           <HeroTile day={day} timed={timed} sky={weather.info[day.id]!.day?.sky ?? 'sun'} />
           <WeatherTile info={weather.info[day.id]!} />
-          <WhoTile />
-          {timed.length > 0 && <RouteTile day={day} timed={timed} onPick={pick} />}
           <section className="tile stack list" ref={listTile}>
             <header className="list-head">
               <div>
@@ -195,9 +194,10 @@ function Loaded({ context }: { context: TripContextValue }) {
             <StopList key={`list ${day.id}`} day={day} stops={stops} timed={timed} openId={openId} onOpen={setOpenId} badge={badge} />
             <AddField label="加一個地點" placeholder="例如：安平古堡" onAdd={add} disabled={!editable} />
           </section>
+          {timed.length > 0 && <RouteTile day={day} timed={timed} />}
           <PassportTile onPick={(stop) => pick(stop.id, stop.dayId)} />
           <RecentChanges />
-          {settings ? <TripSettings /> : <button type="button" className="btn setup" onClick={() => setSettings(true)}>旅程設定</button>}
+          <TripSettings open={settings} onToggle={setSettings} />
         </>
       )}
       <DayTabs days={view.days} current={packing ? null : day.id} onSelect={chooseDay} onPack={() => turnTo(true)} />

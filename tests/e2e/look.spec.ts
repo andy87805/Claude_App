@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { addStops, card, expect, expectNoSideScroll, joinAs, makeTrip, openCard, openDay, order, setLeg, test } from './helpers'
+import { addStops, card, expect, expectNoSideScroll, joinAs, makeTrip, openCard, openDay, settled, order, setLeg, test } from './helpers'
 
 const EIGHT = ['乙', '丙', '丁', '戊', '己', '庚', '辛']
 
@@ -43,12 +43,15 @@ test('30 天的旅程，選到的那天一定看得到', async ({ phone }) => {
   await expectNoSideScroll(a)
 })
 
-test('寬螢幕分成三欄', async ({ phone }) => {
+test('寬螢幕：行程在左，貓咪和地圖在右', async ({ phone }) => {
   const a = await phone({ width: 1280 })
   await makeTrip(a)
   const left = async (name: string) => Math.round((await a.locator(`.grid > .${name}`).boundingBox())!.x)
-  const xs = [await left('list'), await left('hero'), await left('who-tile')]
-  expect(new Set(xs).size).toBe(3)
+  await addStops(a, '安平古堡')
+  await expect(a.locator('.route')).toBeVisible()
+  await settled(a)
+  expect(await left('hero')).toBeGreaterThan(await left('list'))
+  expect(await left('route')).toBe(await left('hero'))
 })
 
 test('主角卡顯示第一站，按貓不會改到行程', async ({ phone }) => {
@@ -65,35 +68,6 @@ test('主角卡顯示第一站，按貓不會改到行程', async ({ phone }) =>
   expect(await order(a)).toEqual(before)
   await card(a, '安平古堡').getByRole('button', { name: /移動/ }).press('ArrowDown')
   await expect(hero.getByTestId('next')).toHaveText('赤崁樓')
-})
-
-test('路線卡照順序編號，按了會打開那一站', async ({ phone }) => {
-  const a = await phone()
-  await makeTrip(a)
-  await expect(a.locator('.route')).toHaveCount(0)
-  await addStops(a, '安平古堡', '赤崁樓', '花園夜市')
-  const pins = a.locator('.route').getByRole('button')
-  await expect(pins).toHaveCount(3)
-  expect(await pins.evaluateAll((l) => l.map((e) => e.getAttribute('aria-label')))).toEqual(['第 1 站 安平古堡', '第 2 站 赤崁樓', '第 3 站 花園夜市'])
-  await expect(a.locator('.route')).toContainText('還有 2 段沒填時間')
-  await pins.nth(1).click()
-  await expect(card(a, '赤崁樓').getByLabel('備註')).toBeInViewport()
-  await card(a, '赤崁樓').getByRole('button', { name: /移動/ }).press('ArrowUp')
-  await expect(pins.first()).toHaveAttribute('aria-label', '第 1 站 赤崁樓')
-})
-
-test('一天 15 站時，每一站都按得到', async ({ phone }) => {
-  const a = await phone({ width: 360 })
-  await makeTrip(a)
-  const names = Array.from({ length: 15 }, (_, i) => `景點${i + 1}`)
-  await addStops(a, ...names)
-  const pins = a.locator('.route').getByRole('button')
-  await expect(pins).toHaveCount(15)
-  await expectNoSideScroll(a)
-  for (const i of [0, 7, 14]) {
-    await pins.nth(i).click()
-    await expect(card(a, names[i]!).getByLabel('備註')).toBeVisible()
-  }
 })
 
 test('換貼紙，家人的手機也跟著換；可以只用鍵盤', async ({ phone }) => {

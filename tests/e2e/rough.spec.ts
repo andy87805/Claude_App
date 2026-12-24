@@ -83,6 +83,7 @@ test('拖到最下面時，網頁不會越捲越長', async ({ phone }) => {
   const a = await phone({ height: 500 })
   await makeTrip(a)
   await addStops(a, '一', '二', '三')
+  await expect(a.getByText('正在找位置…')).toHaveCount(0, { timeout: 15_000 }) // 找完後，下面地圖那格的高度才不會變
   const height = () => a.evaluate(() => document.documentElement.scrollHeight)
   const before = await height()
   await hold(a, '一', 495)

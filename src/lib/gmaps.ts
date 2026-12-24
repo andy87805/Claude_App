@@ -13,8 +13,11 @@ function mapsUrl(path: string, params: Record<string, string | null | undefined>
   return `https://www.google.com/maps/${path}/?${query.join('&')}`
 }
 
+/** 自己標過位置的用座標，其他用名稱，Google 才會顯示那家店的資料 */
+const at = (s: Stop): string => (s.pinned && s.lat != null ? `${s.lat},${s.lon}` : s.name)
+
 export function placeUrl(stop: Stop): string {
-  return mapsUrl('search', { query: stop.name, query_place_id: stop.placeId })
+  return mapsUrl('search', { query: at(stop), query_place_id: stop.placeId })
 }
 
 function routeUrl(stops: Stop[], mode: Mode): string {
@@ -22,11 +25,11 @@ function routeUrl(stops: Stop[], mode: Mode): string {
   const to = stops[stops.length - 1]!
   const via = stops.slice(1, -1)
   return mapsUrl('dir', {
-    origin: from.name,
+    origin: at(from),
     origin_place_id: from.placeId,
-    destination: to.name,
+    destination: at(to),
     destination_place_id: to.placeId,
-    waypoints: via.map((s) => s.name.replaceAll('|', ' ')).join('|'),
+    waypoints: via.map((s) => at(s).replaceAll('|', ' ')).join('|'),
     waypoint_place_ids: via.every((s) => s.placeId) ? via.map((s) => s.placeId).join('|') : null,
     travelmode: TRAVEL[mode],
   })
