@@ -2,6 +2,7 @@
 // 行程內容由 src/lib/tripStore.ts 另外存，這裡不碰 Supabase 的請求。
 const CACHE = 'shell'
 const PAGES = ['/', '/trip']
+const PICTURES = ['/cat/body.webp', '/cat/bodyw.webp', '/cat/tail.webp', '/cat/tailw.webp', '/cat/eyes.webp', '/cat/peek.webp', '/cat/peekw.webp']
 const PAGE_WAIT_MS = 4000
 
 /** 存下兩個頁面和它們用到的程式與樣式，並清掉舊版的 */
@@ -10,7 +11,7 @@ async function saveShell() {
   const pages = await Promise.all(PAGES.map((p) => fetch(p, { cache: 'no-cache' })))
   if (pages.some((r) => !r.ok || r.redirected)) return
   const html = await Promise.all(pages.map((r) => r.clone().text()))
-  const files = [...new Set(html.join().match(/\/_next\/static\/[^"'\\\s<>)]+/g) ?? [])]
+  const files = [...new Set(html.join().match(/\/_next\/static\/[^"'\\\s<>)]+/g) ?? []), ...PICTURES]
   await Promise.all(files.map(async (f) => (await cache.match(f)) || cache.add(f)))
   await Promise.all(PAGES.map((p, i) => cache.put(p, pages[i])))
   const keep = new Set([...PAGES, ...files].map((f) => new URL(f, location.origin).href))
@@ -37,5 +38,5 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url)
   if (e.request.method !== 'GET' || url.origin !== location.origin) return
   if (e.request.mode === 'navigate' && PAGES.includes(url.pathname)) e.respondWith(page(e.request, url.pathname))
-  else if (url.pathname.startsWith('/_next/static/')) e.respondWith(caches.match(e.request).then((r) => r ?? fetch(e.request)))
+  else if (url.pathname.startsWith('/_next/static/') || PICTURES.includes(url.pathname)) e.respondWith(caches.match(e.request).then((r) => r ?? fetch(e.request)))
 })

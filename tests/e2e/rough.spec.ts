@@ -121,6 +121,7 @@ test('沒有網路時也能從頭打開看過的旅程', async ({ phone }) => {
   await a.goto(tripUrl)
   await expect(card(a, '安平古堡')).toBeVisible()
   await expect(a.getByText(/離線中，現在看到的是/)).toBeVisible()
+  expect(await a.evaluate(async () => (await fetch('/cat/body.webp')).status), '貓的圖也有存').toBe(200)
   await a.goto('/')
   await a.getByRole('link', { name: /測試旅程/ }).click()
   await expect(card(a, '安平古堡')).toBeVisible()

@@ -12,7 +12,7 @@ type Props = { memberId: string; name: string; src?: string | null | undefined; 
 export function Avatar({ memberId, name, src, size = 44 }: Props) {
   const style = { width: size, height: size, background: src ? 'none' : colorOf(memberId), fontSize: size * 0.45 }
   return (
-    <span className="avatar" style={style} aria-hidden="true">
+    <span className={`avatar ${src ? 'photo' : ''}`} style={style} aria-hidden="true">
       {src ? <img src={src} alt="" width={size} height={size} /> : ([...name.trim()][0] ?? '？')}
     </span>
   )
