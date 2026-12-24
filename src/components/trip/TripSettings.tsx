@@ -3,9 +3,12 @@ import { type ReactNode, useEffect, useState } from 'react'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { DraftField } from '@/components/DraftField'
 import { PicturePicker } from '@/components/PicturePicker'
+import { RecoveryCode } from '@/components/RecoveryCode'
 import { ShareLink } from '@/components/ShareLink'
-import { deleteTrip, removeMember, rotateInvite, saveMember } from '@/lib/api'
+import { deleteTrip, newRecovery, removeMember, rotateInvite, saveMember } from '@/lib/api'
+import { codeOf } from '@/lib/apiError'
 import { errorText } from '@/lib/text'
+import type { SaveResult } from '@/lib/tripStore'
 import type { Member } from '@/lib/types'
 import { useTripContext } from './context'
 
@@ -20,6 +23,7 @@ export function TripSettings() {
   const [ask, setAsk] = useState<Ask | null>(null)
   const [newName, setNewName] = useState('')
   const [busy, setBusy] = useState(false)
+  const [recovery, setRecovery] = useState<string | null>(null)
   useEffect(() => setInvite(localStorage.getItem(inviteKey)), [inviteKey])
 
   const me = view.members.find((m) => m.id === view.me)
@@ -27,22 +31,21 @@ export function TripSettings() {
   const isOwner = me?.isOwner ?? false
   const locked = !editable || busy
 
-  async function run(work: () => Promise<unknown>) {
+  async function run(work: () => Promise<unknown>): Promise<SaveResult> {
     setBusy(true)
     try {
       await work()
       refresh()
-      return true
+      return 'saved'
     } catch (e) {
       notify(errorText(e))
-      return false
+      return codeOf(e) === 'network' ? 'retry' : 'rejected'
     } finally {
       setBusy(false)
     }
   }
 
-  async function rotate() {
-    const code = await rotateInvite(tripId)
+  function keepInvite(code: string) {
     localStorage.setItem(inviteKey, code)
     setInvite(code)
   }
@@ -52,10 +55,7 @@ export function TripSettings() {
       title: `移除${m.name}？`,
       action: '移除',
       body: <p>{m.name}會立刻看不到行程。邀請連結也會一起換新，還沒加入的家人要重新收一次連結。</p>,
-      run: async () => {
-        await removeMember(tripId, m.id)
-        await rotate()
-      },
+      run: async () => keepInvite(await removeMember(tripId, m.id)),
     })
   }
 
@@ -81,7 +81,7 @@ export function TripSettings() {
           {view.members.length < 10 && (
             <form className="add" onSubmit={async (e) => {
               e.preventDefault()
-              if (newName.trim() && (await run(() => saveMember(tripId, null, newName.trim(), null)))) setNewName('')
+              if (newName.trim() && (await run(() => saveMember(tripId, null, newName.trim(), null))) === 'saved') setNewName('')
             }}>
               <label className="field">
                 <span>新成員的名字</span>
@@ -91,11 +91,16 @@ export function TripSettings() {
             </form>
           )}
           {invite ? <ShareLink code={invite} tripName={tripName} /> : <p className="note">這支手機沒有存到邀請連結，要再邀請家人的話，請換一條新的。</p>}
+          {recovery && <RecoveryCode code={recovery} />}
           <div className="row">
             <button type="button" className="btn" disabled={locked} onClick={() => setAsk({
-              title: '換一條新的邀請連結？', action: '換新連結', run: rotate,
+              title: '換一條新的邀請連結？', action: '換新連結', run: async () => keepInvite(await rotateInvite(tripId)),
               body: <p>舊連結會立刻失效。已經加入的家人不受影響。</p>,
             })}>換新連結</button>
+            <button type="button" className="btn" disabled={locked} onClick={() => setAsk({
+              title: '換一組新的救援碼？', action: '換新救援碼', run: async () => setRecovery(await newRecovery(tripId)),
+              body: <p>找不到原本的救援碼時使用。舊的那組會立刻失效。</p>,
+            })}>換新救援碼</button>
             <button type="button" className="btn" disabled={locked} onClick={() => setAsk({
               title: `刪除「${tripName}」？`, action: '刪除旅程',
               body: <p>全家都會看不到這趟行程，而且沒辦法救回來。</p>,

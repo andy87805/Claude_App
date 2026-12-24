@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react'
 import { PicturePicker } from '@/components/PicturePicker'
+import { RecoveryCode } from '@/components/RecoveryCode'
 import { ShareLink } from '@/components/ShareLink'
 import { createTrip, getTrip, type NewTrip, saveMember } from '@/lib/api'
 import { shrinkAvatar } from '@/lib/avatar'
@@ -190,11 +191,7 @@ function Made({ trip, name }: { trip: NewTrip & { missing: string[] }; name: str
         <p>點開後選自己的名字就能一起排。拿到連結的人都能看、能改，請只傳給家人。</p>
         <ShareLink code={trip.inviteCode} tripName={name} />
       </section>
-      <section className="tile stack yellow">
-        <h2>你的救援碼</h2>
-        <p className="code" data-testid="recovery">{trip.recoveryCode}</p>
-        <p>換手機時要用，請截圖保存。這組碼只顯示這一次，家人不需要它。</p>
-      </section>
+      <RecoveryCode code={trip.recoveryCode} />
       {trip.missing.length > 0 && (
         <p className="note warn">這幾位的大頭貼沒有存到：{trip.missing.join('、')}。可以到「旅程設定」再放一次。</p>
       )}

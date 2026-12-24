@@ -15,6 +15,8 @@ export type TripEvents = {
   onChange(rev: number): void
   onOnline(memberIds: string[]): void
   onStatus(up: boolean): void
+  /** 還沒連上就失敗，不會自動重連 */
+  onFailed(): void
 }
 
 /** 訊號不好時，不要讓一個請求卡住好幾分鐘 */
@@ -26,7 +28,12 @@ function supabase(): SupabaseClient {
     global: {
       fetch: (input, init) => {
         const timeout = AbortSignal.timeout(TIMEOUT_MS)
-        return fetch(input, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout })
+        return fetch(input, {
+          ...init,
+          signal: init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout,
+          // 剛改完就關掉網頁時，仍然把修改送完
+          keepalive: String(input).endsWith('/rpc/apply_op'),
+        })
       },
     },
   })
@@ -79,8 +86,11 @@ export const joinTrip = (code: string, who: { memberId: string; recovery?: strin
     p_recovery: ('memberId' in who && who.recovery) || null,
   })
 export const rotateInvite = (tripId: string) => call<string>('rotate_invite', { p_trip: tripId })
+/** 只有建立者能用；舊的救援碼立刻失效 */
+export const newRecovery = (tripId: string) => call<string>('new_recovery', { p_trip: tripId })
+/** 回傳新的邀請碼：舊連結同時失效，被移除的人才不能再進來 */
 export const removeMember = (tripId: string, memberId: string) =>
-  call<void>('remove_member', { p_trip: tripId, p_member: memberId })
+  call<string>('remove_member', { p_trip: tripId, p_member: memberId })
 export const deleteTrip = (tripId: string) => call<void>('delete_trip', { p_trip: tripId })
 /** memberId 為 null 時新增一位；name 或 avatar 為 null 表示不變。回傳成員編號 */
 export const saveMember = (tripId: string, memberId: string | null, name: string | null, avatar: string | null) =>
@@ -112,7 +122,7 @@ export function subscribeTrip(tripId: string, me: string, events: TripEvents): (
         if (status === 'SUBSCRIBED') void c.track({})
       })
   }
-  start().catch(() => !stopped && events.onStatus(false))
+  start().catch(() => !stopped && events.onFailed())
   return () => {
     stopped = true
     if (channel) leaving = supabase().removeChannel(channel).catch(() => {})

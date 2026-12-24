@@ -14,7 +14,7 @@ class FakeServer {
   /** 每次送出前依序取用：'lost' 表示已生效但回應沒收到 */
   sendPlan: ('ok' | 'network' | 'lost' | 'gone')[] = []
   getPlan: (() => Promise<Snapshot>)[] = []
-  cb: { onChange(rev: number): void; onOnline(ids: string[]): void; onStatus(up: boolean): void } | null = null
+  cb: { onChange(rev: number): void; onOnline(ids: string[]): void; onStatus(up: boolean): void; onFailed(): void } | null = null
   announces = true
 
   apply(id: string, op: Op) {
@@ -237,10 +237,10 @@ test('被移除後狀態為 gone，快取已清除', async () => {
 test('有網路但伺服器連不上：狀態為 unavailable，仍顯示快取，恢復後自動回來', async () => {
   store.stop()
   const down = async () => Promise.reject(new ApiError('network'))
-  server.getPlan = [down, down]
+  server.getPlan = Array(6).fill(down)
   store = createTripStore('t', server.deps)
   store.start()
-  await settle()
+  await settle(3000)
   expect(store.getState().status).toBe('unavailable')
   expect(ids(store)).toEqual(['a'])
   await settle(25_000)
@@ -289,4 +289,66 @@ test('連不上時，首頁可以列出這支手機存過的旅程', () => {
   localStorage.setItem('trip:壞掉', '{')
   localStorage.setItem('invite:t', 'x')
   expect(cachedTrips(localStorage)).toEqual([{ id: 't', name: '測試旅程', startDate: '2027-02-10', endDate: '2027-02-11' }])
+})
+
+test('只有一次讀取失敗時馬上重試，不會鎖住畫面', async () => {
+  const seen = new Set<string>()
+  store.subscribe(() => seen.add(store.getState().status))
+  server.getPlan = [async () => Promise.reject(new ApiError('network'))]
+  store.refresh()
+  await settle(1000)
+  server.apply('family', add('n'))
+  await settle(1000)
+  expect([...seen]).toEqual(['live'])
+  expect(ids(store)).toEqual(['a', 'n'])
+})
+
+test('讀取卡住又失敗時，等著的重讀會立刻進行', async () => {
+  let fail!: () => void
+  server.getPlan = [() => new Promise((_, reject) => (fail = () => reject(new ApiError('network'))))]
+  store.refresh()
+  server.announces = false
+  server.apply('family', add('n'))
+  store.refresh()
+  fail()
+  await settle(1000)
+  expect(ids(store)).toEqual(['a', 'n'])
+})
+
+test('即時連線啟動失敗：之後會自己再連', async () => {
+  server.cb!.onFailed()
+  expect(server.cb).toBeNull()
+  await settle(10_000)
+  expect(server.cb).not.toBeNull()
+  server.apply('family', add('n'))
+  await settle(10)
+  expect(ids(store)).toEqual(['a', 'n'])
+})
+
+test('打開時遲遲讀不到：5 秒後說明現在看到的是存下來的行程', async () => {
+  store.stop()
+  let answer!: () => void
+  server.getPlan = [() => new Promise((r) => (answer = () => r(server.snap)))]
+  store = createTripStore('t', server.deps)
+  store.start()
+  await settle(4900)
+  expect(store.getState().status).toBe('loading')
+  await settle(200)
+  expect(store.getState().status).toBe('unavailable')
+  answer()
+  await settle(10)
+  expect(store.getState().status).toBe('live')
+})
+
+test('dispatch 回報有沒有存到', async () => {
+  const note = (text: string): Op => ({ t: 'stop.update', id: 'a', patch: { note: text } })
+  expect(await store.dispatch(note('1'))).toBe('saved')
+  server.sendPlan = ['gone']
+  expect(await store.dispatch(note('2'))).toBe('rejected')
+  server.sendPlan = ['network', 'network', 'network', 'network']
+  const both = Promise.all([store.dispatch(note('3')), store.dispatch(note('4'))])
+  await settle(7100)
+  expect(await both).toEqual(['retry', 'retry'])
+  onLine.mockReturnValue(false)
+  expect(await store.dispatch(note('5'))).toBe('retry')
 })

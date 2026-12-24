@@ -5,6 +5,9 @@ import type { Op, Snapshot } from './types'
 
 export type TripStatus = 'loading' | 'live' | 'offline' | 'gone' | 'unavailable'
 
+/** saved：存到了；retry：沒送到，可以再試；rejected：伺服器不接受（例如地點已經被刪除） */
+export type SaveResult = 'saved' | 'retry' | 'rejected'
+
 export type TripState = {
   /** 伺服器的行程，加上這支手機還沒確認的修改 */
   view: Snapshot | null
@@ -19,7 +22,7 @@ export type TripState = {
 export type TripStore = {
   start(): void
   stop(): void
-  dispatch(op: Op): void
+  dispatch(op: Op): Promise<SaveResult>
   undo(changeId: string, force?: boolean): Promise<'ok' | 'conflict' | 'failed'>
   notify(message: string): void
   clearNotice(): void
@@ -31,13 +34,17 @@ export type TripStore = {
 export type TripStoreDeps = Pick<typeof Api, 'getTrip' | 'sendOp' | 'undoChange' | 'subscribeTrip'> & { storage: Storage }
 
 /** rev：伺服器確認後的版本號，還沒確認時為 null */
-type Pending = { id: string; op: Op; rev: number | null }
+type Pending = { id: string; op: Op; rev: number | null; done(result: SaveResult): void }
 
 const RETRY_MS = [1000, 2000, 4000]
 /** 即時通知偶爾會漏，所以連上後補讀一次，平常每分鐘也讀一次 */
 const AFTER_CONNECT_MS = 5000
 const POLL_MS = 60_000
 const RECOVER_MS = 10_000
+/** 讀取失敗一兩次很常見，先重試，不要馬上鎖住畫面 */
+const READ_RETRY_MS = [300, 1500]
+/** 打開時等這麼久還讀不到，就說明現在看到的是存下來的行程 */
+const SLOW_START_MS = 5000
 
 const OFFLINE = '目前離線，連上網路後才能修改'
 const NOT_SAVED = '剛才的修改沒有存到，請再試一次'
@@ -88,6 +95,7 @@ export function createTripStore(tripId: string, deps: TripStoreDeps): TripStore 
   let unsubscribe: (() => void) | null = null
   let pollTimer: ReturnType<typeof setTimeout> | undefined
   let connectTimer: ReturnType<typeof setTimeout> | undefined
+  let slowTimer: ReturnType<typeof setTimeout> | undefined
 
   function emit(patch: Partial<TripState> = {}) {
     const view = base && pending.reduce((s, p) => applyOp(s, p.op), base)
@@ -125,6 +133,22 @@ export function createTripStore(tripId: string, deps: TripStoreDeps): TripStore 
     pollTimer = setTimeout(() => refresh(), state.status === 'live' ? POLL_MS : RECOVER_MS)
   }
 
+  const downStatus = () => (navigator.onLine ? 'unavailable' : 'offline')
+
+  /** 讀一次，沒網路以外的失敗會重試。期間又有人要求重讀時，不用等 */
+  async function read(): Promise<Snapshot> {
+    for (const wait of READ_RETRY_MS) {
+      try {
+        return await deps.getTrip(tripId)
+      } catch (e) {
+        if (codeOf(e) !== 'network' || !navigator.onLine) throw e
+        if (!readAgain) await sleep(wait)
+        readAgain = false
+      }
+    }
+    return deps.getTrip(tripId)
+  }
+
   /** 重新讀取整份行程。同時間只跑一個，期間又有要求時，結束後再讀一次 */
   async function refresh(rev?: number) {
     if (rev !== undefined) wantRev = Math.max(wantRev, rev)
@@ -137,7 +161,7 @@ export function createTripStore(tripId: string, deps: TripStoreDeps): TripStore 
       // 最多連續讀 3 次，避免版本號對不上時停不下來
       for (let i = 0; i < 3; i++) {
         readAgain = false
-        const next = await deps.getTrip(tripId)
+        const next = await read()
         if (!base || next.trip.rev >= base.trip.rev) base = next
         dropConfirmed()
         const savedAt = new Date().toISOString()
@@ -155,7 +179,7 @@ export function createTripStore(tripId: string, deps: TripStoreDeps): TripStore 
         disconnect()
         emit({ status: 'gone', savedAt: null, online: [] })
       } else {
-        emit({ status: navigator.onLine ? 'unavailable' : 'offline' })
+        emit({ status: downStatus() })
       }
     } finally {
       reading = false
@@ -177,6 +201,12 @@ export function createTripStore(tripId: string, deps: TripStoreDeps): TripStore 
         void refresh()
         connectTimer = setTimeout(() => void refresh(), AFTER_CONNECT_MS)
       },
+      onFailed: () => {
+        // 還沒開始就失敗（例如換不到新憑證），不會自己重連。下次讀取成功時再連一次
+        disconnect()
+        emit({ online: [] })
+        connectTimer = setTimeout(() => void refresh(), RECOVER_MS)
+      },
     })
   }
 
@@ -195,13 +225,16 @@ export function createTripStore(tripId: string, deps: TripStoreDeps): TripStore 
       try {
         const rev = await withRetry(() => deps.sendOp(tripId, id, op))
         pending = pending.map((p) => (p.id === id ? { ...p, rev } : p))
+        next.done('saved')
         dropConfirmed()
         if (pending.some((p) => p.id === id)) void refresh(rev)
       } catch (e) {
         const code = codeOf(e)
         // 連不上時，後面排隊的修改也送不出去，一起退回
-        pending = pending.filter((p) => (code === 'network' ? p.rev !== null : p.id !== id))
+        const failed = pending.filter((p) => (code === 'network' ? p.rev === null : p.id === id))
+        pending = pending.filter((p) => !failed.includes(p))
         emit({ notice: OP_FAILED[code] ?? NOT_SAVED })
+        failed.forEach((p) => p.done(code === 'network' ? 'retry' : 'rejected'))
         void refresh()
       }
     }
@@ -233,10 +266,12 @@ export function createTripStore(tripId: string, deps: TripStoreDeps): TripStore 
       window.addEventListener('online', onOnline)
       window.addEventListener('offline', onOffline)
       connect()
+      slowTimer = setTimeout(() => state.status === 'loading' && emit({ status: downStatus() }), SLOW_START_MS)
       void refresh()
     },
     stop() {
       running = false
+      clearTimeout(slowTimer)
       clearTimeout(pollTimer)
       document.removeEventListener('visibilitychange', onVisible)
       window.removeEventListener('online', onOnline)
@@ -244,10 +279,12 @@ export function createTripStore(tripId: string, deps: TripStoreDeps): TripStore 
       disconnect()
     },
     dispatch(op) {
-      if (!canEdit()) return
-      pending = [...pending, { id: crypto.randomUUID(), op, rev: null }]
-      emit()
-      void flush()
+      if (!canEdit()) return Promise.resolve('retry')
+      return new Promise((done) => {
+        pending = [...pending, { id: crypto.randomUUID(), op, rev: null, done }]
+        emit()
+        void flush()
+      })
     },
     async undo(changeId, force = false) {
       if (!canEdit()) return 'failed'

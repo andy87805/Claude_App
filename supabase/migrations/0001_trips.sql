@@ -102,6 +102,8 @@ create table public.changes (
   before jsonb,
   after jsonb,
   undone boolean not null default false,
+  -- 連續打字時，較早的幾筆併進最新那筆。資料列留著，重送時才認得出來
+  merged boolean not null default false,
   undo_of uuid references public.changes on delete cascade
 );
 create index on public.changes (trip_id, rev desc);
@@ -232,7 +234,7 @@ begin
           select ch.*, m.name
           from public.changes ch
           join public.members m on m.id = ch.member_id
-          where ch.trip_id = t.id
+          where ch.trip_id = t.id and not ch.merged
           order by ch.rev desc limit 50
         ) c)
     )

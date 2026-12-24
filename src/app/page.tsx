@@ -30,6 +30,7 @@ export default function Home() {
         <section className="tile">
           <h2>還沒有旅程</h2>
           <p>建立一趟，再把連結傳給家人。如果家人已經傳連結給你，直接點那條連結就能加入。</p>
+          <p>以前加入過卻看不到？可能是手機把資料清掉了。再點一次邀請連結，選自己的名字就能回來。</p>
         </section>
       ) : (
         <ul className="stack">

@@ -88,18 +88,36 @@ begin
   return v_member;
 end $$;
 
-create function public.rotate_invite(p_trip uuid) returns text
+-- 舊連結立刻失效，回傳新的邀請碼
+create function private.replace_invite(p_trip uuid) returns text
 language plpgsql security definer set search_path = '' as $$
 declare v_code text := substr(private.new_code(), 1, 32);
 begin
-  perform private.require_owner(p_trip);
   update public.invites set active = false where trip_id = p_trip;
   insert into public.invites (trip_id, code_hash) values (p_trip, private.hash(v_code));
   return v_code;
 end $$;
 
--- 保留成員資料列，修改紀錄才能繼續顯示名字
-create function public.remove_member(p_trip uuid, p_member uuid) returns void
+create function public.rotate_invite(p_trip uuid) returns text
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.require_owner(p_trip);
+  return private.replace_invite(p_trip);
+end $$;
+
+-- 救援碼弄丟時換一組，舊的失效
+create function public.new_recovery(p_trip uuid) returns text
+language plpgsql security definer set search_path = '' as $$
+declare v_code text := upper(substr(private.new_code(), 1, 16));
+begin
+  perform private.require_owner(p_trip);
+  update public.trip_recovery set code_hash = private.hash(v_code) where trip_id = p_trip;
+  return regexp_replace(v_code, '(.{4})(.{4})(.{4})(.{4})', '\1-\2-\3-\4');
+end $$;
+
+-- 保留成員資料列，修改紀錄才能繼續顯示名字。
+-- 邀請連結在同一個交易裡換新，被移除的人才不能用舊連結再進來；回傳新的邀請碼
+create function public.remove_member(p_trip uuid, p_member uuid) returns text
 language plpgsql security definer set search_path = '' as $$
 begin
   perform private.require_owner(p_trip);
@@ -109,6 +127,7 @@ begin
   if not found then raise exception 'invalid_input'; end if;
   delete from public.member_sessions where member_id = p_member;
   delete from public.member_avatars where member_id = p_member;
+  return private.replace_invite(p_trip);
 end $$;
 
 create function public.delete_trip(p_trip uuid) returns void
@@ -192,6 +211,7 @@ grant execute on function
   public.peek_invite(text),
   public.join_trip(text, uuid, text, text),
   public.rotate_invite(uuid),
+  public.new_recovery(uuid),
   public.remove_member(uuid, uuid),
   public.delete_trip(uuid),
   public.save_member(uuid, uuid, text, text),

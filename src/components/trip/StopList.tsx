@@ -1,4 +1,4 @@
-import { type KeyboardEvent, type PointerEvent, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { type KeyboardEvent, type PointerEvent as ReactPointerEvent, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { dayStops } from '@/lib/ops'
 import { rankAt } from '@/lib/rank'
 import { schedule } from '@/lib/schedule'
@@ -16,6 +16,8 @@ type Drag = {
   clientY: number
   dy: number
   to: number
+  /** 開始拖曳時網頁的高度。拖著的卡片會把網頁撐長，自動捲動不能超過原本的底 */
+  pageHeight: number
 }
 
 /** 靠近螢幕上下緣時自動捲動 */
@@ -35,6 +37,7 @@ export function StopList({ day, stops }: { day: Day; stops: Stop[] }) {
   const items = useRef(new Map<string, HTMLLIElement>())
   const grips = useRef(new Map<string, HTMLButtonElement>())
   const refocus = useRef<string | null>(null)
+  const pointerId = useRef(-1)
   const timed = schedule(day, stops, view.legs)
 
   // 用鍵盤移動後，瀏覽器會讓把手失去焦點，要放回來
@@ -62,14 +65,14 @@ export function StopList({ day, stops }: { day: Day; stops: Stop[] }) {
     move(stops[index]!.id, to)
   }
 
-  function onPointerDown(e: PointerEvent<HTMLButtonElement>, index: number) {
-    if (!editable || e.button !== 0) return
-    e.currentTarget.setPointerCapture(e.pointerId)
+  function onPointerDown(e: ReactPointerEvent, index: number) {
+    if (!editable || e.button !== 0 || held.current) return
+    pointerId.current = e.pointerId
     const boxes = stops.map((s) => {
       const box = items.current.get(s.id)!.getBoundingClientRect()
       return { id: s.id, top: box.top + scrollY, height: box.height }
     })
-    setDrag({ id: stops[index]!.id, boxes, from: index, startY: e.clientY + scrollY, clientY: e.clientY, dy: 0, to: index })
+    setDrag({ id: stops[index]!.id, boxes, from: index, startY: e.clientY + scrollY, clientY: e.clientY, dy: 0, to: index, pageHeight: document.documentElement.scrollHeight })
   }
 
   function follow(clientY: number) {
@@ -101,22 +104,44 @@ export function StopList({ day, stops }: { day: Day; stops: Stop[] }) {
     move(drag.id, before === undefined ? 0 : at === -1 ? Math.min(drag.to, rest.length) : at + 1)
   }
 
+  // 正在拖的地點被家人刪除或移到別天
+  const lost = drag !== null && !stops.some((s) => s.id === drag.id)
+  useEffect(() => {
+    if (lost) setDrag(null)
+  }, [lost])
+
   const dragging = drag !== null
+  const onDrop = useRef(drop)
+  onDrop.current = drop
   useEffect(() => {
     if (!dragging) return
     let frame = requestAnimationFrame(function tick() {
       const y = held.current?.clientY ?? innerHeight / 2
       const speed = y < EDGE ? (y - EDGE) / 6 : y > innerHeight - EDGE ? (y - innerHeight + EDGE) / 6 : 0
-      if (speed) {
+      const atBottom = scrollY + innerHeight >= (held.current?.pageHeight ?? 0)
+      if (speed && !(speed > 0 && atBottom)) {
         scrollBy(0, speed)
         follow(y)
       }
       frame = requestAnimationFrame(tick)
     })
+    // 在整個視窗上聽，因為家人的修改可能讓把手在拖曳途中被移走
+    const mine = (run: (e: PointerEvent) => void) => (e: PointerEvent) => {
+      if (e.pointerId === pointerId.current) run(e)
+    }
+    const move = mine((e) => (e.pointerType === 'mouse' && e.buttons === 0 ? setDrag(null) : follow(e.clientY)))
+    const up = mine((e) => onDrop.current(e.clientY))
+    const stop = mine(() => setDrag(null))
     const cancel = (e: globalThis.KeyboardEvent) => e.key === 'Escape' && setDrag(null)
+    addEventListener('pointermove', move)
+    addEventListener('pointerup', up)
+    addEventListener('pointercancel', stop)
     addEventListener('keydown', cancel)
     return () => {
       cancelAnimationFrame(frame)
+      removeEventListener('pointermove', move)
+      removeEventListener('pointerup', up)
+      removeEventListener('pointercancel', stop)
       removeEventListener('keydown', cancel)
     }
   }, [dragging])
@@ -147,7 +172,7 @@ export function StopList({ day, stops }: { day: Day; stops: Stop[] }) {
                 if (el) items.current.set(stop.id, el)
                 else items.current.delete(stop.id)
               }}>
-              {i > 0 && <LegRow from={stops[i - 1]!} to={stop} leg={t.leg} dayMode={day.mode} />}
+              {i > 0 && <LegRow key={`${stops[i - 1]!.id}:${stop.id}`} from={stops[i - 1]!} to={stop} leg={t.leg} dayMode={day.mode} />}
               <StopCard timed={t} open={openId === stop.id} onToggle={() => setOpenId(openId === stop.id ? null : stop.id)}
                 grip={
                   <button type="button" className="grip" disabled={!editable} aria-label={`移動${stop.name}，可以拖曳，或用上下鍵`}
@@ -156,10 +181,7 @@ export function StopList({ day, stops }: { day: Day; stops: Stop[] }) {
                       else grips.current.delete(stop.id)
                     }}
                     onKeyDown={(e) => onKey(e, i)}
-                    onPointerDown={(e) => onPointerDown(e, i)}
-                    onPointerMove={(e) => follow(e.clientY)}
-                    onPointerUp={(e) => drop(e.clientY)}
-                    onPointerCancel={() => setDrag(null)}>
+                    onPointerDown={(e) => onPointerDown(e, i)}>
                     <span aria-hidden="true">⠿</span>
                   </button>
                 } />

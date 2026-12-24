@@ -76,6 +76,33 @@ test('紀錄分得出換順序和移到別天', async () => {
   expect((await get()).changes.map((c) => c.sameDay)).toEqual([false, true, false])
 })
 
+test('同一個人連續打同一格，合併成一筆，復原會回到打字前', async () => {
+  const { get, send, undo, a, b, day1, day2 } = await setup()
+  const x = add(day1, '安平古堡', 'a0')
+  await send(x)
+  const note = (text: string) => ({ t: 'stop.update', id: x.stop.id, patch: { note: text } })
+  const first = randomUUID()
+  const rev = await send(note('帶'), a, first)
+  await send(note('帶傘'))
+  await send({ t: 'day.update', id: day2, patch: { city: '台南' } }, b) // 家人改別的地方，不影響合併
+  await send(note('帶傘和水'))
+  expect(await send(note('帶'), a, first)).toBe(rev) // 被合併的那筆重送，仍然只算一次
+  let s = await get()
+  expect(s.stops[0]!.note).toBe('帶傘和水')
+  expect(s.changes.map((c) => [c.op.t, c.memberName])).toEqual([['stop.update', '甲'], ['day.update', '乙'], ['stop.add', '甲']])
+  await undo(s.changes[0]!.id)
+  s = await get()
+  expect(s.stops[0]!.note).toBe('')
+
+  // 復原之後、換人改、改別的欄位，都要分開記
+  await send(note('一'))
+  await send(note('二'), b)
+  await send(note('三'))
+  await send({ t: 'stop.update', id: x.stop.id, patch: { stayMin: 30 } })
+  await send({ t: 'stop.update', id: x.stop.id, patch: { stayMin: 90 } })
+  expect((await get()).changes).toHaveLength(4 + 5)
+})
+
 test('兩人同時改不同欄位，都保留', async () => {
   const { a, b, get, send, day1 } = await setup()
   const x = add(day1, '安平古堡', 'a0')

@@ -148,6 +148,7 @@ declare
   v_me uuid := private.require_member(p_trip);
   v_rev bigint;
   v record;
+  v_last public.changes;
 begin
   if p_id is null or jsonb_typeof(p_op) is distinct from 'object' then raise exception 'invalid_input'; end if;
   perform 1 from public.trips where id = p_trip for update;
@@ -157,6 +158,24 @@ begin
 
   v := private.run_op(p_trip, p_op);
   v_rev := private.bump(p_trip);
+
+  -- 打字會自動存很多次。同一個人 5 分鐘內接著改同一格文字，就合併成一筆，復原時回到打字前
+  if p_undo_of is null and p_op ->> 't' in ('stop.update', 'day.update')
+    and (select count(*) = 1 and bool_and(k in ('name', 'note', 'title', 'city')) from jsonb_object_keys(p_op -> 'patch') k)
+  then
+    select * into v_last from public.changes
+    where trip_id = p_trip and not merged and op ->> 't' = p_op ->> 't' and op -> 'id' = p_op -> 'id'
+      and after ?| array(select jsonb_object_keys(p_op -> 'patch'))
+    order by rev desc limit 1;
+    if v_last.member_id = v_me and not v_last.undone and v_last.undo_of is null
+      and v_last.at > now() - interval '5 minutes' and v_last.after = v.before
+    then
+      update public.changes set merged = true where id = v_last.id;
+      v.before := v_last.before;
+      v.label := v_last.label;
+    end if;
+  end if;
+
   insert into public.changes (id, trip_id, rev, member_id, op, label, before, after, undo_of)
   values (p_id, p_trip, v_rev, v_me, p_op, v.label, v.before, v.after, p_undo_of);
   return v_rev;

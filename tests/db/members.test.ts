@@ -64,6 +64,15 @@ test('冒用建立者要救援碼', async () => {
   expect((await get(x)).me).toBe(owner.id)
 })
 
+test('建立者可以換一組新的救援碼，舊的失效', async () => {
+  const { a, tripId, inviteCode, recoveryCode, owner } = await setup()
+  const fresh = await call<string>(a, 'new_recovery', { p_trip: tripId })
+  expect(fresh).toMatch(/^([0-9A-Z]{4}-){3}[0-9A-Z]{4}$/)
+  const x = await newUser()
+  await expect(join(x, inviteCode, { member: owner.id, recovery: recoveryCode })).rejects.toThrow('recovery_invalid')
+  expect(await join(x, inviteCode, { member: owner.id, recovery: fresh })).toBe(owner.id)
+})
+
 test('換新連結後舊的失效，已加入的人不受影響', async () => {
   const { a, tripId, inviteCode, yi, get } = await setup()
   const b = await newUser()
@@ -81,11 +90,13 @@ test('被移除的人立刻讀不到，也不出現在名單', async () => {
   const { a, tripId, inviteCode, owner, yi, get } = await setup()
   const b = await newUser()
   await join(b, inviteCode, { member: yi.id })
-  await call(a, 'remove_member', { p_trip: tripId, p_member: yi.id })
+  const fresh = await call<string>(a, 'remove_member', { p_trip: tripId, p_member: yi.id })
   await expect(get(b)).rejects.toThrow('not_member')
   expect((await get()).members.map((m) => m.name)).toEqual(['甲', '丙'])
-  expect((await call(await newUser(), 'peek_invite', { p_code: inviteCode })).members).toHaveLength(2)
-  await expect(join(await newUser(), inviteCode, { member: yi.id })).rejects.toThrow('invalid_input')
+  // 連結同時換新，被移除的人不能用舊連結再進來
+  await expect(join(b, inviteCode, { name: '又是乙' })).rejects.toThrow('invite_invalid')
+  expect((await call(await newUser(), 'peek_invite', { p_code: fresh })).members).toHaveLength(2)
+  await expect(join(await newUser(), fresh, { member: yi.id })).rejects.toThrow('invalid_input')
   await expect(call(a, 'remove_member', { p_trip: tripId, p_member: owner.id })).rejects.toThrow('invalid_input')
 })
 
@@ -95,6 +106,7 @@ test('非建立者不能換連結、移除別人、刪除旅程、改別人的�
   await join(b, inviteCode, { member: yi.id })
   const denied: [string, object][] = [
     ['rotate_invite', {}],
+    ['new_recovery', {}],
     ['remove_member', { p_member: bing.id }],
     ['delete_trip', {}],
     ['save_member', { p_member: bing.id, p_name: 'x', p_avatar: null }],

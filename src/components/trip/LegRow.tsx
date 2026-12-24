@@ -19,11 +19,11 @@ export function LegRow({ from, to, leg, dayMode }: Props) {
     dispatch({ t: 'leg.set', fromStop: from.id, toStop: to.id, mode, minutes, ...next })
 
   const finish = () => {
-    if (draft === null) return
+    if (draft === null || !editable) return // 離線時先留著，恢復後再按完成
     setDraft(null)
     const text = draft.trim()
     const next = text === '' ? null : Math.min(1440, Number(text))
-    if (editable && next !== minutes && (next === null || Number.isInteger(next))) save({ minutes: next })
+    if (next !== minutes && (next === null || Number.isInteger(next))) save({ minutes: next })
   }
 
   return (

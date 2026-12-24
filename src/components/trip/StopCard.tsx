@@ -1,5 +1,6 @@
 import { type ReactNode, useId } from 'react'
 import { DraftField } from '@/components/DraftField'
+import { draftKey } from '@/lib/drafts'
 import { placeUrl } from '@/lib/gmaps'
 import { rankAt } from '@/lib/rank'
 import { dayStops } from '@/lib/ops'
@@ -72,8 +73,8 @@ function Details({ id, timed: { stop, arrive, leave } }: { id: string; timed: Ti
       {stop.fixedMin !== null && (
         <button type="button" className="btn" disabled={!editable} onClick={() => update({ fixedMin: null })}>取消固定時間</button>
       )}
-      <DraftField label="名稱" required value={stop.name} maxLength={40} disabled={!editable} onCommit={(name) => update({ name })} />
-      <DraftField label="備註" multiline value={stop.note} maxLength={500} disabled={!editable} placeholder="例如：記得帶傘、要先訂位"
+      <DraftField label="名稱" required value={stop.name} maxLength={40} draftKey={draftKey(view.trip.id, 'stop', stop.id, 'name')} disabled={!editable} onCommit={(name) => update({ name })} />
+      <DraftField label="備註" multiline value={stop.note} maxLength={500} draftKey={draftKey(view.trip.id, 'stop', stop.id, 'note')} disabled={!editable} placeholder="例如：記得帶傘、要先訂位"
         onCommit={(note) => update({ note })} />
       <div className="pair">
         <label className="field">

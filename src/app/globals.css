@@ -106,6 +106,7 @@ button { background: none; border: 0; padding: 0; cursor: pointer; touch-action:
 .details dd { margin: 0; font-size: 23px; font-weight: 900; line-height: 1.3; font-variant-numeric: tabular-nums; }
 
 .leg { display: flex; align-items: center; gap: 6px; margin-left: 22px; padding: 6px 0 6px 14px; border-left: 3px dotted #9aa1b1; font-size: 15px; font-weight: 700; }
+.leg select, .minutes input { font-size: 16px; }
 .leg select, .chip, .minutes input { min-height: 44px; border: 0; border-radius: 12px; background: #fff; padding: 4px 10px; }
 .chip { display: inline-grid; place-items: center; color: inherit; text-decoration: none; font-weight: 800; }
 .minutes { display: flex; align-items: center; gap: 6px; }
@@ -133,3 +134,5 @@ button { background: none; border: 0; padding: 0; cursor: pointer; touch-action:
 .add button { flex: none; }
 .confirm { width: min(400px, calc(100vw - 32px)); padding: 20px; border: 0; border-radius: 24px; color: inherit; }
 .confirm::backdrop { background: rgb(20 22 29 / .5); }
+
+.conflict { display: grid; gap: 8px; padding: 12px; border-radius: 14px; background: var(--ye); color: var(--ink); }
