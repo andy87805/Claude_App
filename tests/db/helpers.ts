@@ -12,6 +12,9 @@ export async function newUser(): Promise<SupabaseClient> {
   return client
 }
 
+/** 沒有登入的人 */
+export const anon = () => createClient(env.url, env.key, { auth: { persistSession: false } })
+
 export type NewTrip = { tripId: string; inviteCode: string; recoveryCode: string }
 
 export async function newTrip(user: SupabaseClient, others: string[] = []): Promise<NewTrip> {

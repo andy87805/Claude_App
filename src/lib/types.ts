@@ -12,6 +12,8 @@ export type Stop = {
   fixedMin: number | null
   sticker: string
   note: string
+  /** 蓋過章了。舊版存在手機裡的行程沒有這一欄 */
+  stamped?: boolean
   deleted: boolean
 }
 
@@ -19,7 +21,10 @@ export type Leg = { fromStop: string; toStop: string; mode: Mode; minutes: numbe
 
 export type Member = { id: string; name: string; isOwner: boolean; joined: boolean; avatarRev: number }
 
-export type StopPatch = Partial<Pick<Stop, 'name' | 'placeId' | 'stayMin' | 'fixedMin' | 'sticker' | 'note'>>
+/** 打包清單的一樣東西 */
+export type PackItem = { id: string; memberId: string; name: string; done: boolean }
+
+export type StopPatch = Partial<Pick<Stop, 'name' | 'placeId' | 'stayMin' | 'fixedMin' | 'sticker' | 'note' | 'stamped'>>
 export type DayPatch = Partial<Pick<Day, 'title' | 'city' | 'startMin' | 'mode'>>
 
 export type Op =
@@ -30,6 +35,10 @@ export type Op =
   | { t: 'stop.restore'; id: string }
   | { t: 'day.update'; id: string; patch: DayPatch }
   | { t: 'leg.set'; fromStop: string; toStop: string; mode: Mode; minutes: number | null }
+  // 打包：只能改自己的清單，不會出現在「最近修改」
+  | { t: 'pack.add'; id: string; name: string }
+  | { t: 'pack.set'; id: string; done: boolean }
+  | { t: 'pack.remove'; id: string }
 
 export type Change = {
   id: string
@@ -56,6 +65,8 @@ export type Snapshot = {
   stops: Stop[]
   legs: Leg[]
   members: Member[]
+  /** 依加入順序。舊版存在手機裡的行程沒有這一欄 */
+  packs?: PackItem[]
   /** 新到舊，最多 50 筆 */
   changes: Change[]
 }

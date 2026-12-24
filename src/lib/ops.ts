@@ -17,7 +17,7 @@ export function applyOp(s: Snapshot, op: Op): Snapshot {
 
   switch (op.t) {
     case 'stop.add':
-      return s.stops.some((x) => x.id === op.stop.id) ? s : { ...s, stops: [...s.stops, { ...op.stop, deleted: false }] }
+      return s.stops.some((x) => x.id === op.stop.id) ? s : { ...s, stops: [...s.stops, { ...op.stop, stamped: false, deleted: false }] }
     case 'stop.update':
       return alive(op.id) ? editStop(op.id, op.patch) : s
     case 'stop.move':

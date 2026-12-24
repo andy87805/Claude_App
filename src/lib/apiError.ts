@@ -1,6 +1,6 @@
 const CODES = [
   'not_member', 'not_owner', 'invite_invalid', 'recovery_required', 'recovery_invalid',
-  'trip_full', 'invalid_input', 'gone', 'undo_conflict',
+  'trip_full', 'invalid_input', 'gone', 'undo_conflict', 'not_yours',
 ] as const
 
 /** network：連不上或伺服器暫時沒回應，可以重試 */
