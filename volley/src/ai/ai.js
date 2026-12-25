@@ -11,8 +11,8 @@ import { distXZ } from '../sim/vec.js';
 export const DIFFICULTY = {
   // reaction 反應時間、aimError 瞄準誤差、perfectChance 站位剛好的機率、power 扣球蓄力、bam 跳出 BAM 的機率、trick 用前壓或彎球的機率、jumpServe 跳發的機率、dive 跑不到時會去撲的機率（撲救很有力，太常撲來回會長到不合理）
   easy: { reaction: 0.52, aimError: 1.5, perfectChance: 0.15, power: 0.45, bam: 0, trick: 0, jumpServe: 0.2, block: 0.3, dive: 0.3 },
-  normal: { reaction: 0.4, aimError: 0.8, perfectChance: 0.35, power: 0.7, bam: 0.08, trick: 0.25, jumpServe: 0.7, block: 0.65, dive: 0.45 },
-  hard: { reaction: 0.32, aimError: 0.3, perfectChance: 0.6, power: 0.95, bam: 0.25, trick: 0.5, jumpServe: 1, block: 0.95, dive: 0.4 },
+  normal: { reaction: 0.4, aimError: 0.8, perfectChance: 0.35, power: 0.7, bam: 0.08, trick: 0.25, jumpServe: 0.7, block: 0.65, dive: 0.4 },
+  hard: { reaction: 0.32, aimError: 0.3, perfectChance: 0.6, power: 0.95, bam: 0.25, trick: 0.5, jumpServe: 1, block: 0.95, dive: 0.3 },
 };
 
 const V0 = jumpSpeed(JUMP_HEIGHT[1]);

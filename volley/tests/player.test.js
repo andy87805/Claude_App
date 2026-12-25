@@ -75,22 +75,26 @@ test('魚躍 → 倒地 → 恢復', () => {
   const p = make();
   stepPlayer(p, cmd({ move: { x: 1, z: 0 }, dive: true }), FIXED_DT);
   assert.equal(p.state, 'dive');
-  run(p, cmd({ move: { x: 0, z: 1 } }), 0.5);
+  run(p, cmd({ move: { x: 0, z: 1 } }), 0.6);
   assert.equal(p.state, 'down');
   run(p, cmd(), 1.0);
   assert.notEqual(p.state, 'down');
 });
 
-test('撲倒跟原作一樣：前 0.13 秒平均約 9.8 m/s，0.5 秒停住，共滑約 2.8 公尺，球遠球近都一樣', () => {
+test('撲倒和翻滾跟原作一樣：都一開始就用全力；撲倒 0.55 秒滑約 3.8 公尺停住，翻滾滑約 4.2 公尺、停住時就站好了', () => {
   const slide = (target) => {
-    const p = make({ pos: { x: -8, y: 0, z: 0 } }), d = [];
+    const p = make({ pos: { x: -8, y: 0, z: 0 } }), d = [], far = () => Math.hypot(p.pos.x + 8, p.pos.z);
     stepPlayer(p, cmd({ dive: true, move: { x: 1, z: 0 } }), FIXED_DT, target);
-    for (d.push(p.pos.x + 8); p.state === 'dive' || p.state === 'down'; d.push(p.pos.x + 8)) stepPlayer(p, cmd(), FIXED_DT);
+    for (d.push(far()); p.state === 'dive' || p.state === 'down'; d.push(far())) stepPlayer(p, cmd(), FIXED_DT);
     return { early: d[7] / (8 * FIXED_DT), total: d.at(-1), stop: d.findIndex((x) => x > d.at(-1) - 0.001) * FIXED_DT, up: d.length * FIXED_DT };
   };
   for (const target of [null, { x: -7, z: 0 }, { x: -4, z: 0 }]) {
     const s = slide(target);
-    assert.ok(Math.abs(s.early - 9.8) < 0.6 && Math.abs(s.total - 2.8) < 0.15 && Math.abs(s.stop - 0.5) < 0.05 && Math.abs(s.up - 1.05) < 0.06, JSON.stringify(s));
+    assert.ok(Math.abs(s.early - 12.2) < 0.6 && Math.abs(s.total - 3.8) < 0.15 && Math.abs(s.stop - 0.55) < 0.05 && Math.abs(s.up - 1.05) < 0.06, JSON.stringify(s));
+  }
+  for (const z of [1, 2]) { // 球在身體側邊
+    const s = slide({ x: -8, z });
+    assert.ok(Math.abs(s.early - 11.6) < 0.6 && Math.abs(s.total - 4.2) < 0.15 && Math.abs(s.up - 0.67) < 0.05, JSON.stringify(s));
   }
 });
 
@@ -153,7 +157,7 @@ test('撲進網子會撞暈；衝刺起跳撞上去、滑到網前就停下來�
   assert.equal(hit(-0.7, { dive: true }), true);
   assert.equal(hit(-0.7, { jump: true }), false);
   assert.equal(hit(-2.2, { dive: true }), true);
-  assert.equal(hit(-3.6, { dive: true }), false);
+  assert.equal(hit(-4.6, { dive: true }), false);
 });
 
 test('跳躍的滯空時間與原作一致：滿跳約 1.1 秒、輕點短一些，而且空中不回體力', () => {

@@ -52,7 +52,7 @@ async function shoot(name) {
       Object.assign(m.ball.pos, ball); m.ball.vel = vel ?? { x: 0, y: 0, z: 0 };
       if (hit) p.spikeReady = { charge: 1, left: 0.2 };
       if (block) { p.blockTime = 0; m.time += 0.01; window.dispatchEvent(new MouseEvent('mousemove', { clientX: innerWidth / 2, clientY: innerHeight * 0.35 })); document.getElementById('game').dispatchEvent(new MouseEvent('mousedown', { button: 2, clientX: innerWidth / 2, clientY: innerHeight * 0.35 })); }
-      if (dive) { p.state = 'dive'; p.stateTime = 0; p.vel.x = 12; p.downTime = 0.55; p.facing = 0; }
+      if (dive) { p.state = 'dive'; p.stateTime = 0; p.vel.x = 15; p.downTime = 0.5; p.facing = 0; }
     }, s.stage);
     await page.evaluate((n) => new Promise((done) => {
       window.__volleyStep = 1 / 30;

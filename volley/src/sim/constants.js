@@ -56,13 +56,14 @@ export const SPRINT_RECOVER = 15;
 export const DIVE_COST = 50; // 官方公告：魚躍用掉一半體力
 
 // 魚躍與倒地
-// 量測：四次撲倒的軌跡一起擬合（初速 11.9～13.2、衰減 3.5～4.2、0.49～0.53 秒停住、滑 2.7～3.1 公尺）；不管球遠近都一樣用力
-export const DIVE_SPEED = 12, DIVE_DRAG = 3.7;
-export const DIVE_TIME = 0.5; // 量測：滑行加起身共約 1.05 秒
-export const DOWN_TIME = 0.55;
-export const ROLL_SPEED = [2.4, 6.2], ROLL_DRAG = 1.6; // 估計：翻滾依球的遠近，沒有量過移動速度
+// 量測：兩支影片共四次撲倒一起擬合（初速 13.9～15.7、衰減 2.8～3.4、0.50～0.57 秒停住、滑 3.7～3.9 公尺）；不管球遠近都一樣用力
+export const DIVE_SPEED = 15, DIVE_DRAG = 3.3;
+export const DIVE_TIME = 0.55; // 量測：滑行加起身共約 1.05 秒
+export const DOWN_TIME = 0.5;
+// 量測：兩次翻滾一起擬合（初速 13.3～14.5、衰減 2.8～3.0、滑約 0.67 秒、4.1～4.3 公尺）；和撲倒同樣用力，但邊滾邊站起來，一路滑到站好
+export const ROLL_SPEED = 14, ROLL_DRAG = 2.9;
 export const ROLL_RANGE = 2.3, ROLL_SIDE = 0.7; // 量測：往身體側邊撲、球又不遠就是翻滾；往正面撲一定是撲倒
-export const ROLL_TIME = 0.35, ROLL_UP = 0.25; // 量測：翻滾一圈站起來共 0.6 秒
+export const ROLL_TIME = 0.35, ROLL_UP = 0.3; // 量測：翻滾一圈站起來共約 0.67 秒
 export const GROGGY_TIME = STAMINA_LOW / GROGGY_REGEN + 0.05; // 量測：體力不夠還硬撲，約 4 秒起不來
 export const CONCUSS_TIME = 1.2; // 量測（一筆）：被撞倒 1.0 秒後開始起身，1.3 秒站穩；撲進網子撞暈用同一個值
 export const KNOCK_SLIDE = 2.5, KNOCK_DRAG = 3; // 量測（粗略）：被撞倒的人會往後滑約 0.8 公尺

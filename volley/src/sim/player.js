@@ -70,7 +70,7 @@ function takeOff(p) {
 /** 撲倒 t 秒後滑了多遠 */
 export const diveSlide = (t) => DIVE_SPEED / DIVE_DRAG * (1 - Math.exp(-DIVE_DRAG * Math.min(t, DIVE_TIME)));
 
-/** 魚躍：往 target 撲過去；球在身體側邊不遠處是翻滾，在正面是撲倒，撲倒一律用全力。體力不夠也撲得出去，但撲得近而且會累倒 */
+/** 魚躍：往 target 撲過去；球在身體側邊不遠處是翻滾，在正面是撲倒，兩種都一律用全力。體力不夠也撲得出去，但撲得近而且會累倒 */
 function startDive(p, target, cmd) {
   const enough = p.stamina >= DIVE_COST;
   const strength = 0.55 + 0.45 * Math.min(1, p.stamina / DIVE_COST);
@@ -82,7 +82,7 @@ function startDive(p, target, cmd) {
   const side = Math.abs(Math.sin(Math.atan2(dz, dx) - p.facing));
   p.roll = enough && !!target && dist < ROLL_RANGE && side > ROLL_SIDE;
   p.downTime = !enough ? GROGGY_TIME : p.roll ? ROLL_UP : DOWN_TIME;
-  const sp = (p.roll ? clamp((dist - 0.3) / 0.3, ROLL_SPEED[0], ROLL_SPEED[1]) : DIVE_SPEED) * strength;
+  const sp = (p.roll ? ROLL_SPEED : DIVE_SPEED) * strength;
   p.vel.x = (dx / l) * sp; p.vel.z = (dz / l) * sp;
   if (dist > 0.05) p.facing = Math.atan2(dz, dx);
   p.jumpHold = 0;
@@ -100,9 +100,10 @@ export function stepPlayer(p, cmd, dt, diveTarget = null) {
   if (p.state === 'dive') {
     const keep = Math.exp(-(p.roll ? ROLL_DRAG : DIVE_DRAG) * dt);
     p.vel.x *= keep; p.vel.z *= keep;
-    if (p.stateTime >= (p.roll ? ROLL_TIME : DIVE_TIME)) { setState(p, 'down'); p.vel.x = 0; p.vel.z = 0; }
+    if (p.stateTime >= (p.roll ? ROLL_TIME : DIVE_TIME)) { setState(p, 'down'); if (!p.roll) { p.vel.x = 0; p.vel.z = 0; } } // 翻滾會一路滑到站起來
   } else if (p.state === 'down') {
-    p.vel.x *= 1 - KNOCK_DRAG * dt; p.vel.z *= 1 - KNOCK_DRAG * dt;
+    const keep = p.roll ? Math.exp(-ROLL_DRAG * dt) : 1 - KNOCK_DRAG * dt;
+    p.vel.x *= keep; p.vel.z *= keep;
     if (p.groggy) p.stamina += GROGGY_REGEN * dt;
     if (p.stateTime >= p.downTime) { setState(p, 'idle'); p.knocked = p.groggy = p.roll = false; }
   } else if (p.onGround) {
