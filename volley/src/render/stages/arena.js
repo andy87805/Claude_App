@@ -4,7 +4,7 @@ import { abs, attribute, float, fract, max, mix, positionWorld, smoothstep, step
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Solid, rgb, random, canvasTexture, courtLines, floorMesh, shadowCatcher, glowQuad, glowMesh, buildCrowd, buildConfetti, drawMark } from './kit.js';
 
-const X = 19.7, Z = 11, CUT_Z = 6.4, CUT_X = 16.2; // 看板圍成的八角形
+const X = 27.5, Z = 15.6, CUT_Z = 9.7, CUT_X = 21, BOARD = 1.3; // 看板圍成的八角形與高度，從原作畫面用球場線量的
 const L = Math.hypot(Z - CUT_Z, X - CUT_X), NX = (Z - CUT_Z) / L, NZ = (X - CUT_X) / L, NC = X * NX + CUT_Z * NZ;
 
 /** 往外推 d 的八角形，八個角順時針 */
@@ -14,8 +14,8 @@ function ring(d) {
 }
 
 const DECKS = [
-  { rows: 9, d0: 1.6, y0: 0.9, depth: 0.95, rise: 0.56 },
-  { rows: 7, d0: 11.6, y0: 8.3, depth: 0.95, rise: 0.68 },
+  { rows: 9, d0: 1.6, y0: 1.2, depth: 0.95, rise: 0.56 },
+  { rows: 7, d0: 11.6, y0: 8.6, depth: 0.95, rise: 0.68 },
 ];
 const ROOF = 17.5;
 
@@ -42,8 +42,8 @@ export function buildArenaStage(quality) {
       s.quad([a[i][0], y0, a[i][1]], [a[j][0], y0, a[j][1]], [b[j][0], y1, b[j][1]], [b[i][0], y1, b[i][1]], color, opt);
     }
   };
-  wall(0.35, 0, 0.35, 0.95, '#101113', { flat: true });
-  wall(0.35, 0.95, 1.6, 0.95, '#17181b', { flat: true });
+  wall(0.35, 0, 0.35, BOARD - 0.05, '#101113', { flat: true });
+  wall(0.35, BOARD - 0.05, 1.6, BOARD - 0.05, '#17181b', { flat: true });
   const seats = [];
   const rnd = random(11);
   for (const [k, D] of DECKS.entries()) {
@@ -77,15 +77,15 @@ export function buildArenaStage(quality) {
     s.quad([x, ROOF - 0.02, z], [x + 3.2, ROOF - 0.02, z], [x + 3.2, ROOF - 0.02, z + 1.4], [x, ROOF - 0.02, z + 1.4], '#626571', { flat: true });
   }
   const BEAM = '#23252b';
-  for (let x = -36; x <= 36; x += 8) {
+  for (let x = -44; x <= 44; x += 8) {
     s.box(x, ROOF - 0.35, 0, 0.32, 0.32, RZ * 2, BEAM, { flat: true });
     s.box(x, ROOF - 2.0, 0, 0.24, 0.24, RZ * 2, BEAM, { flat: true });
-    for (let z = -28; z < 28; z += 4) {
+    for (let z = -32; z < 32; z += 4) {
       s.rod([x, ROOF - 2, z], [x, ROOF - 0.35, z + 2], 0.05, BEAM, 4);
       s.rod([x, ROOF - 0.35, z + 2], [x, ROOF - 2, z + 4], 0.05, BEAM, 4);
     }
   }
-  for (let z = -28; z <= 28; z += 7) s.box(0, ROOF - 0.7, z, RX * 2, 0.22, 0.22, BEAM, { flat: true });
+  for (let z = -28; z <= 28; z += 8) s.box(0, ROOF - 0.7, z, RX * 2, 0.22, 0.22, BEAM, { flat: true });
   root.add(s.mesh());
 
   // 圍板：綠底、上下白線、每一段置中的字樣
@@ -96,17 +96,17 @@ export function buildArenaStage(quality) {
   });
   const boards = [], glow = [], base = ring(0);
   for (let i = 0; i < 8; i++) {
-    const [x0, z0] = base[i], [x1, z1] = base[(i + 1) % 8], len = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.round(len / 6.4));
+    const [x0, z0] = base[i], [x1, z1] = base[(i + 1) % 8], len = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.round(len / (6.4 * BOARD)));
     for (let k = 0; k < n; k++) {
       const at = (u) => [x0 + (x1 - x0) * u, z0 + (z1 - z0) * u];
       const [ax0, az0] = at(k / n), [ax1, az1] = at((k + 1) / n);
       const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute([ax0, 0, az0, ax1, 0, az1, ax1, 1, az1, ax0, 1, az0], 3));
+      g.setAttribute('position', new THREE.Float32BufferAttribute([ax0, 0, az0, ax1, 0, az1, ax1, BOARD, az1, ax0, BOARD, az0], 3));
       g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
       g.setIndex([0, 1, 2, 0, 2, 3]);
       boards.push(g);
     }
-    glow.push(glowQuad([x0, 1, z0], [x1, 1, z1], [x1, 1.9, z1], [x0, 1.9, z0], '#4fb473', 0.4));
+    glow.push(glowQuad([x0, BOARD, z0], [x1, BOARD, z1], [x1, BOARD + 0.9, z1], [x0, BOARD + 0.9, z0], '#4fb473', 0.4));
   }
   const boardMat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
   boardMat.colorNode = vec4(texture(boardTex).rgb, 1);
@@ -126,7 +126,7 @@ export function buildArenaStage(quality) {
   const RY = top0 + 0.35, rd = out0 + 0.1;
   for (const k of [-1, 1]) {
     ribbon(k * (X + rd), k * -13, k * (X + rd), k * 13, RY);
-    ribbon(k * 13, k * (Z + rd), k * -13, k * (Z + rd), RY);
+    ribbon(k * 18, k * (Z + rd), k * -18, k * (Z + rd), RY);
   }
   const ribMat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
   const u = uv(), tip = abs(u.y.sub(0.5)).mul(0.7), cell = fract(u.x.add(tip).sub(time.mul(0.35)).div(1.35));
@@ -158,8 +158,8 @@ export function buildArenaStage(quality) {
 
   // 一串一串的吊燈
   const bulbs = [];
-  for (const z of [-5.5, 5.5]) for (let x = -20; x <= 20; x += 2.2) bulbs.push([x, ROOF - 2.3, z]);
-  for (const x of [-13, 13]) for (let z = -4.4; z <= 4.4; z += 1.5) bulbs.push([x, ROOF - 2.3, z]);
+  for (const z of [-7.5, 7.5]) for (let x = -27; x <= 27; x += 2.7) bulbs.push([x, ROOF - 2.3, z]);
+  for (const x of [-18, 18]) for (let z = -6; z <= 6; z += 2) bulbs.push([x, ROOF - 2.3, z]);
   const lamp = new THREE.InstancedMesh(new THREE.SphereGeometry(0.17, 8, 6), new THREE.MeshBasicMaterial({ color: '#ffffff' }), bulbs.length);
   const halo = new THREE.InstancedMesh(new THREE.PlaneGeometry(2.6, 2.6).rotateX(Math.PI / 2), null, bulbs.length);
   const haloMat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
@@ -170,7 +170,7 @@ export function buildArenaStage(quality) {
   root.add(lamp, halo);
 
   const crowd = buildCrowd(seats, { light: 0.055, simple: true });
-  const confetti = buildConfetti(Math.round(800 * quality.crowd), [44, 15, 30]);
+  const confetti = buildConfetti(Math.round(1100 * quality.crowd), [56, 15, 36]);
   root.add(crowd.mesh, confetti);
   return { root, crowd, festive: [crowd.mesh, confetti], net: { post: '#3f78e0', postTop: '#cfe0ee' }, background: '#141518' };
 }

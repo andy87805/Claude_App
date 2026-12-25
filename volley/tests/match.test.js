@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createMatch, stepMatch, takeEvents, advanceFixed } from '../src/sim/match.js';
-import { FIXED_DT, SERVE_ZONE, COURT_HALF_LEN, HIT_STOP } from '../src/sim/constants.js';
+import { FIXED_DT, SERVE_ZONE, COURT_HALF_LEN, HIT_STOP, BLOCK_STOP } from '../src/sim/constants.js';
 import { cmd, underhand } from './helpers.js';
 
 const cfg = (over = {}) => ({ mode: '1v1', difficulty: 'normal', format: 'quick', humanTeam: null, seed: 7, ...over });
@@ -80,7 +80,7 @@ test('只有站在發球區裡才能拋球', () => {
   while (m.phase !== 'serving') stepMatch(m, {}, FIXED_DT);
   const s = m.players.find((p) => p.id === m.serverId);
   const toss = () => { for (let i = 0; i < 30; i++) stepMatch(m, { [s.id]: cmd({ hitHeld: i < 20, aim: { x: 5, z: 0 } }) }, FIXED_DT); };
-  s.pos.x = -(COURT_HALF_LEN + SERVE_ZONE + 0.3);
+  s.pos.x = -(COURT_HALF_LEN + SERVE_ZONE.x + 0.3);
   toss();
   assert.equal(m.phase, 'serving', '太後面');
   s.pos.x = -8.5;
@@ -239,6 +239,36 @@ test('攔網：舉手面對扣球會攔回去，沒舉手就過去', () => {
   };
   assert.equal(run(false), undefined);
   assert.deepEqual([run(true).kind, run(true).result], ['block', 'stuff']);
+});
+
+test('攔網按一下就舉到落地；手往一邊移了就固定；碰到球會定格', () => {
+  const m = rallyState((mm) => {
+    Object.assign(mm.ball, { pos: { x: 3, y: 2.3, z: 0 }, vel: { x: -15, y: 0.2, z: 0 } });
+    Object.assign(mm.rally, { possession: 1, touches: 3, lastToucherId: 't1p0', lastTeam: 1 });
+  });
+  const p = m.players[0];
+  Object.assign(p, { pos: { x: -0.4, y: 1, z: 0 }, vel: { x: 0, y: 2, z: 0 }, onGround: false, state: 'jump' });
+  takeEvents(m);
+  const aim = { x: 5, z: 0 };
+  stepMatch(m, { t0p0: cmd({ diveHeld: true, move: { x: 0, z: 1 }, aim }) }, FIXED_DT);
+  for (let i = 0; i < 6; i++) stepMatch(m, { t0p0: cmd({ move: { x: 0, z: -1 }, aim }) }, FIXED_DT);
+  assert.ok(p.blockTime > 0 && p.blockShift > 0.3, `${p.blockTime} ${p.blockShift}`);
+  for (let i = 0; i < 30 && !m.hitStop; i++) stepMatch(m, { t0p0: cmd({ aim }) }, FIXED_DT);
+  assert.equal(takeEvents(m).find((e) => e.type === 'hit')?.kind, 'block');
+  assert.equal(m.hitStop, BLOCK_STOP);
+  for (let i = 0; i < 120; i++) stepMatch(m, {}, FIXED_DT);
+  assert.equal(p.blockTime, -1);
+});
+
+test('兩個隊友在空中撞在一起會一起摔倒；並排攔網不會', () => {
+  const crash = (gap) => {
+    const m = rallyState((mm) => { Object.assign(mm.ball, { pos: { x: 6, y: 4, z: 0 }, vel: { x: 0, y: 3, z: 0 } }); });
+    const [a, b] = m.players.filter((q) => q.team === 0);
+    for (const [q, z] of [[a, 0], [b, gap]]) Object.assign(q, { pos: { x: -1, y: 0.6, z }, vel: { x: 0, y: 1, z: 0 }, onGround: false, state: 'jump' });
+    stepMatch(m, {}, FIXED_DT);
+    return [a, b].filter((q) => q.state === 'down').length;
+  };
+  assert.equal(crash(0.3), 2); assert.equal(crash(0.6), 0);
 });
 
 test('魚躍會自動撲向球', () => {

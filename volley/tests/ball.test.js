@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createBall, stepBall, predictLanding, isIn } from '../src/sim/ball.js';
-import { FIXED_DT, GRAVITY, BALL_RADIUS, NET_HEIGHT, CURVE, FLOAT_WOBBLE } from '../src/sim/constants.js';
+import { createBall, stepBall, predictLanding, isIn, bounceBall, outside } from '../src/sim/ball.js';
+import { FIXED_DT, GRAVITY, BALL_RADIUS, NET_HEIGHT, CURVE, FLOAT_WOBBLE, ARENA, ARENA_BOUNCE } from '../src/sim/constants.js';
 
 function runUntilLanded(ball, maxT = 10) {
   for (let t = 0; t < maxT; t += FIXED_DT) {
@@ -77,6 +77,20 @@ test('彎球往旋轉的方向偏，飄球左右晃但不會越飄越遠', () =>
   assert.ok(f.max > 0.1 && f.max <= FLOAT_WOBBLE * 2 + 1e-9, `晃動 ${f.max}`);
 });
 
+test('得分後的球撞到護罩：側邊、底線後、斜角都會彈回來，留在裡面', () => {
+  for (const [vx, vz] of [[2, 14], [16, 1], [14, 9], [-14, -9]]) {
+    const b = createBall({ x: 0, y: 3, z: 0 });
+    b.vel = { x: vx, y: 4, z: vz };
+    let hits = 0, far = -99;
+    for (let i = 0; i < 60 * 6; i++) { if (bounceBall(b, FIXED_DT)) hits++; far = Math.max(far, outside(b.pos)); }
+    assert.ok(hits >= 1, `${vx},${vz} 沒撞到`); assert.ok(far < 0.01, `跑出去 ${far}`);
+  }
+  const b = createBall({ x: 0, y: 3, z: ARENA.z - 0.05 });
+  b.vel = { x: 5, y: 0, z: 10 };
+  bounceBall(b, FIXED_DT);
+  assert.ok(Math.abs(b.vel.z + 10 * ARENA_BOUNCE) < 0.01 && b.vel.x === 5, '像平的牆一樣反射');
+});
+
 test('擦到網帶上緣會滾過去，從網子下面鑽過去會回報 under', () => {
   const roll = createBall({ x: -0.05, y: NET_HEIGHT + 0.08, z: 0 });
   roll.vel = { x: 6, y: 0, z: 0 };
@@ -84,6 +98,11 @@ test('擦到網帶上緣會滾過去，從網子下面鑽過去會回報 under',
   assert.equal(r.hitNet, true);
   assert.equal(r.crossedNet.toTeam, 1);
   assert.ok(roll.vel.x > 0 && roll.vel.y > 0);
+  let land = null, t = 0;
+  const fast = createBall({ x: -0.05, y: NET_HEIGHT + 0.1, z: 0 });
+  fast.vel = { x: 14, y: -1, z: 5 };
+  while (!land && t < 2) { land = stepBall(fast, FIXED_DT).landed; t += FIXED_DT; }
+  assert.ok(land.x > 0.05 && land.x < 0.6 && t > 0.55 && t < 0.85, `強打擦網帶掉在網後 ${land.x}、${t} 秒`);
   const low = createBall({ x: -0.05, y: 0.4, z: 0 });
   low.vel = { x: 6, y: 0, z: 0 };
   assert.equal(stepBall(low, FIXED_DT).under, true);

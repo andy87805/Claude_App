@@ -1,7 +1,7 @@
 // 整場比賽：發球流程、擊球、得分、局與比賽，以固定步長推進
 import {
   FIXED_DT, COURT_HALF_LEN, COURT_HALF_WID, KNOCK_RADIUS, BODY_RADIUS, BALL_RADIUS, NET_HEIGHT, HEAD_TOP,
-  SERVE_ZONE, TOSS_CHARGE_TIME, HIT_CHARGE_TIME, SET_CHARGE_TIME, DUMP_HOLD, HIT_STOP, SPRINT_SPEED, STAMINA_MAX, SERVE_SPOT, SLOW_PACE, SLOW_SPAN,
+  TOSS_CHARGE_TIME, HIT_CHARGE_TIME, SET_CHARGE_TIME, DUMP_HOLD, HIT_STOP, BLOCK_STOP, SPRINT_SPEED, STAMINA_MAX, SERVE_SPOT, SLOW_PACE, SLOW_SPAN,
 } from './constants.js';
 import { createRng } from './rng.js';
 import { createBall, stepBall, bounceBall, copyBall } from './ball.js';
@@ -164,10 +164,10 @@ function touch(m, p, kind, info) {
   return true;
 }
 
-function launch(m, p, { vel, spin = null, wobble = null }, power = 0) {
+function launch(m, p, { vel, spin = null, wobble = null }, power = 0, stop = HIT_STOP) {
   Object.assign(m.ball, { vel, spin, wobble });
   m.heavy = power >= 0.45;
-  if (m.heavy) { m.hitStop = HIT_STOP; m.stopId = p.id; }
+  if (m.heavy || stop !== HIT_STOP) { m.hitStop = stop; m.stopId = p.id; }
 }
 
 /** 蓄力與放開：把按鍵變成「準備好的動作」，球進到範圍時才真的出手 */
@@ -188,7 +188,8 @@ function prepare(p, cmd, dt, m) {
   // 空中按住前進一小段時間，舉球就變成二次進攻
   const toward = -cmd.move.x * sideSign(p.team);
   p.forwardHold = !p.onGround && toward > 0.38 ? p.forwardHold + dt : 0;
-  // 舉球：按住蓄力、放開排入
+  // 舉球：按住蓄力、放開排入。地上按舉球會取消蓄跳（要跳舉就先跳再按）
+  if (cmd.set && p.onGround && p.jumpHold > 0) p.jumpHold = -1;
   if (p.setQueue && (p.setQueue.left -= dt) <= 0) p.setQueue = null;
   if (down || m.phase !== 'rally') { p.setting = false; p.setCharge = 0; p.setQueue = null; } else if (cmd.setHeld) {
     p.setCharge = p.setting ? Math.min(1, p.setCharge + dt / SET_CHARGE_TIME) : 0;
@@ -197,18 +198,18 @@ function prepare(p, cmd, dt, m) {
     p.setQueue = { level: p.setCharge, left: SET_QUEUE };
     p.setting = false; p.setCharge = 0;
   }
-  // 攔網：空中按住右鍵，A／D 把手往兩邊移
-  if (!p.onGround && cmd.diveHeld && !down) {
+  // 攔網：空中按一下右鍵，手就舉到落地；A／D 把手往一邊移，移了就固定
+  if (!p.onGround && !down && (cmd.diveHeld || p.blockTime >= 0)) {
     p.blockTime = p.blockTime < 0 ? 0 : p.blockTime + dt;
-    const want = Math.abs(cmd.move.z) > 0.3 ? Math.sign(cmd.move.z) * 0.42 : 0;
-    p.blockShift += (want - p.blockShift) * Math.min(1, dt * 14);
-  } else { p.blockTime = -1; p.blockShift = 0; }
+    if (!p.blockLean && Math.abs(cmd.move.z) > 0.3) p.blockLean = Math.sign(cmd.move.z);
+    p.blockShift += (p.blockLean * 0.42 - p.blockShift) * Math.min(1, dt * 14);
+  } else { p.blockTime = -1; p.blockShift = p.blockLean = 0; }
 }
 
 /** 發球前拿著球：在發球區按住左鍵蓄力，放開把球拋出去 */
 function holdServe(m, s, cmd, dt) {
   if (cmd.call) s.serveCharge = 0; // 重新拿好
-  const ok = s.onGround && (m.config.free || inServeZone(s, SERVE_ZONE));
+  const ok = s.onGround && (m.config.free || inServeZone(s));
   if (cmd.hitHeld && ok) s.serveCharge = Math.min(1, s.serveCharge + dt / TOSS_CHARGE_TIME);
   else if (s.serveCharge > 0) {
     holdBall(m, s);
@@ -301,7 +302,7 @@ function tryBlocks(m, cmds, dt) {
       offset: Math.min(1, off / (BLOCK_HALF + BALL_RADIUS)), aligned: Math.max(0, Math.min(1, (dot - 0.6) / 0.35)), fresh: Math.max(0, 1 - p.blockTime / 0.5),
     });
     touch(m, p, 'block', { quality: r.quality, result: r.result, power: r.result === 'stuff' ? 0.8 : 0 });
-    launch(m, p, r, r.result === 'stuff' ? 1 : 0);
+    launch(m, p, r, r.result === 'stuff' ? 1 : 0, BLOCK_STOP);
     // 攔死的球已經在對方那一側，其餘落回自己這邊
     const over = r.result === 'stuff';
     m.ball.pos.x = s * (over ? 0.22 : -0.22);
@@ -337,9 +338,18 @@ function tryKnockdowns(m) {
     for (const p of m.players) {
       if (p === d || p.team !== d.team || !p.onGround || p.state === 'dive' || p.state === 'down') continue;
       if (distXZ(p.pos, d.pos) > KNOCK_RADIUS) continue;
-      knockDown(p, 0.9);
+      knockDown(p, d);
       m.events.push({ type: 'knockdown', playerId: p.id, byId: d.id });
     }
+  }
+}
+
+/** 兩個隊友都跳起來又撞在一起：兩個都摔下來 */
+function tryAirCrash(m) {
+  for (let i = 0; i < m.players.length; i++) for (let j = i + 1; j < m.players.length; j++) {
+    const a = m.players[i], b = m.players[j];
+    if (a.team !== b.team || a.state !== 'jump' || b.state !== 'jump' || distXZ(a.pos, b.pos) > BODY_RADIUS * 1.8 || Math.abs(a.pos.y - b.pos.y) > HEAD_TOP * 0.8) continue;
+    for (const [p, q] of [[a, b], [b, a]]) { knockDown(p, q); m.events.push({ type: 'knockdown', playerId: p.id, byId: q.id }); }
   }
 }
 
@@ -361,7 +371,7 @@ function movePlayers(m, cmds, dt) {
     if (p.id === frozen) continue; // 擊球定格：打的人停在空中
     const c = cmds[p.id];
     stepPlayer(p, c, dt, c.dive && p.onGround && live(m) ? diveTarget(p, m.ball) : null);
-    if (p.concussed) { knockDown(p); m.events.push({ type: 'concussed', playerId: p.id }); }
+    if (p.concussed || p.fumbled) { knockDown(p); m.events.push({ type: 'concussed', playerId: p.id }); }
   }
   separate(m);
 }
@@ -409,6 +419,7 @@ export function stepMatch(m, commands, dt = FIXED_DT) {
   for (const p of m.players) prepare(p, cmds[p.id], dt, m);
   movePlayers(m, cmds, dt);
   tryKnockdowns(m);
+  tryAirCrash(m);
   if (m.hitStop > 0) { // 強力擊球：球定格一下，打的人停在擊球的姿勢
     m.hitStop -= dt;
     byId(m, m.stopId).hitTime += dt;

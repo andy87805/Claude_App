@@ -2,7 +2,7 @@
 import {
   GRAVITY, BALL_RADIUS, NET_HEIGHT, REACH, HEAD_TOP, COURT_HALF_LEN,
   RECEIVE_APEX, DIVE_APEX, SET_POINT, SET_TIME, HIT_SPEED, RUN_POWER, TOPSPIN_POWER, SLOW_POWER, SPRINT_SPEED,
-  FLOAT_SPEED, CURVE, CURVE_TIGHT, TOSS_SPEED, TOSS_REACH,
+  FLOAT_SPEED, CURVE, CURVE_TIGHT, TOSS_SPEED, TOSS_RUN, TOSS_UP, SERVE_ZONE,
 } from './constants.js';
 
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -121,7 +121,7 @@ export function attackHit(from, aim, { charge, run = 0, move = { x: 0, z: 0 }, s
   const to = ground(aim);
   const side = { x: -tilt.dz, z: tilt.dx };
   if (serve && tilt.forward < 0) {
-    return { vel: driveOverNet(from, to, FLOAT_SPEED), spin: null, wobble: { ...side, phase, t: 0 }, power: charge * 0.6 };
+    return { vel: driveOverNet(from, to, lerp(FLOAT_SPEED[0], FLOAT_SPEED[1], charge)), spin: null, wobble: { ...side, phase, t: 0 }, power: charge * 0.6 };
   }
   let speed = lerp(HIT_SPEED[0], HIT_SPEED[1], charge) * (1 + RUN_POWER * clamp(run / SPRINT_SPEED, 0, 1));
   if (tilt.forward > 0) speed *= TOPSPIN_POWER;
@@ -135,18 +135,17 @@ export function attackHit(from, aim, { charge, run = 0, move = { x: 0, z: 0 }, s
 /** 不跳的低手發球：高弧線送過去 */
 export const underhandServe = (from, aim) => solveArcOverNet(from, ground(aim), 4.2);
 
-/** 發球前拋球：蓄越久越高越遠，游標越遠拋越遠（有上限）；輕按只往上拋，站在原地就能低手發球 */
+/** 發球前拋球：蓄越久越高越遠，朝游標的方向，但不會超過游標；輕按只往上拋，站在原地就能低手發球 */
 export function tossVelocity(from, aim, charge) {
   const vy = lerp(TOSS_SPEED[0], TOSS_SPEED[1], charge);
   const dx = aim.x - from.x, dz = aim.z - from.z, d = Math.hypot(dx, dz) || 1;
-  const dist = Math.min(TOSS_REACH, d * 0.32) * (0.05 + 0.95 * charge * charge);
-  const peak = from.y + (vy * vy) / (2 * GRAVITY);
-  const t = vy / GRAVITY + Math.sqrt((2 * Math.max(0, peak - 2.3)) / GRAVITY); // 掉回擊球高度的時間
-  return { x: (dx / d) * (dist / t), y: vy, z: (dz / d) * (dist / t) };
+  const t = (vy + Math.sqrt(vy * vy + 2 * GRAVITY * Math.max(0, from.y - BALL_RADIUS))) / GRAVITY; // 落地的時間
+  const run = Math.min(d / t, (TOSS_RUN * Math.max(0, charge - TOSS_UP)) / (1 - TOSS_UP));
+  return { x: (dx / d) * run, y: vy, z: (dz / d) * run };
 }
 
 /** 發球區：底線後面 */
-export const inServeZone = (p, depth) => Math.abs(p.pos.x) >= COURT_HALF_LEN && Math.abs(p.pos.x) <= COURT_HALF_LEN + depth;
+export const inServeZone = ({ pos }) => Math.abs(pos.x) >= COURT_HALF_LEN && Math.abs(pos.x) <= COURT_HALF_LEN + SERVE_ZONE.x && Math.abs(pos.z) <= SERVE_ZONE.z;
 
 /**
  * 攔網結果。offset 球離雙手中心多遠（0~1）、aligned 雙手朝向與來球的吻合度（0~1）、fresh 舉手的時機（0~1）

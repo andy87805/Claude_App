@@ -6,6 +6,7 @@ export const CAMERA_NAMES = { dynamic: '動態', action: '近身', broadcast: '�
 export const FOV = 62, BACK = 4.95, HEIGHT = 2.75;
 const FAR = { from: 8, rate: 0.42, max: 3.4, lift: 0.6 }; // 球離自己超過 8，鏡頭就往後退、往上升
 const PITCH = -0.317, PITCH_BALL = 0.231, YAW_BALL = 0.464; // 俯角與轉頭各跟著球的方向走一部分
+const ACTION = { back: 2.83, height: 1.3, side: 0.45 };
 const WAIT = { back: 4.64, height: 3.9, pitch: -0.36 }; // 對方拿著球準備發球
 const SERVE = { back: 4.7, height: 5.0, pitch: -0.65, lift: 0.65 }; // 自己這隊發球：站到發球的人背後往下看，球拋高鏡頭跟著升
 export const lerp = (a, b, t) => a + (b - a) * t;
@@ -17,18 +18,15 @@ export const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
  */
 export function matchShot(mode, { target, team, ball, serving = false, waiting = false, zoom = 1, turn = { x: 0, y: 0 } }) {
   const s = team === 0 ? -1 : 1; // 所在側；網在 x = 0
-  if (mode === 'action') {
-    // 貼在角色背後，滑鼠左右轉向
-    const yaw = turn.x * 0.95, d = 3.6 * zoom, dir = -s;
+  // 這三種的位置是從原作四種鏡頭的畫面，用球場線與網子反推的
+  if (mode === 'action') { // 右肩後方，滑鼠左右轉向
+    const yaw = turn.x * 0.95, d = ACTION.back * zoom, dir = -s, side = ACTION.side;
     const fx = Math.cos(yaw) * dir, fz = Math.sin(yaw) * dir;
-    const pos = { x: target.x - fx * d, y: target.y + 1.5 + 0.7 * zoom, z: target.z - fz * d };
-    return { pos, look: { x: target.x + fx * 4, y: target.y + 0.75 + turn.y * 1.4, z: target.z + fz * 4 }, fov: 70 };
+    const pos = { x: target.x - fx * d - fz * side, y: target.y + ACTION.height + 0.7 * (zoom - 1), z: target.z - fz * d + fx * side };
+    return { pos, look: { x: pos.x + fx * 7.6, y: target.y + turn.y * 1.9, z: pos.z + fz * 7.6 }, fov: FOV };
   }
-  if (mode === 'broadcast') {
-    const x = clamp(ball.x, -8, 8) * 0.35;
-    return { pos: { x, y: 4.6 * zoom, z: 10.8 * Math.min(1.1, zoom) }, look: { x, y: 0.9, z: -0.4 }, fov: 58 };
-  }
-  if (mode === 'static') return { pos: { x: s * (14.2 + (zoom - 1) * 4), y: 6 * zoom, z: 0 }, look: { x: -s * 0.6, y: 0.4, z: 0 }, fov: FOV };
+  if (mode === 'broadcast') return { pos: { x: 0, y: 5.55 * zoom, z: -0.47 + 7.23 * zoom }, look: { x: 0, y: 0, z: -0.47 }, fov: 84 };
+  if (mode === 'static') return { pos: { x: s * (2.1 + 10.56 * zoom), y: 8.4 * zoom, z: 0 }, look: { x: s * 2.1, y: 0, z: 0 }, fov: FOV };
 
   // 動態：在球員正後方
   const rise = Math.max(0, target.y), tall = lerp(1, zoom, 0.8);

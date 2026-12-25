@@ -4,7 +4,7 @@ import {
   solveArc, solveArcOverNet, solveDrive, inReach, receiveVelocity, setVelocity, setTime, dumpVelocity, attackHit, underhandServe, tossVelocity, blockHit, heightAtNet,
 } from '../src/sim/hit.js';
 import { createBall, stepBall } from '../src/sim/ball.js';
-import { BALL_RADIUS, NET_HEIGHT, REACH, RECEIVE_APEX, DIVE_APEX, SET_POINT, SPRINT_SPEED, FLOAT_SPEED, TOSS_REACH } from '../src/sim/constants.js';
+import { BALL_RADIUS, NET_HEIGHT, REACH, RECEIVE_APEX, DIVE_APEX, SET_POINT, SPRINT_SPEED, FLOAT_SPEED, TOSS_RUN } from '../src/sim/constants.js';
 
 // 用比賽真正的球物理飛一趟：落點、最高點、有沒有掛網
 function fly(from, hit) {
@@ -96,10 +96,12 @@ test('彎球：按 D 往右彎、按 A 往左彎，兩隊方向都相對自己',
   assert.ok(off({ ...HIGH, x: 2 }, { x: -7, z: 0 }, -1) < -0.5);
 });
 
-test('飄球：後拉發球速度固定、左右晃，落點仍在附近', () => {
+test('飄球：後拉發球蓄越滿越快、左右晃，落點仍在附近', () => {
   const from = { x: -9.5, y: 2.9, z: 0 }, aim = { x: 6, z: 0 };
   const h = attackHit(from, aim, { charge: 1, move: { x: -1, z: 0 }, serve: true });
-  assert.ok(Math.abs(speed(h) - FLOAT_SPEED) < 0.5, `速度 ${speed(h)}`);
+  assert.ok(Math.abs(speed(h) - FLOAT_SPEED[1]) < 0.5, `速度 ${speed(h)}`);
+  const soft = attackHit(from, aim, { charge: 0, move: { x: -1, z: 0 }, serve: true });
+  assert.ok(Math.abs(speed(soft) - FLOAT_SPEED[0]) < 0.5, `輕點 ${speed(soft)}`);
   assert.ok(h.wobble && !h.spin);
   near(fly(from, h), aim, 0.8);
   assert.equal(attackHit(from, aim, { charge: 1, move: { x: -1, z: 0 } }).wobble, null, '扣球後拉只會放慢');
@@ -117,12 +119,15 @@ test('高弧線回球會自動拉高到過得了網', () => {
   }
 });
 
-test('拋球：蓄越久越高，游標越遠拋越遠但有上限', () => {
+test('拋球：輕按直直往上，蓄越久越高越遠，不會超過游標', () => {
   const from = { x: -10.5, y: 1, z: 0 };
   const a = tossVelocity(from, { x: 6, z: 0 }, 0.2), b = tossVelocity(from, { x: 6, z: 0 }, 1);
   assert.ok(b.y > a.y && b.x > a.x);
   assert.ok(tossVelocity(from, { x: -10, z: 0 }, 1).x < b.x);
-  assert.ok(b.x * 2 < TOSS_REACH * 1.5);
+  assert.ok(Math.abs(b.x - TOSS_RUN) < 1e-9);
+  assert.equal(tossVelocity(from, { x: 6, z: 0 }, 0.1).x, 0, '輕按');
+  const land = fly({ ...from }, { vel: b });
+  assert.ok(land.x > -3.6 && land.x < -1.6, `滿蓄力落在 ${land.x}`);
 });
 
 test('攔網：正面對準會壓回對面，歪掉只會擦手彈起，又歪又遇到重扣會被打穿', () => {

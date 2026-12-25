@@ -1,9 +1,9 @@
 // 擊球特效：平塗緞帶軌跡、白弧與黃條、起跳的白柱與螺旋、煙團；並負責更新 marks.js 的標記
 import * as THREE from 'three';
 import { attribute, instancedDynamicBufferAttribute, texture, uniform, uv, vec2, vec3, vec4, float, smoothstep, floor, abs, max, dot, select, positionWorld, distance } from 'three/tsl';
-import { predictLanding, stepBall, createBall } from '../sim/ball.js';
+import { predictLanding, stepBall, createBall, outside } from '../sim/ball.js';
 import { bodyDistance, inServeZone, tossVelocity } from '../sim/hit.js';
-import { REACH, SERVE_ZONE, COURT_HALF_LEN, STAMINA_MAX, FIXED_DT, BALL_RADIUS, ARENA_RADIUS } from '../sim/constants.js';
+import { REACH, SERVE_ZONE, COURT_HALF_LEN, STAMINA_MAX, FIXED_DT, BALL_RADIUS, ARENA } from '../sim/constants.js';
 import { sideOf, homeTeam } from '../data/sides.js';
 import { aimZone, ZONE_COLOR } from './aim-zone.js';
 import { createMarks } from './marks.js';
@@ -135,16 +135,29 @@ export function createEffects(scene, quality, settings) {
   let nextJump = 0;
 
   // ── 外圍護罩：球靠近才看得到的六角格 ──
-  const shieldAt = uniform(new THREE.Vector3(0, -99, 0)), SPAN = 1.1, TALL = 11;
+  const shieldAt = uniform(new THREE.Vector3(0, -99, 0)), TALL = 11;
   const shield = (() => {
-    const p = uv().mul(vec2(SPAN * ARENA_RADIUS, TALL)).div(1.5), s = vec2(1, 1.7320508);
+    const p = uv().div(1.5), s = vec2(1, 1.7320508);
     const a = p.sub(floor(p.div(s)).add(0.5).mul(s)), q = p.sub(vec2(0.5, 0.8660254)), b = q.sub(floor(q.div(s)).add(0.5).mul(s));
     const hexagon = abs(select(dot(a, a).lessThan(dot(b, b)), a, b)); // 離最近那一格中心多遠
     const line = smoothstep(0.43, 0.48, max(dot(hexagon, s.mul(0.5)), hexagon.x));
     const near = float(1).sub(smoothstep(1.5, 7, distance(positionWorld, shieldAt)));
     const mat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, fog: false });
-    mat.colorNode = vec4(line.mix(vec3(0.2, 0.62, 1), vec3(0.8, 0.95, 1)), near.mul(line.mul(0.5).add(0.38)));
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(ARENA_RADIUS + BALL_RADIUS, ARENA_RADIUS + BALL_RADIUS, TALL, 32, 1, true, -SPAN / 2, SPAN).translate(0, TALL / 2, 0), mat);
+    mat.colorNode = vec4(line.mix(vec3(0.1, 0.55, 0.35), vec3(0.3, 0.92, 0.6)), near.mul(line.mul(0.85).add(0.06)));
+    // 八面平的牆，跟看板平行
+    const { x, z, nx, nz, n } = ARENA, cz = (n - nx * x) / nz, cx = (n - nz * z) / nx;
+    const ring = [[x, -cz], [x, cz], [cx, z], [-cx, z], [-x, cz], [-x, -cz], [-cx, -z], [cx, -z]], pos = [], st = [], ix = [];
+    let along = 0;
+    ring.forEach(([ax, az], i) => {
+      const [bx, bz] = ring[(i + 1) % 8], len = Math.hypot(bx - ax, bz - az), k = i * 4;
+      pos.push(ax, 0, az, bx, 0, bz, bx, TALL, bz, ax, TALL, az);
+      st.push(along, 0, along + len, 0, along + len, TALL, along, TALL);
+      ix.push(k, k + 1, k + 2, k, k + 2, k + 3);
+      along += len;
+    });
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(st, 2)); g.setIndex(ix);
+    const m = new THREE.Mesh(g, mat);
     m.visible = false; m.renderOrder = 3; m.frustumCulled = false;
     scene.add(m);
     return m;
@@ -205,8 +218,8 @@ export function createEffects(scene, quality, settings) {
       const flying = m.phase === 'rally' || m.phase === 'toss';
       if (m.phase === 'serving' || m.phase === 'pre-serve') trailOn = false;
       updateTrail(ball, camera, moving ? realDt : 0);
-      shield.visible = m.phase === 'point-pause' && Math.hypot(ball.x, ball.z) > ARENA_RADIUS - 7;
-      if (shield.visible) { shield.rotation.y = Math.atan2(ball.x, ball.z); shieldAt.value.set(ball.x, ball.y, ball.z); }
+      shield.visible = m.phase === 'point-pause' && outside(ball) > -7;
+      if (shield.visible) shieldAt.value.set(ball.x, ball.y, ball.z);
       const mine = !!human && m.serverId === human.p.id;
       const holding = mine && m.phase === 'serving';
       if (holding && human.p.serveCharge > 0) previewToss(ball, human.aim, human.p.serveCharge); else marks.hideDots();
@@ -229,8 +242,8 @@ export function createEffects(scene, quality, settings) {
           marks.aimColor = ZONE_COLOR[aimZone(human.aim, p.team)];
         }
         if (marks.zone.visible) {
-          marks.zone.position.x = (p.team === 0 ? -1 : 1) * (COURT_HALF_LEN + SERVE_ZONE / 2);
-          marks.zoneBad = !inServeZone(p, SERVE_ZONE);
+          marks.zone.position.x = (p.team === 0 ? -1 : 1) * (COURT_HALF_LEN + SERVE_ZONE.x / 2);
+          marks.zoneBad = !inServeZone(p);
         }
         const gap = bodyDistance({ pos }, ball) - REACH;
         if (settings.reach && flying && gap < 1.1 && (ball.x < 0 ? 0 : 1) === p.team && m.rally.lastToucherId !== p.id) {

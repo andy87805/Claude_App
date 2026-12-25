@@ -1,6 +1,6 @@
 // 球的物理：重力、旋轉（彎球與飄球）、網子、落地
 import {
-  GRAVITY, BALL_RADIUS, NET_BOUNCE, NET_HEIGHT, NET_BOTTOM, TAPE, FLOOR_BOUNCE, COURT_HALF_LEN, COURT_HALF_WID, FLOAT_WOBBLE, FLOAT_PERIOD, ARENA_RADIUS,
+  GRAVITY, BALL_RADIUS, NET_BOUNCE, NET_HEIGHT, NET_BOTTOM, TAPE, TAPE_ROLL, FLOOR_BOUNCE, COURT_HALF_LEN, COURT_HALF_WID, FLOAT_WOBBLE, FLOAT_PERIOD, ARENA, ARENA_BOUNCE,
 } from './constants.js';
 import { clone } from './vec.js';
 
@@ -48,16 +48,15 @@ export function stepBall(ball, dt) {
       result.hitNet = true;
       ball.spin = ball.wobble = null;
       if (y >= NET_HEIGHT - TAPE * 0.2) {
-        // 擦到網帶上緣：球心高過網帶就滾過去
-        vel.x *= 0.4; vel.z *= 0.6; vel.y = Math.max(1.1, -vel.y * 0.35);
+        // 擦到網帶上緣：幾乎停住，再掉到網子另一邊
+        vel.x *= TAPE_ROLL.through; vel.z *= TAPE_ROLL.along; vel.y = TAPE_ROLL.up;
         pos.y = Math.max(pos.y, NET_HEIGHT + BALL_RADIUS * 0.8);
         result.crossedNet = { z, toTeam: pos.x > 0 ? 1 : 0 };
       } else {
-        const tape = y > NET_HEIGHT - TAPE - BALL_RADIUS;
         pos.x = side * BALL_RADIUS;
-        vel.x *= tape ? -0.32 : -NET_BOUNCE;
-        vel.z *= 0.5;
-        vel.y = tape ? Math.max(vel.y, 0.6) : vel.y * 0.35;
+        vel.x *= -NET_BOUNCE.back;
+        vel.z *= NET_BOUNCE.along;
+        vel.y = Math.abs(vel.y) * NET_BOUNCE.up;
       }
     }
   }
@@ -73,16 +72,23 @@ export function stepBall(ball, dt) {
   return result;
 }
 
+const WALLS = [[1, 0, ARENA.x], [0, 1, ARENA.z], [ARENA.nx, ARENA.nz, ARENA.n]];
+/** 離最近那一面護罩多遠，負的在裡面 */
+export const outside = (pos) => Math.max(...WALLS.map(([nx, nz, d]) => Math.abs(pos.x) * nx + Math.abs(pos.z) * nz - d));
+
 /** 得分之後：球在地上彈幾下、慢慢停，飛太遠會撞到外圍的護罩。@returns 有沒有撞到護罩 */
 export function bounceBall(ball, dt) {
   const { landed } = stepBall(ball, dt), { pos, vel } = ball;
-  const r = Math.hypot(pos.x, pos.z), nx = pos.x / (r || 1), nz = pos.z / (r || 1), out = vel.x * nx + vel.z * nz;
-  const wall = r > ARENA_RADIUS && out > 0;
-  if (wall) {
-    vel.x -= 1.5 * out * nx; vel.z -= 1.5 * out * nz;
-    pos.x = nx * ARENA_RADIUS; pos.z = nz * ARENA_RADIUS;
-    ball.spin = ball.wobble = null;
+  const sx = Math.sign(pos.x) || 1, sz = Math.sign(pos.z) || 1;
+  let wall = false;
+  for (const [ax, az, d] of WALLS) {
+    const nx = ax * sx, nz = az * sz, over = pos.x * nx + pos.z * nz - d, out = vel.x * nx + vel.z * nz;
+    if (over <= 0 || out <= 0) continue;
+    vel.x -= (1 + ARENA_BOUNCE) * out * nx; vel.z -= (1 + ARENA_BOUNCE) * out * nz;
+    pos.x -= over * nx; pos.z -= over * nz;
+    wall = true;
   }
+  if (wall) ball.spin = ball.wobble = null;
   if (!landed) return wall;
   ball.spin = ball.wobble = null;
   const v = ball.vel;

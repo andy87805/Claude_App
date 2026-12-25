@@ -1,8 +1,8 @@
 // 球員移動：跑、衝刺、側身移動、蓄力跳、魚躍、體力
 import {
   PLAYER_GRAVITY, RUN_SPEED, SPRINT_SPEED, ACCEL, STAMINA_MAX, SPRINT_COST, STAMINA_REGEN, SPRINT_RECOVER,
-  JUMP_CHARGE_TIME, JUMP_FULL_TIME, JUMP_HEIGHT, BAM_HEIGHT, BAM_WINDOW, BAM_STAMINA,
-  DIVE_COST, DIVE_SPEED, DIVE_TIME, DOWN_TIME, GROGGY_TIME, GROGGY_REGEN, ROLL_RANGE, ROLL_TIME, ROLL_UP, CONCUSS_TIME, CONCUSS_SPEED,
+  JUMP_CHARGE_TIME, JUMP_FULL_TIME, JUMP_HEIGHT, BAM_HEIGHT, BAM_WINDOW, BAM_STAMINA, JUMP_DRAIN, SPRINT_LATE,
+  DIVE_COST, DIVE_SPEED, DIVE_TIME, DOWN_TIME, GROGGY_TIME, GROGGY_REGEN, ROLL_RANGE, ROLL_SIDE, ROLL_TIME, ROLL_UP, CONCUSS_TIME, KNOCK_SLIDE, KNOCK_DRAG, CONCUSS_SPEED, ARENA,
 } from './constants.js';
 import { clone } from './vec.js';
 
@@ -19,10 +19,10 @@ export function emptyCommand() {
 
 /** 每一球開始時歸零的動作狀態 */
 export const freshAction = () => ({
-  jumpHold: 0, bam: false, wasStrafe: false, takeoff: null,
+  jumpHold: 0, bam: false, wasStrafe: false, takeoff: null, sprinting: false, airJumps: 0, wasJump: false,
   hitCharge: 0, charging: false, spikeReady: null, receiveBuffer: 0,
   setCharge: 0, setting: false, setQueue: null, forwardHold: 0,
-  blockTime: -1, blockShift: 0, serveCharge: 0,
+  blockTime: -1, blockShift: 0, blockLean: 0, serveCharge: 0,
 });
 
 export function createPlayer({ id, team, number, isHuman, pos }) {
@@ -45,13 +45,13 @@ function setState(p, s) {
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
-/** 跳躍量表：蓄滿後維持滿格一陣子，接著發白光（這時放開是 BAM），再不放就慢慢退 */
+/** 跳躍量表：蓄滿後維持滿格一陣子，接著發白光（這時放開是 BAM），再不放就一路退到零 */
 export function jumpGauge(hold) {
   if (hold < JUMP_CHARGE_TIME) return { level: hold / JUMP_CHARGE_TIME, bam: false };
   const lit = JUMP_CHARGE_TIME + JUMP_FULL_TIME;
   if (hold < lit) return { level: 1, bam: false };
   if (hold <= lit + BAM_WINDOW) return { level: 1, bam: true };
-  return { level: Math.max(0.6, 1 - (hold - lit - BAM_WINDOW) * 0.8), bam: false };
+  return { level: Math.max(0, 1 - (hold - lit - BAM_WINDOW) / JUMP_DRAIN), bam: false };
 }
 
 export const jumpSpeed = (height) => Math.sqrt(2 * PLAYER_GRAVITY * height);
@@ -63,11 +63,11 @@ function takeOff(p) {
   p.vel.y = jumpSpeed(p.bam ? BAM_HEIGHT : JUMP_HEIGHT[0] + (JUMP_HEIGHT[1] - JUMP_HEIGHT[0]) * g.level);
   p.takeoff = { x: p.pos.x, z: p.pos.z };
   p.onGround = false;
-  p.jumpHold = 0;
+  p.jumpHold = p.airJumps = 0;
   setState(p, 'jump');
 }
 
-/** 魚躍：往 target 撲過去；球就在身邊是翻滾。體力不夠也撲得出去，但撲得近而且會累倒 */
+/** 魚躍：往 target 撲過去；球在身體側邊不遠處是翻滾，在正面是撲倒。體力不夠也撲得出去，但撲得近而且會累倒 */
 function startDive(p, target, cmd) {
   const enough = p.stamina >= DIVE_COST;
   const strength = 0.55 + 0.45 * Math.min(1, p.stamina / DIVE_COST);
@@ -76,7 +76,8 @@ function startDive(p, target, cmd) {
   if (target) { dx = target.x - p.pos.x; dz = target.z - p.pos.z; dist = Math.hypot(dx, dz); } else if (Math.hypot(cmd.move.x, cmd.move.z) > 0.01) { dx = cmd.move.x; dz = cmd.move.z; } else { dx = Math.cos(p.facing); dz = Math.sin(p.facing); }
   const l = Math.hypot(dx, dz) || 1;
   p.groggy = !enough;
-  p.roll = enough && !!target && dist < ROLL_RANGE;
+  const side = Math.abs(Math.sin(Math.atan2(dz, dx) - p.facing));
+  p.roll = enough && !!target && dist < ROLL_RANGE && side > ROLL_SIDE;
   p.downTime = !enough ? GROGGY_TIME : p.roll ? ROLL_UP : DOWN_TIME;
   const sp = clamp((dist - 0.3) / 0.3, DIVE_SPEED[0], DIVE_SPEED[1]) * strength;
   p.vel.x = (dx / l) * sp; p.vel.z = (dz / l) * sp;
@@ -97,6 +98,7 @@ export function stepPlayer(p, cmd, dt, diveTarget = null) {
     p.vel.x *= 1 - 1.6 * dt; p.vel.z *= 1 - 1.6 * dt;
     if (p.stateTime >= (p.roll ? ROLL_TIME : DIVE_TIME)) { setState(p, 'down'); p.vel.x = 0; p.vel.z = 0; }
   } else if (p.state === 'down') {
+    p.vel.x *= 1 - KNOCK_DRAG * dt; p.vel.z *= 1 - KNOCK_DRAG * dt;
     if (p.groggy) p.stamina += GROGGY_REGEN * dt;
     if (p.stateTime >= p.downTime) { setState(p, 'idle'); p.knocked = p.groggy = p.roll = false; }
   } else if (p.onGround) {
@@ -106,7 +108,9 @@ export function stepPlayer(p, cmd, dt, diveTarget = null) {
       // 體力用光就進入喘氣狀態，回到 SPRINT_RECOVER 才能再衝刺（不然會一步衝刺一步跑步地抖動）
       if (p.stamina < SPRINT_COST * dt) p.winded = true;
       else if (p.stamina >= SPRINT_RECOVER) p.winded = false;
-      const canSprint = cmd.sprint && mlen > 0.01 && !p.winded;
+      // 側移時不能衝刺；蓄跳蓄到一半才按也來不及，已經在衝的可以繼續
+      const canSprint = cmd.sprint && mlen > 0.01 && !p.winded && !cmd.strafe && (p.sprinting || p.jumpHold < SPRINT_LATE);
+      p.sprinting = canSprint;
       const top = canSprint ? SPRINT_SPEED : RUN_SPEED;
       const k = mlen > 1 ? 1 / mlen : 1;
       const tx = mx * k * top, tz = mz * k * top;
@@ -125,6 +129,11 @@ export function stepPlayer(p, cmd, dt, diveTarget = null) {
     }
   }
 
+  // 在空中亂按跳躍，按到第三次會摔倒
+  p.fumbled = false;
+  if (!p.onGround && p.state === 'jump' && cmd.jump && !p.wasJump && ++p.airJumps >= 3) p.fumbled = true;
+  p.wasJump = cmd.jump;
+
   // 空中：重力；水平速度保持（衝刺起跳會一路帶著衝力）
   if (!p.onGround) p.vel.y -= PLAYER_GRAVITY * dt;
   p.pos.x += p.vel.x * dt;
@@ -132,6 +141,7 @@ export function stepPlayer(p, cmd, dt, diveTarget = null) {
   p.pos.z += p.vel.z * dt;
   if (p.pos.y <= 0 && !p.onGround) {
     p.pos.y = 0; p.vel.y = 0; p.onGround = true; p.bam = false;
+    p.blockTime = -1; p.blockShift = p.blockLean = 0;
     if (p.state === 'jump') setState(p, 'idle');
   }
 
@@ -143,18 +153,20 @@ export function stepPlayer(p, cmd, dt, diveTarget = null) {
     p.pos.x = -0.2 * s;
     if (p.vel.x * s > 0) p.vel.x = 0;
   }
-  p.pos.x = clamp(p.pos.x, -14, 14);
-  p.pos.z = clamp(p.pos.z, -7, 7);
+  // 最遠跑到護罩邊
+  p.pos.x = clamp(p.pos.x, 0.3 - ARENA.x, ARENA.x - 0.3);
+  p.pos.z = clamp(p.pos.z, 0.3 - ARENA.z, ARENA.z - 0.3);
   p.stamina = clamp(p.stamina, 0, STAMINA_MAX);
 }
 
-/** 被隊友撞倒或撞網：要花時間起身 */
-export function knockDown(p, time = CONCUSS_TIME) {
-  p.vel.x = p.vel.z = 0;
+/** 被隊友撞倒或撞網：要花時間起身。by 是撞他的人，會往反方向滑一小段 */
+export function knockDown(p, by = null) {
+  const dx = by ? p.pos.x - by.pos.x : 0, dz = by ? p.pos.z - by.pos.z : 0, d = Math.hypot(dx, dz) || 1;
+  p.vel.x = (dx / d) * KNOCK_SLIDE; p.vel.z = (dz / d) * KNOCK_SLIDE;
   p.state = 'down';
   p.stateTime = 0;
-  p.downTime = time;
+  p.downTime = CONCUSS_TIME;
   p.knocked = true;
   p.groggy = p.roll = false;
-  Object.assign(p, { charging: false, hitCharge: 0, setting: false, setCharge: 0, jumpHold: 0, blockTime: -1 });
+  Object.assign(p, { charging: false, hitCharge: 0, setting: false, setCharge: 0, jumpHold: 0, blockTime: -1, sprinting: false });
 }

@@ -219,7 +219,7 @@ export function brainCommand(brain, m) {
     if (m.phase === 'serving') {
       if (m.phaseTime < FIXED_DT * 1.5 || !brain.aim) {
         brain.jumpServe = m.rng() < level.jumpServe;
-        brain.chargeGoal = brain.jumpServe ? 0.8 + 0.18 * m.rng() : 0.1;
+        brain.chargeGoal = brain.jumpServe ? 0.62 + 0.14 * m.rng() : 0.1;
         brain.aim = chooseAttackSpot(m, me.team, level, 4.5);
         brain.wait = 0.4 + 0.8 * m.rng();
         rollStyle(brain, m, s);
@@ -228,7 +228,7 @@ export function brainCommand(brain, m) {
       }
       cmd.aim = brain.jumpServe ? brain.aim : { x: s * COURT_HALF_LEN, z: me.pos.z }; // 低手發球：往自己面前拋
       // 跳發站得比較後面，才有助跑的距離
-      const d = moveToward(cmd, me, { x: s * (COURT_HALF_LEN + (brain.jumpServe ? 1.1 : SERVE_SPOT.back)), z: -s * SERVE_SPOT.side });
+      const d = moveToward(cmd, me, { x: s * (COURT_HALF_LEN + (brain.jumpServe ? 2 : SERVE_SPOT.back)), z: -s * SERVE_SPOT.side });
       cmd.hitHeld = d < 0.2 && m.phaseTime > brain.wait && me.serveCharge < brain.chargeGoal;
       return cmd;
     }

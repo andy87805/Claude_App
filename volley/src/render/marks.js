@@ -108,12 +108,12 @@ export function createMarks(scene) {
   ), false);
 
   // ── 發球區 ──
-  const zoneBad = uniform(0), W = COURT_HALF_WID * 2;
-  const pz = uv().sub(0.5).mul(vec2(W, SERVE_ZONE)), rad = 0.4;
-  const edge = length(max(abs(pz).sub(vec2(W / 2 - rad - 0.05, SERVE_ZONE / 2 - rad - 0.05)), 0)).sub(rad);
+  const zoneBad = uniform(0), W = SERVE_ZONE.z * 2, D = SERVE_ZONE.x;
+  const pz = uv().sub(0.5).mul(vec2(W, D)), rad = 0.55;
+  const edge = length(max(abs(pz).sub(vec2(W / 2 - rad - 0.05, D / 2 - rad - 0.05)), 0)).sub(rad);
   const zoneCol = mix(rgb('#7df58c'), rgb('#ff5a4e'), zoneBad);
   const glow = smoothstep(-0.55, 0, edge).mul(step(edge, 0)).mul(0.35).mul(time.mul(3).sin().mul(0.2).add(0.8));
-  const zone = mark(W, SERVE_ZONE, 0.011, layers([zoneCol, step(edge, 0).mul(0.14).add(glow)], [zoneCol, float(1).sub(smoothstep(0.03, 0.045, abs(edge)))]));
+  const zone = mark(W, D, 0.011, layers([zoneCol, step(edge, 0).mul(0.14).add(glow)], [zoneCol, float(1).sub(smoothstep(0.03, 0.045, abs(edge)))]));
   zone.rotation.y = Math.PI / 2;
 
   // ── 拋球預覽：橘紅圓點＋落點圈 ──
