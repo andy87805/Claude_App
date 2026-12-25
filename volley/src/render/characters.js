@@ -46,7 +46,7 @@ export function createCharacter(model, { style, info, hero = null }) {
   const { outline, fine } = look;
   solid.push(...look.solid);
   outline.layers.set(DETAIL_LAYER);
-  const halo = add(outline.geometry, touchMaterial(HOME.color)); // 最後碰到球的人才亮
+  const halo = add(outline.geometry, own(touchMaterial(HOME.color))); // 最後碰到球的人才亮
   halo.layers.set(DETAIL_LAYER);
   halo.visible = false;
   const tint = add(outline.geometry, own(tintMaterial()));
@@ -79,7 +79,7 @@ export function createCharacter(model, { style, info, hero = null }) {
       outline.visible = lined && !near;
     },
     /** @param c 顏色，null 為不亮 */
-    setTouch(c) { halo.visible = !!c; if (c) halo.material = touchMaterial(c); },
+    setTouch(c) { halo.visible = !!c; if (c) halo.material.tone.value.set(c); },
     halo, tint,
     /** 身上蓋一層顏色；k 為 0 就不畫 */
     setTint(c, k) { tint.visible = k > 0.01; if (tint.visible) { tint.material.tone.value.set(c); tint.material.strength.value = k; } },
@@ -130,7 +130,7 @@ function createPlainLook(model, ctx, hero) {
   return {
     solid, maps, shadow: parts.shadow,
     outline: add(own(toned(parts.shell, colors)), outlineMaterial(0.0036, true)),
-    fine: hero && createHeroBody(hero, ctx),
+    fine: hero && createHeroBody(hero, { ...ctx, hair: info.hero ? null : parts }),
     setMood(mood) { faceMat.userData.map.value = maps[MOODS.indexOf(mood)]; },
   };
 }

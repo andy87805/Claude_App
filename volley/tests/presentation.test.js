@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { SOUNDS, gymImpulse, soundsFor } from '../src/audio/synth.js';
 import { createResolutionGovernor } from '../src/render/governor.js';
+import { QUALITY, isIntegrated, tuned } from '../src/render/quality.js';
 import { TEAM_STYLE, ROSTER } from '../src/data/roster.js';
 import { createMatch } from '../src/sim/match.js';
 import { matchShot, replayShot, CAMERA_MODES } from '../src/render/shots.js';
@@ -48,10 +49,14 @@ test('重扣才有清脆的音效，每種擊球都有對應的聲音', () => {
   }
 });
 
-test('動態解析度：慢就降、不低於下限；穩定才升、不超過上限；長停頓不算', () => {
+test('動態解析度：連續慢兩次才降、不低於下限；穩定才升、不超過上限；長停頓不算', () => {
   const g = createResolutionGovernor({ max: 2, min: 0.75, window: 10 });
   let r = 2;
   const run = (dt, n) => { for (let i = 0; i < n; i++) r = g.update(dt) ?? r; };
+  run(1 / 30, 10);
+  run(1 / 60, 10);
+  run(1 / 30, 10);
+  assert.equal(r, 2); // 偶爾慢一次不動
   run(1 / 30, 10);
   assert.ok(r < 2);
   run(1 / 30, 500);
@@ -60,6 +65,14 @@ test('動態解析度：慢就降、不低於下限；穩定才升、不超過�
   assert.equal(r, 0.75);
   run(1 / 60, 2000);
   assert.equal(r, 2);
+});
+
+test('內建顯示卡用省一點的畫法，獨立顯示卡照原本的畫', () => {
+  for (const n of ['ANGLE (AMD, AMD Radeon(TM) Graphics (0x0000164E) Direct3D11)', 'AMD Radeon(TM) 780M Graphics', 'ANGLE (Intel, Intel(R) UHD Graphics 770)', 'SwiftShader']) assert.ok(isIntegrated(n), n);
+  for (const n of ['ANGLE (NVIDIA, NVIDIA GeForce RTX 4090 (0x00002684))', 'AMD Radeon RX 7900 XTX', 'Intel(R) Arc(TM) A770 Graphics', '']) assert.ok(!isIntegrated(n), n);
+  assert.equal(tuned(QUALITY.high, 'NVIDIA'), QUALITY.high);
+  const q = tuned(QUALITY.high, 'Intel(R) Iris(R) Xe');
+  assert.ok(q.super === 1 && q.pixelRatio === 1 && q.detail === 8);
 });
 
 test('名單的背號與模擬一致，髮型與名字不重複', () => {

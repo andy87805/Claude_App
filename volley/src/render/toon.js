@@ -88,16 +88,13 @@ export function outlineMaterial(thickness, tone = false) {
   return outlineCache.get(key);
 }
 
-const touchCache = new Map();
-/** 最後觸球者外面那圈隊伍色的粗邊 */
+/** 最後觸球者外面那圈隊伍色的粗邊。換顏色只改 tone，不換材質，比賽中才不用重新編譯 */
 export function touchMaterial(c) {
-  if (!touchCache.has(c)) {
-    const m = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, toneMapped: false });
-    m.positionNode = outlineNode(float(0.014));
-    m.colorNode = vec4(color(c), 1);
-    touchCache.set(c, m);
-  }
-  return touchCache.get(c);
+  const tone = uniform(new THREE.Color(c));
+  const m = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, toneMapped: false });
+  m.positionNode = outlineNode(float(0.014));
+  m.colorNode = vec4(tone, 1);
+  return Object.assign(m, { tone });
 }
 
 /** 蓋在全身上的一層顏色：體力不夠時閃紅、體力回來時閃藍。@returns 材質，strength 為濃度 */

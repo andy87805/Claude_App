@@ -115,7 +115,7 @@ nav { height: 100%; display: flex; align-items: center; gap: 0.5em; padding: 0 1
 /* 開始頁：一排微傾斜的按鈕 */
 .stack { position: absolute; left: 4.4em; top: 0.9em; display: grid; gap: 0.75em; justify-items: start; }
 .big-item { display: flex; align-items: center; gap: 0.9em; width: 25em; font-size: 1.2em; padding: 0.85em 1.1em; border-radius: 0.75em; background: var(--black); text-align: left; transition: translate 0.12s; }
-.big-item:nth-child(1) { rotate: -0.4deg; } .big-item:nth-child(2) { rotate: 1deg; margin-left: 0.6em; } .big-item:nth-child(3) { rotate: 1.900deg; margin-left: 1em; } .big-item:nth-child(4) { rotate: 2.700deg; margin-left: 1.2em; }
+.big-item:nth-child(1) { rotate: -0.4deg; } .big-item:nth-child(2) { rotate: 1deg; margin-left: 0.6em; } .big-item:nth-child(3) { rotate: 1.900deg; margin-left: 1em; } .big-item:nth-child(4) { rotate: 2.700deg; margin-left: 1.2em; } .big-item:nth-child(5) { rotate: 3.400deg; margin-left: 1.3em; }
 .big-item span { display: grid; } .big-item strong { font-size: 1.35em; font-weight: 800; line-height: 1.2; } .big-item small { color: #9d9ea9; font-size: 0.82em; font-weight: 600; }
 .big-item .ico, .panel header .ico { width: 2.5em; padding: 0.45em; border-radius: 0.6em; background: #6a6b77; } .big-item.blue .ico, .panel header .ico { background: var(--blue); } .big-item.green .ico { background: #52b562; }
 .big-item.on { background: var(--yellow); color: #17171a; translate: 0.7em 0; } .big-item.on small { color: #6d5a14; }
@@ -168,3 +168,5 @@ nav { height: 100%; display: flex; align-items: center; gap: 0.5em; padding: 0 1
 .replay i { width: 0.5em; height: 0.5em; border-radius: 50%; background: #f0523d; box-shadow: 0 0 0 0.1em #0d0d10; animation: rec 1s steps(2, jump-none) infinite; } @keyframes rec { to { opacity: 0; } }
 .replay small { font-size: 0.95em; paint-order: stroke fill; -webkit-text-stroke: 0.22em #0d0d10; }
 .hud.off > * { visibility: hidden; } .hud.off > .cross { visibility: visible; }
+.fps { position: absolute; left: 10px; top: 8px; z-index: 50; padding: 3px 8px; border-radius: 6px; background: rgba(13, 13, 16, 0.72); color: #8df59a; font: 600 13px/1.4 Consolas, monospace; pointer-events: none; } .fps[hidden] { display: none; }
+.gpu-note { max-width: 24em; margin: 0 0 0.6em; padding: 0.5em 0.8em; border-radius: 0.6em; background: #ffe14a; color: #14141a; font-size: 0.8em; }

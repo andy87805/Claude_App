@@ -27,7 +27,13 @@ if (-not $listener) { Write-Host '找不到可用的埠（8765~8770 都被佔用
 $url = "http://localhost:$port/"
 Write-Host "青空排球已啟動：$url"
 Write-Host '玩完把這個視窗關掉即可。'
-try { Start-Process $url } catch { Write-Host '請自行用瀏覽器打開上面的網址。' }
+# 用獨立視窗開，並強制使用獨立顯示卡（主螢幕接在內建顯示卡時，瀏覽器預設會用內建的，畫面會很卡）
+$browser = foreach ($n in 'msedge.exe', 'chrome.exe') { foreach ($h in 'HKCU:', 'HKLM:') { (Get-ItemProperty "$h\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\$n" -ErrorAction SilentlyContinue).'(default)' } }
+$browser = $browser | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
+try {
+  if ($browser) { Start-Process $browser "--app=$url --user-data-dir=`"$env:LOCALAPPDATA\AozoraVolley`" --force_high_performance_gpu --start-maximized --no-first-run --no-default-browser-check --disable-background-mode" }
+  else { Start-Process $url }
+} catch { Write-Host '請自行用瀏覽器打開上面的網址。' }
 
 while ($listener.IsListening) {
   $ctx = $listener.GetContext()

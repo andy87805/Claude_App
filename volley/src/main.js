@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { createView, createBall3D } from './render/scene.js';
 import { createStage } from './render/stages/index.js';
-import { QUALITY } from './render/quality.js';
+import { QUALITY, tuned, gpuName, isIntegrated } from './render/quality.js';
 import { loadPlayerModel } from './render/player-model.js';
 import { createCast, prop } from './render/cast.js';
 import { loadHero } from './render/hero.js';
@@ -16,11 +16,13 @@ import { createAudio } from './audio/audio.js';
 import { createInput } from './input/keyboard-mouse.js';
 import { createHud } from './ui/hud.js';
 import { createWipe, WIPE } from './ui/wipe.js';
+import { createFps } from './ui/fps.js';
 import { scoreSituation } from './ui/announce.js';
 import { showMenu, showResult, showPause } from './ui/menu.js';
 import { DEFAULT_CONFIG, validCharacter } from './ui/choice.js';
 import { t as word, setLang } from './ui/text.js';
 import { loadSettings, saveSettings } from './settings.js';
+import { createAppWindow } from './app-window.js';
 import { loadStats, saveStats, countEvent } from './stats.js';
 import { createMatch, stepMatch, takeEvents, advanceFixed, pace, POINT_PAUSE } from './sim/match.js';
 import { createTape } from './sim/replay.js';
@@ -36,7 +38,9 @@ const ui = document.getElementById('ui');
 const boot = document.getElementById('boot');
 const params = new URLSearchParams(location.search);
 const settings = loadSettings({ quality: params.get('quality'), stage: params.get('stage'), lang: params.get('lang') });
-const quality = QUALITY[settings.quality];
+const gpu = gpuName();
+const quality = params.has('quality') ? QUALITY[settings.quality] : tuned(QUALITY[settings.quality], gpu); // 網址指定的就照畫（測試用）
+const appWindow = createAppWindow(params.has('app'));
 setLang(settings.lang);
 const progress = (v, text) => {
   boot.querySelector('.bar i').style.transform = `scaleX(${v})`;
@@ -64,7 +68,7 @@ async function start() {
   const audio = createAudio(settings.volume);
   const hud = createHud(ui, settings);
   hud.visible(false);
-  const wipe = createWipe(ui);
+  const wipe = createWipe(ui), fps = createFps(ui, canvas, gpu);
   const director = createDirector(view.camera, settings);
   const stats = loadStats();
   const events = [];
@@ -80,6 +84,8 @@ async function start() {
 
   const app = {
     settings, portraits: {},
+    slowGpu: isIntegrated(gpu),
+    quit: appWindow.on ? () => appWindow.quit() : null,
     click: () => audio.play('click', { gain: 0.5 }),
     set(k, v) {
       settings[k] = v;
@@ -310,7 +316,7 @@ async function start() {
         if (!paused) updateCut(realDt);
         const dt = paused ? 0 : realDt * pace(match), me = playback ? null : human;
         if (!paused && match.phase !== 'match-over') acc = advanceFixed(acc, dt, step);
-        const alpha = acc / FIXED_DT;
+        const alpha = acc / FIXED_DT, late = match.hitStop > 0 ? 0 : acc - FIXED_DT; // 模擬每秒 60 步，螢幕可能更快：動作的時間也要補到這一格
         const bp = mix(prev.ball, curr.ball, alpha);
         const holding = match.phase === 'serving' || match.phase === 'pre-serve';
         const landing = match.phase === 'rally' ? predictLanding(match.ball) : null;
@@ -324,7 +330,7 @@ async function start() {
           c.setTint(low ? '#ff5a4e' : '#7d9bff', low ? 0.14 + 0.14 * Math.sin(match.time * 12) : Math.max(0, 0.5 * (1 - a.back / 0.35)));
           const pos = positions[i];
           const serving = holding && match.serverId === p.id;
-          c.update({ ...p, pos }, dt, match.time, { serving, lookAt: serving ? null : bp, contact, ...poseCue(match, p, landing, { pointTeam }) });
+          c.update({ ...p, pos, stateTime: Math.max(0, p.stateTime + late) }, dt, match.time + late, { serving, lookAt: serving ? null : bp, contact, ...poseCue(match, p, landing, { pointTeam }) });
           if (serving) {
             // 發球前球拿在左手上
             const hand = c.bones.LeftHand.matrixWorld.elements;
@@ -369,6 +375,7 @@ async function start() {
   function frame(now) {
     // debug 時可固定每幀的時間，慢電腦上截圖才會停在同一刻
     const realDt = window.__volleyStep ?? Math.max(0, Math.min(0.25, (now - last) / 1000));
+    fps.update((now - last) / 1000, settings.fps);
     last = now;
     if (frozen) return;
     current.update(realDt, paused);
@@ -382,6 +389,7 @@ async function start() {
 
   // Esc 暫停（只在真人比賽中）；切走視窗也自動暫停
   let toMenu = null;
+  window.addEventListener('click', () => appWindow.enter());
   async function pause() {
     const s = current;
     if (paused || !s.human || s.match.phase === 'match-over' || !toMenu) return;
@@ -392,7 +400,10 @@ async function start() {
     paused = false;
     if (choice === 'menu') toMenu?.();
   }
-  window.addEventListener('keydown', (e) => { if (e.code === 'Escape' && !e.repeat) pause(); });
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'Escape' && !e.repeat) pause();
+    if (e.code === 'F3') { e.preventDefault(); if (!e.repeat) app.set('fps', !settings.fps); }
+  });
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 
   if (params.has('debug')) {
@@ -444,6 +455,7 @@ async function start() {
         const lobby = enter(createLobby());
         app.onSelect = (t, c) => lobby.select(t, c);
         config = await showMenu(ui, app);
+        appWindow.enter(true);
       }
       hud.visible(true);
       const s = enter(createSession({ ...config, firstServe: config.humanTeam }));

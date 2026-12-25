@@ -1,14 +1,14 @@
 // 鏡頭：四種比賽視角（C 切換、滾輪縮放）與選單運鏡。視角怎麼算在 shots.js
 import * as THREE from 'three';
-import { CAMERA_MODES, FOV, lerp, clamp, matchShot, replayShot } from './shots.js';
+import { CAMERA_MODES, FOV, lerp, clamp, matchShot, replayShot, createShake } from './shots.js';
 
 export { CAMERA_MODES, CAMERA_NAMES } from './shots.js';
 
 /** @param options {fov, shake} 使用者設定，會即時生效 */
 export function createDirector(camera, options = { fov: FOV, shake: true }) {
-  const pos = new THREE.Vector3(), look = new THREE.Vector3();
+  const pos = new THREE.Vector3(), look = new THREE.Vector3(), shake = createShake();
   const rate = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 }; // 彈簧目前的速度
-  let yaw = 0, pitch = 0, fov = FOV, first = true, near = false, shake = 0, t = 0;
+  let yaw = 0, pitch = 0, fov = FOV, first = true, near = false, t = 0;
   let mode = 'dynamic', zoom = 1;
 
   /** 臨界阻尼彈簧：起步慢、不會衝過頭（量測：原作的鏡頭是這樣動的） */
@@ -18,14 +18,12 @@ export function createDirector(camera, options = { fov: FOV, shake: true }) {
     return goal + (d + c * dt) * e;
   }
 
-  function place(nextFov, k) {
+  function place(nextFov, k, dt = 0) {
     fov = lerp(fov, nextFov, k);
     camera.position.copy(pos);
-    if (shake > 0.001) {
-      camera.position.x += Math.sin(t * 71) * shake * 0.06;
-      camera.position.y += Math.sin(t * 93 + 1) * shake * 0.05;
-    }
     camera.lookAt(look);
+    const s = shake.step(dt); // 看準之後才平移：方向不變，畫面不會甩
+    camera.translateX(s.x); camera.translateY(s.y);
     if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
   }
 
@@ -46,20 +44,20 @@ export function createDirector(camera, options = { fov: FOV, shake: true }) {
       pitch = spring('pitch', pitch, goalPitch, w.turn, dt);
     }
     look.set(pos.x + Math.cos(yaw) * Math.cos(pitch), pos.y + Math.sin(pitch), pos.z + Math.sin(yaw) * Math.cos(pitch));
-    place(shot.fov, 1 - Math.exp(-dt * 8));
+    place(shot.fov, 1 - Math.exp(-dt * 8), dt);
   }
 
-  function apply(shot, k) {
+  function apply(shot, k, dt = 0) {
     if (first) k = 1;
     first = false;
     pos.lerp(shot.pos, k); look.lerp(shot.look, k);
-    place(shot.fov, k);
+    place(shot.fov, k, dt);
   }
 
   return {
     /** 下一格直接跳到定位。@param close 從近一點的地方開始往後拉 */
-    cut(close = false) { first = true; near = close; },
-    shake(v) { if (options.shake) shake = Math.max(shake, v); },
+    cut(close = false) { first = true; near = close; shake.stop(); },
+    shake(v) { if (options.shake) shake.hit(v); },
     get mode() { return mode; },
     set mode(m) { mode = CAMERA_MODES.includes(m) ? m : 'dynamic'; first = true; },
     cycle() { this.mode = CAMERA_MODES[(CAMERA_MODES.indexOf(mode) + 1) % CAMERA_MODES.length]; return mode; },
@@ -67,7 +65,6 @@ export function createDirector(camera, options = { fov: FOV, shake: true }) {
     /** @param ctx 見 matchShot */
     follow(ctx, dt) {
       t += dt;
-      shake *= Math.exp(-dt * 9);
       const shot = matchShot(mode, { ...ctx, zoom });
       shot.fov += options.fov - FOV;
       chase(shot, mode === 'action' ? { xz: 24, y: 18, turn: 28 } : { xz: 9, y: 5.5, turn: 7.7 }, dt); // 量測：9、5.5、7.3～8.1
@@ -88,7 +85,7 @@ export function createDirector(camera, options = { fov: FOV, shake: true }) {
         { pos: { x: 15.2, y: lerp(3.4, 2.5, u), z: lerp(-3, 3, u) }, look: { x: 0, y: 1.4, z: 0 }, fov: 44 },
         { pos: { x: lerp(1.6, 2.8, u), y: 0.8, z: -6.0 }, look: { x: ball.x * 0.3 - 1, y: 1.2 + ball.y * 0.15, z: 0 }, fov: 54 },
       ];
-      apply(shots[k], 1 - Math.exp(-dt * 3));
+      apply(shots[k], 1 - Math.exp(-dt * 3), dt);
     },
     /** 固定機位（結算、開發截圖） */
     still(shot) { first = true; apply(shot, 1); },

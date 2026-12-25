@@ -5,6 +5,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { heroSkin, heroPalette, heroCloth, heroHair, heroEye } from './hero-toon.js';
 import { heroFaceTexture, irisTexture, jerseyTexture, shortsTexture } from './outfit.js';
 import { uniform } from 'three/tsl';
+import { toonHair, toonMaterial } from './toon.js';
 import { DETAIL_LAYER } from './layers.js';
 import { blendMood, gazeOffset, mergeMorphing, MORPHS } from './hero-logic.js';
 
@@ -57,10 +58,11 @@ export function paint(src, hex, name) {
 
 /**
  * @param hero loadHero() 的結果
- * @param {{style, info, bones, skeleton, add, own}} ctx add(geo, mat) 建立綁好骨架的網格；own(x) 登記要釋放的資源
+ * @param {{style, info, bones, skeleton, add, own, hair}} ctx hair 有給就改戴那一種髮型（player.glb 裡的）； add(geo, mat) 建立綁好骨架的網格；own(x) 登記要釋放的資源
  */
-export function createHeroBody(hero, { style, info, bones, skeleton, add, own }) {
-  const P = hero.parts;
+export function createHeroBody(hero, { style, info, bones, skeleton, add, own, hair = null }) {
+  const P = { ...hero.parts };
+  if (hair) { delete P.Hair; delete P.Tie; }
   const colors = {
     Lid: `#${new THREE.Color(info.skin).lerp(new THREE.Color('#c9826c'), 0.28).getHexString()}`, Lash: `#${new THREE.Color(info.hairColor).multiplyScalar(0.18).getHexString()}`, Brow: `#${new THREE.Color(info.hairColor).multiplyScalar(0.62).getHexString()}`,
     Teeth: '#fffaf5', Tongue: '#e2706c', Arms: info.skin, Legs: info.skin, Nails: '#f6b9a8', Collar: style.trim, Kneepad: style.pad, Socks: style.socks, SockBand: style.jersey,
@@ -83,7 +85,7 @@ export function createHeroBody(hero, { style, info, bones, skeleton, add, own })
     add(own(mergeGeometries(gear.map((k) => g[k]))), palette),
     add(g.Jersey, own(heroCloth(map.jersey, [108, 49]))),
     add(g.Shorts, own(heroCloth(map.shorts, [80, 39]))),
-    add(g.Hair, own(heroHair(info.hairColor, info.hairTip))),
+    ...(hair ? [add(hair.hair, own(toonHair(info.hairColor, info.hairTip))), ...(hair.tie ? [add(hair.tie, toonMaterial(style.accent))] : [])] : [add(g.Hair, own(heroHair(info.hairColor, info.hairTip)))]),
   ];
   for (const m of meshes) { m.layers.set(DETAIL_LAYER); m.visible = false; }
 

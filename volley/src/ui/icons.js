@@ -5,6 +5,7 @@ export const ICONS = {
   play: svg('<path d="M8 5.5v13l10.5-6.5z" fill="#fff"/>'),
   person: svg('<circle cx="12" cy="8" r="4" fill="#fff"/><path d="M4.5 20c.6-4.4 3.6-6.4 7.5-6.4s6.900 2 7.500 6.400z" fill="#fff"/>'),
   target: svg('<circle cx="12" cy="12" r="7.500" stroke="#fff" stroke-width="2.600"/><circle cx="12" cy="12" r="2.600" fill="#fff"/>'),
+  quit: svg('<path d="M12 3v8" stroke="#fff" stroke-width="3.200"/><path d="M7 6.200a8 8 0 1 0 10 0" stroke="#fff" stroke-width="3.200" fill="none"/>'),
   gear: svg('<circle cx="12" cy="12" r="5" stroke="#fff" stroke-width="3.200"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.600 5.600l2.200 2.200M16.200 16.200l2.200 2.200M18.400 5.600l-2.200 2.200M7.800 16.200l-2.200 2.200" stroke="#fff" stroke-width="2.800"/>'),
   help: svg('<path d="M8.500 9a3.500 3.500 0 1 1 5.200 3.100c-1.200.7-1.700 1.300-1.700 2.700" stroke="#fff" stroke-width="2.800"/><circle cx="12" cy="18.600" r="1.700" fill="#fff"/>'),
   shirt: svg('<path d="M8 4 3.500 7l2 4L8 10v10h8V10l2.500 1 2-4L16 4c-1.200 2-6.800 2-8 0z" fill="#fff"/>'),

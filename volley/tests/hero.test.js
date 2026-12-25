@@ -15,6 +15,7 @@ test('同時只有離鏡頭最近的人能在遠一點就用精細模型', () =>
   assert.deepEqual(detailLimits([7.9, 6.5, 12], 8), [5, 8, 5]);
   assert.deepEqual(detailLimits([2, 3], 3.2), [3.2, 3.2]); // 低、中畫質本來就只看近處
   assert.deepEqual(detailLimits([], 8), []);
+  assert.deepEqual(detailLimits([3, 20], 40), [40, 40]); // 高畫質全場都用精細模型
 });
 
 test('場邊的人只是背景：離遠了不畫描邊與倒影，場上的人不受影響', () => {

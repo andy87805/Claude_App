@@ -8,7 +8,7 @@ import { STAGES } from '../src/data/stages.js';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const [out, quality = 'high', only, who = '0'] = process.argv.slice(2);
 if (!out) { console.error('用法：node tools/shots.mjs 輸出資料夾 [畫質] [畫面名]'); process.exit(2); }
-const BUDGET = { calls: 250, tris: 800000 };
+const BUDGET = { calls: 250, tris: 1000000 };
 
 const SHOTS = {
   menu: { query: '' },

@@ -12,6 +12,22 @@ const SERVE = { back: 4.7, height: 5.0, pitch: -0.65, lift: 0.65 }; // 自己這
 export const lerp = (a, b, t) => a + (b - a) * t;
 export const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
+/** 重擊時的鏡頭震動：只平移一點點、很快停下。每一種鏡頭每格都要呼叫 step，不然會一直震下去 */
+export function createShake() {
+  let k = 0, t = 0;
+  return {
+    hit(v) { k = Math.max(k, Math.min(1, v)); },
+    stop() { k = 0; },
+    /** @returns 這一格鏡頭要平移多少（公尺） */
+    step(dt) {
+      t += dt;
+      k *= Math.exp(-dt * 11);
+      if (k < 0.01) k = 0;
+      return { x: Math.sin(t * 47) * k * 0.022, y: Math.sin(t * 61 + 1) * k * 0.026 };
+    },
+  };
+}
+
 /**
  * 比賽視角
  * @param ctx {target 球員位置（自己這隊發球時是發球的人）, team, ball, serving 自己這隊正在拿球或拋球, waiting 對方拿著球還沒拋, zoom 1 為預設, turn {x, y} 滑鼠在畫面上的位置 -1~1}

@@ -25,6 +25,29 @@ export function locomotionWeights(forward, right) {
   return w;
 }
 
+// 量測自動作檔：原速播放一輪，身體前進幾公尺（真人尺寸）
+const STRIDE = { run: 2.89, sprint: 2.79, back: 1.78, left: 1.88, right: 1.53 };
+/** 每秒要踩幾輪步伐，腳才會跟地面同速 @param w locomotionWeights 的結果 */
+export function stride(w, speed) {
+  let len = 0, sum = 0;
+  for (const n in STRIDE) { len += w[n] * STRIDE[n]; sum += w[n]; }
+  return sum > 0 ? Math.min(2.8, Math.max(0.9, (speed * sum) / len)) : 0;
+}
+
+/** 做這些動作時只用到上半身，腳可以繼續跑 */
+const UPPER = new Set(['receive', 'set', 'receive_hold', 'set_hold', 'serve_hold', 'cheer', 'sad']);
+export const legsFree = (act) => UPPER.has(act.clip);
+
+/** 頭要轉多少才看得到 target（弧度，相對於身體）。球跑到背後就看前面；behind 傳回上一次的結果，才不會在邊界來回切換 */
+export function lookAngles(target, eye, yaw, behind = false) {
+  const dx = target.x - eye.x, dz = target.z - eye.z, flat = Math.hypot(dx, dz);
+  const a = Math.atan2(dz, dx) - yaw, d = Math.atan2(Math.sin(a), Math.cos(a));
+  const back = flat > 0.5 && Math.abs(d) > (behind ? 1.8 : 2.3);
+  const pitch = Math.max(-0.35, Math.min(0.6, Math.atan2(target.y - eye.y, Math.max(0.3, flat)))) * 0.55;
+  if (back) return { yaw: 0, pitch: 0, behind: true };
+  return { yaw: Math.max(-0.8, Math.min(0.8, d)) * 0.6 * Math.min(1, flat / 0.8), pitch, behind: false }; // 球在正上方時左右不要亂轉
+}
+
 /** 由模擬狀態決定現在該播哪個全身動作；null＝只有移動動作 */
 export function chooseAction(p, time, extra = {}) {
   if (extra.clip) return { clip: extra.clip, loop: true };

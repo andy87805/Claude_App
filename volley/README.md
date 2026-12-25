@@ -11,7 +11,11 @@
 
 遊戲是純網頁檔案，但瀏覽器不允許直接用 `file://` 開 ES 模組，所以需要一個本機小伺服器：
 
-- **Windows**：雙擊 `開始遊戲.cmd`。它會在 `http://localhost:8765` 開一個只給本機用的伺服器並自動打開瀏覽器。關掉黑色視窗就結束。
+- **Windows，單一 exe（建議）**：雙擊 `AozoraVolley.exe`。遊戲檔案都包在裡面，用獨立視窗全螢幕開啟，並強制使用獨立顯示卡；要有 Edge 或 Chrome（Windows 11 內建 Edge）。exe 不放在專案裡，用這行產生（只用 Windows 內建的編譯器，約幾秒）：
+  ```powershell
+  powershell -ExecutionPolicy Bypass -File tools\build-exe.ps1
+  ```
+- **Windows，不用 exe**：雙擊 `開始遊戲.cmd`。它會在 `http://localhost:8765` 開一個只給本機用的伺服器並自動打開遊戲視窗。關掉黑色視窗就結束。
 - **Mac／Linux**：
   ```bash
   cd volley && python3 -m http.server 8765 --bind 127.0.0.1
@@ -41,6 +45,7 @@
 | 鏡頭 | C 切換 動態／近身／轉播／固定，滾輪縮放 |
 | 跳過重播 | 空白鍵 |
 | 暫停 | Esc |
+| 顯示 FPS | F3 |
 
 球的正下方有黃白圈，落點有青色倒三角與光柱，快落地時由綠轉黃、再轉橘；腳下的弧線是體力（紅＝太低，身體會閃紅）；球進到碰得到的範圍時，球上會出現準星。最後碰到球的人有隊伍色描邊（我方綠、對手桃紅）。
 
@@ -53,7 +58,7 @@
 
 場地：全國競技場、體育館（紅／藍／綠／黃）、公園、沙灘、天空、月球、白色與藍色虛空。
 
-畫面不順時會自動降低解析度，還是不順就把畫質調低。
+畫面不順時會自動降低解析度，還是不順就把畫質調低。按 F3 會在左上角顯示 FPS、最慢一格、實際解析度和正在用哪張顯示卡；如果顯示的是內建顯示卡（例如 AMD Radeon(TM) Graphics、Intel UHD），改用 exe 或 `開始遊戲.cmd` 開。直接用瀏覽器開網址時，要用哪張顯示卡由瀏覽器決定。
 
 ## 規則
 
@@ -93,7 +98,7 @@ npm test                         # 模擬與 AI 的單元測試（Node 22）
 node tools/smoke.mjs out.png     # 瀏覽器煙霧測試（AI 對打、比分有變）
 node tools/smoke.mjs --play out.png   # 真人操作：移動、拋球發球、換鏡頭
 node tools/smoke.mjs --menu out.png   # 選單 → 比賽 → 結算
-node tools/shots.mjs 輸出資料夾 high [畫面名,…]   # 固定機位截圖，並檢查繪圖量（≤250 次、≤80 萬三角形）
+node tools/shots.mjs 輸出資料夾 high [畫面名,…]   # 固定機位截圖，並檢查繪圖量（≤250 次、≤100 萬三角形；高畫質全場用精細模型，內建顯示卡會自動改用較省的畫法）
 node tools/view.mjs out.png "view=lineup"   # 單看角色或動作（view=hero&who=aoi|mione|dmon 看精細版）
 ```
 

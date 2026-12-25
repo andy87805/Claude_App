@@ -33,7 +33,7 @@ function prepare(gltf) {
   const styles = Object.fromEntries(Object.entries(hair).map(([name, h]) => {
     const tie = h.Tie ? [['Tie', h.Tie]] : [];
     return [name, {
-      hair: h.Hair,
+      hair: h.Hair, tie: h.Tie,
       flat: merge([...pick(FLAT), ...tie]),
       shadow: mergeGeometries([byMat.Shadow, h.Shadow]),
       shell: merge([...pick([...FLAT, 'Face', 'Jersey', 'Shorts']), ['Hair', h.Hair], ...tie]),

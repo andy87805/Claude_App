@@ -47,9 +47,13 @@ export function createBall3D() {
   });
 }
 
+const MOST_PIXELS = 12e6; // 比 5120×2160 多一點
+
 export async function createView(canvas, quality) {
-  const renderer = new THREE.WebGPURenderer({ canvas, antialias: true });
-  const maxRatio = Math.min(window.devicePixelRatio, quality.pixelRatio);
+  const renderer = new THREE.WebGPURenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  // 1080p 這類螢幕多畫一倍再縮小；大螢幕本來就夠密，總量設上限免得白白拖慢
+  const ratioFor = () => Math.min(Math.max(quality.super, Math.min(window.devicePixelRatio, quality.pixelRatio)), Math.max(1, Math.sqrt(MOST_PIXELS / (window.innerWidth * window.innerHeight))));
+  let maxRatio = ratioFor();
   renderer.setPixelRatio(maxRatio);
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.shadowMap.enabled = true;
@@ -81,7 +85,8 @@ export async function createView(canvas, quality) {
   const rim = smoothstep(0.42, 0.78, r);
   pipeline.outputNode = vec4(mix(color.mul(float(1).sub(rim.mul(impact).mul(0.45))), vec3(0.9, 0.12, 0.12), rim.mul(danger).mul(0.42)), 1);
 
-  const governor = createResolutionGovernor({ max: maxRatio, min: Math.min(0.75, maxRatio) });
+  const newGovernor = () => createResolutionGovernor({ max: maxRatio, min: Math.min(0.75, maxRatio) });
+  let governor = newGovernor();
   return {
     renderer, scene, camera, impact, danger,
     backend: renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL2',
@@ -125,6 +130,10 @@ export async function createView(canvas, quality) {
     resize() {
       camera.aspect = window.innerWidth / window.innerHeight;
       camera.updateProjectionMatrix();
+      // 視窗換到另一台螢幕時，像素密度也會變
+      maxRatio = ratioFor();
+      governor = newGovernor();
+      renderer.setPixelRatio(maxRatio);
       renderer.setSize(window.innerWidth, window.innerHeight);
     },
   };

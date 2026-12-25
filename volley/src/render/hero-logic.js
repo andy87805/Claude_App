@@ -2,8 +2,9 @@
 /** 與 hero_*.glb 的變形目標同順序 */
 export const MORPHS = ['blink', 'happy', 'focus', 'sad'];
 
-/** 每個人的精細模型距離：最近的人用完整的 limit，其他人最多 5 公尺，免得一次畫太多面 */
+/** 每個人的精細模型距離：高畫質（limit 超過 10）全場都用；不然最近的人用完整的 limit，其他人最多 5 公尺，免得一次畫太多面 */
 export function detailLimits(distances, limit) {
+  if (limit > 10) return distances.map(() => limit);
   const nearest = distances.indexOf(Math.min(...distances));
   return distances.map((_, i) => (i === nearest ? limit : Math.min(limit, 5)));
 }

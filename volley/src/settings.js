@@ -10,7 +10,7 @@ const PICK = {
 };
 const LEVELS = ['low', 'medium', 'high'];
 export const DEFAULTS = {
-  volume: 0.8, stage: 'arena', lang: 'en', camera: 'dynamic', fov: 62, shake: true, touchOutline: true, reach: true, hints: true, names: true,
+  volume: 0.8, stage: 'arena', lang: 'en', camera: 'dynamic', fov: 62, shake: true, touchOutline: true, reach: true, hints: true, names: true, fps: false,
   sprintToggle: false, doubleTap: true, shape: 'plus', color: 'auto', size: 1, floorRing: true,
 };
 const RANGE = { volume: [0, 1], fov: [50, 90], size: [0.5, 2] };

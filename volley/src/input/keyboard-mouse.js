@@ -34,7 +34,7 @@ export function createInput(canvas, onView = {}, options = undefined) {
     ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
   };
   on(window, 'keydown', (e) => {
-    // 遊戲用到 Ctrl：擋掉 Ctrl+S、Ctrl+D 這類瀏覽器快速鍵（Ctrl+W 瀏覽器不讓擋，所以另有連按衝刺）
+    // 遊戲用到 Ctrl：擋掉 Ctrl+S、Ctrl+D 這類瀏覽器快速鍵（Ctrl+W 只有 exe 的全螢幕擋得住，所以另有連按衝刺）
     if (e.code === 'Space' || e.code.startsWith('Arrow') || (e.ctrlKey && /^Key[ASDECR]$|^Digit/.test(e.code))) e.preventDefault();
     if (!e.repeat) {
       sprint.press(e.code, e.timeStamp / 1000);

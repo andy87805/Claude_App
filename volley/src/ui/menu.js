@@ -63,6 +63,7 @@ function settingsPanel(app, close, first = 'gameplay') {
       ['kToss', ['mouse-l']], ['kReset', ['R']], ['kTop', ['W', 'S']], ['kCurve', ['A', 'D']], ['kTalk', ['1-9']], ['kCamera', ['C']], ['kPause', ['Esc']]].map(([k, keys]) => row(t(k), '', h('div', 'caps', ...keys.map(keycap))))],
     system: () => [
       row(t('quality'), '', chips(Object.keys(QUALITY).map((k) => [k, t(k)]), s.quality, (v) => app.setQuality(v))),
+      row(t('fps'), t('fpsSub'), sw('fps')),
       row(t('volume'), '', slider(t('volume'), s.volume, [0, 1, 0.01], percent, (v) => app.set('volume', v))),
       row(t('language'), '', chips(LANGS, s.lang, (v) => app.setLang(v)))],
   };
@@ -92,8 +93,8 @@ export function showMenu(root, app, from = 'play') {
 
     // 開始頁：左側一排微微傾斜的按鈕
     function playPage() {
-      const items = [['local', 'play', 'blue'], ['practice', 'target', 'green'], ['system', 'gear', 'gray'], ['help', 'help', 'gray']];
-      const act = { local: () => go('match'), practice: () => leave({ free: true }), system: () => go('system'), help: () => go('controls') };
+      const items = [['local', 'play', 'blue'], ['practice', 'target', 'green'], ['system', 'gear', 'gray'], ['help', 'help', 'gray'], ...(app.quit ? [['quit', 'quit', 'gray']] : [])];
+      const act = { local: () => go('match'), practice: () => leave({ free: true }), system: () => go('system'), help: () => go('controls'), quit: () => app.quit() };
       return h('div', 'stack', ...items.map(([k, ic, tone]) => {
         const b = button('', `big-item ${tone}`, act[k]);
         b.append(icon(ic), h('span', '', h('strong', '', t(k)), h('small', '', t(`${k}Sub`))));
@@ -101,7 +102,7 @@ export function showMenu(root, app, from = 'play') {
         b.addEventListener('pointerenter', on); b.addEventListener('focus', on);
         b.classList.toggle('on', k === selected);
         return b;
-      }));
+      }), ...(app.slowGpu ? [h('p', 'gpu-note', t('slowGpu'))] : []));
     }
     function matchPage() {
       return h('section', 'panel', h('header', '', icon('play'), h('h2', '', t('local'))),

@@ -1,9 +1,18 @@
 // 角色動畫：移動混合、排球動作、手臂 IK、頭髮彈簧。只讀模擬狀態，不改它。
 import * as THREE from 'three';
-import { locomotionWeights, chooseAction } from './action.js';
+import { locomotionWeights, chooseAction, stride, lookAngles, legsFree } from './action.js';
 import { ROLL_TIME } from '../sim/constants.js';
 
-const LOOPS = ['idle', 'run', 'sprint', 'back', 'left', 'right'];
+const STEPS = ['run', 'sprint', 'back', 'left', 'right'];
+const LOOPS = ['idle', ...STEPS];
+const LOWER = /^(Hips|(Left|Right)(UpLeg|Leg|Foot|ToeBase))\./; // 腿的動作可以和上半身分開播
+
+const halves = new WeakMap();
+/** 把動作拆成上半身與下半身（大家共用） */
+function split(clip) {
+  if (!halves.has(clip)) halves.set(clip, [false, true].map((low) => new THREE.AnimationClip(`${clip.name}:${low ? 'low' : 'up'}`, clip.duration, clip.tracks.filter((t) => LOWER.test(t.name) === low))));
+  return halves.get(clip);
+}
 
 const _v = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _m = new THREE.Quaternion();
 
@@ -23,18 +32,26 @@ function aimBone(joint, tip, target, k) {
 /** @param girth 身體的粗細，用來推開頭髮；1 為一般球員 */
 export function createAnimator(root, bones, clips, seed = 0, girth = 1) {
   const mixer = new THREE.AnimationMixer(root);
+  // 每個動作都有 [上半身, 下半身]，各有各的權重
   const actions = {};
   for (const c of clips) {
-    const a = mixer.clipAction(c);
-    a.enabled = true;
-    a.setEffectiveWeight(0);
-    a.play();
-    actions[c.name] = a;
+    actions[c.name] = split(c).map((half) => {
+      const a = mixer.clipAction(half);
+      a.enabled = true;
+      a.setEffectiveWeight(0);
+      a.play();
+      return a;
+    });
   }
-  actions.idle.time = (seed * 1.7) % actions.idle.getClip().duration;
-  const weight = Object.fromEntries(clips.map((c) => [c.name, 0]));
-  weight.idle = 1;
-  let yaw = null;
+  const each = (n, fn) => actions[n].forEach(fn);
+  const length = (n) => actions[n][0].getClip().duration;
+  each('idle', (a) => { a.time = (seed * 1.7) % length('idle'); });
+  const weights = [0, 1].map(() => ({ ...Object.fromEntries(clips.map((c) => [c.name, 0])), idle: 1 }));
+  let yaw = null, moving = false, phase = (seed * 0.37) % 1;
+  const head = { yaw: 0, pitch: 0, behind: false };
+  // 混合器只在姿勢有變時才寫骨頭。手對準球、頭看球、翻滾這些是疊加上去的，
+  // 每格都要先還原，不然姿勢不動的時候會一格一格累加，頭就自己轉起來
+  const posed = Object.values(bones).filter((b) => !b.name.startsWith('Tail')).map((bone) => ({ bone, q: bone.quaternion.clone() }));
   let scale = 1; // 角色被縮小時，速度與長度的門檻要跟著換算
 
   // 尾巴鏈：每節記住上一幀的世界位置，做彈簧
@@ -117,7 +134,8 @@ export function createAnimator(root, bones, clips, seed = 0, girth = 1) {
       const sp = Math.hypot(p.vel.x, p.vel.z) / scale; // 換算成真人尺寸的速度
       let want = p.facing;
       const net = p.team === 0 ? 0 : Math.PI;
-      if (p.state !== 'dive' && p.state !== 'down' && (sp < 5.3 || act)) {
+      moving = p.onGround && sp > (moving ? 0.9 : 1.6);
+      if (p.state !== 'dive' && p.state !== 'down' && (!moving || act)) { // 跑步時看著跑的方向；站著或做動作時看球
         want = net;
         if (extra.lookAt) {
           let d = Math.atan2(extra.lookAt.z - p.pos.z, extra.lookAt.x - p.pos.x) - net;
@@ -128,7 +146,8 @@ export function createAnimator(root, bones, clips, seed = 0, girth = 1) {
       if (extra.yaw !== undefined) want = extra.yaw;
       if (yaw === null) yaw = want;
       const dy = Math.atan2(Math.sin(want - yaw), Math.cos(want - yaw));
-      yaw += dy * (1 - Math.exp(-dt * (p.state === 'dive' ? 30 : 11)));
+      const most = dt * (p.state === 'dive' ? 40 : moving ? 11 : 7); // 轉身有最快速度，回頭才看得到轉的過程
+      yaw += THREE.MathUtils.clamp(dy * (1 - Math.exp(-dt * (p.state === 'dive' ? 30 : 14))), -most, most);
       root.rotation.set(0, Math.PI / 2 - yaw, 0, 'YXZ'); // 模型面向 +Z
       const rolled = p.roll ? Math.min(1, (p.stateTime + (p.state === 'down' ? ROLL_TIME : 0)) / (ROLL_TIME + 0.12)) : 1;
       root.rotation.x = rolled < 1 ? rolled * Math.PI * 2 : 0; // 翻滾：往前轉一圈
@@ -136,28 +155,29 @@ export function createAnimator(root, bones, clips, seed = 0, girth = 1) {
       // 目標權重
       const fwd = (p.vel.x * Math.cos(yaw) + p.vel.z * Math.sin(yaw)) / scale;
       const rgt = (-p.vel.x * Math.sin(yaw) + p.vel.z * Math.cos(yaw)) / scale;
-      const loco = act ? null : locomotionWeights(fwd, rgt);
+      const loco = locomotionWeights(fwd, rgt), run = !act || (moving && legsFree(act)); // 邊跑邊接球：手做動作，腳照樣跑
       const fast = act && !act.loop ? 26 : 11;
       const k = 1 - Math.exp(-dt * fast);
-      let sum = 0;
-      for (const n in weight) {
-        const target = act ? (n === act.clip ? 1 : 0) : loco[n] ?? 0;
-        weight[n] += (target - weight[n]) * k;
-        if (weight[n] < 0.002) weight[n] = 0;
-        sum += weight[n];
-      }
-      for (const n in weight) {
-        actions[n].setEffectiveWeight(sum > 0 ? weight[n] / sum : n === 'idle' ? 1 : 0);
-      }
-      // 腳步速度跟著移動速度
-      const rate = THREE.MathUtils.clamp(sp / 4.2, 0.7, 1.35);
-      for (const n of ['run', 'back', 'left', 'right']) actions[n].timeScale = rate;
-      actions.sprint.timeScale = THREE.MathUtils.clamp(sp / 6.5, 0.8, 1.2);
+      weights.forEach((weight, half) => {
+        const free = half ? run : !act;
+        let sum = 0;
+        for (const n in weight) {
+          const target = free ? loco[n] ?? 0 : n === act.clip ? 1 : 0;
+          weight[n] += (target - weight[n]) * k;
+          if (weight[n] < 0.002) weight[n] = 0;
+          sum += weight[n];
+        }
+        for (const n in weight) actions[n][half].setEffectiveWeight(sum > 0 ? weight[n] / sum : n === 'idle' ? 1 : 0);
+      });
+      // 腳步：每一步的長度是動作本身的步幅，步頻跟著速度，腳才不會在地上滑；各方向的步伐踩在同一拍上
+      phase = (phase + dt * stride(loco, sp)) % 1;
+      for (const n of STEPS) each(n, (a) => { a.timeScale = 0; a.time = phase * length(n); });
       // 單次動作：時間直接由模擬決定，慢動作與暫停都會跟著
-      for (const n in actions) if (!LOOPS.includes(n) && !(act?.loop && act.clip === n)) actions[n].timeScale = 0;
-      if (act?.loop) actions[act.clip].timeScale = 1;
-      else if (act) actions[act.clip].time = Math.min(act.at, actions[act.clip].getClip().duration - 1e-3);
+      for (const n in actions) if (!LOOPS.includes(n)) each(n, (a) => { a.timeScale = act?.loop && act.clip === n ? 1 : 0; });
+      if (act && !act.loop) each(act.clip, (a) => { a.time = THREE.MathUtils.clamp(act.at, 0, length(act.clip) - 1e-3); });
+      for (const b of posed) b.bone.quaternion.copy(b.q);
       mixer.update(dt);
+      for (const b of posed) b.q.copy(b.bone.quaternion);
       root.updateMatrixWorld(true);
       if (rolled < 1) tuck(p, Math.min(1, rolled / 0.22, (1 - rolled) / 0.25));
 
@@ -175,16 +195,17 @@ export function createAnimator(root, bones, clips, seed = 0, girth = 1) {
           }
         }
       }
-      // 頭看向球
-      if (extra.lookAt && p.state !== 'down' && p.state !== 'dive') {
-        const h = bones.Head;
-        h.getWorldPosition(_a);
-        const want2 = Math.atan2(extra.lookAt.z - _a.z, extra.lookAt.x - _a.x) - yaw;
-        const y = THREE.MathUtils.clamp(Math.atan2(Math.sin(want2), Math.cos(want2)), -0.8, 0.8);
-        const pit = THREE.MathUtils.clamp(Math.atan2(extra.lookAt.y - _a.y, Math.hypot(extra.lookAt.x - _a.x, extra.lookAt.z - _a.z)), -0.35, 0.6);
+      // 頭看向球：慢慢轉過去；球在背後就看前面
+      const h = bones.Head, upright = p.state !== 'down' && p.state !== 'dive';
+      h.getWorldPosition(_a);
+      const goal = extra.lookAt && upright ? lookAngles(extra.lookAt, _a, yaw, head.behind) : { yaw: 0, pitch: 0, behind: head.behind };
+      const turn = 1 - Math.exp(-dt * 9);
+      head.behind = goal.behind;
+      head.yaw += (goal.yaw - head.yaw) * turn; head.pitch += (goal.pitch - head.pitch) * turn;
+      if (upright) {
         // 左右轉繞世界 Y；上下看繞角色右側的軸
-        _q.setFromAxisAngle(_v.set(0, 1, 0), -y * 0.6);
-        _q2.setFromAxisAngle(_v.set(-Math.sin(yaw), 0, Math.cos(yaw)), pit * 0.55);
+        _q.setFromAxisAngle(_v.set(0, 1, 0), -head.yaw);
+        _q2.setFromAxisAngle(_v.set(-Math.sin(yaw), 0, Math.cos(yaw)), head.pitch);
         _q.multiply(_q2);
         h.parent.getWorldQuaternion(_m);
         h.quaternion.premultiply(_m.clone().invert().multiply(_q).multiply(_m));

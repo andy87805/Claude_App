@@ -11,7 +11,7 @@ export const prop = (team, x, y, z) => ({ ...STAND, team, pos: { x, y, z } });
 /** @param heroes 精細模型 {id: loadHero() 的結果}；detail 為幾公尺內使用 */
 export function createCast(scene, model, heroes = {}, detail = 0) {
   const members = ROSTER.map((list, t) => list.map((info) => {
-    const c = createCharacter(model, { style: TEAM_STYLE[t], info, hero: heroes[info.hero] });
+    const c = createCharacter(model, { style: TEAM_STYLE[t], info, hero: heroes[info.hero] ?? heroes.aoi }); // 沒有專屬精細模型的人：共用精細的臉、身體與球衣，頭髮用自己的
     scene.add(c.root);
     c.root.visible = false;
     return c;
