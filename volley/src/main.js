@@ -25,7 +25,7 @@ import { createMatch, stepMatch, takeEvents, advanceFixed } from './sim/match.js
 import { setTarget, setsToWin } from './sim/rules.js';
 import { predictLanding } from './sim/ball.js';
 import { createBrain, brainCommand } from './ai/ai.js';
-import { FIXED_DT, BALL_RADIUS, CHAR_SCALE } from './sim/constants.js';
+import { FIXED_DT, BALL_RADIUS, CHAR_SCALE, STAMINA_LOW } from './sim/constants.js';
 import { ROSTER } from './data/roster.js';
 import { HOME, sideOf, homeTeam } from './data/sides.js';
 
@@ -67,7 +67,7 @@ async function start() {
 
   const people = cast.all;
   const pose = (near) => () => {
-    for (const c of people) { c.root.visible = true; c.halo.visible = near; c.setDistance(near ? 0 : 99, near ? 1 : 0); c.setReflected(true); }
+    for (const c of people) { c.root.visible = true; c.halo.visible = c.tint.visible = near; c.setDistance(near ? 0 : 99, near ? 1 : 0); c.setReflected(true); }
     for (const o of [...effects.hidden, ...stage.hidden]) o.visible = true;
   };
   /** 換了場地之後，把新出現的材質先編譯好 */
@@ -109,7 +109,7 @@ async function start() {
     let team = 0, pick = 0, t = 0;
     const p = prop(0, -4.75, 0, 1.0);
     cast.setScale(CHAR_SCALE);
-    for (const c of cast.all) c.setTouch(null);
+    for (const c of cast.all) { c.setTouch(null); c.setTint('#fff', 0); }
     effects.reset();
     effects.idle();
     stage.setFestive(false);
@@ -137,9 +137,9 @@ async function start() {
   function createSession(config) {
     const match = createMatch({ firstServe: 0, ...config, seed: Date.now() % 1000000 });
     const brains = Object.fromEntries(match.players.filter((p) => !p.isHuman).map((p) => [p.id, createBrain(p.id, config.difficulty)]));
-    const actors = match.players.map((p) => ({ p, c: cast.find(p), wasDown: false, air: false, stride: 0, v: { x: 0, z: 0 }, contact: null }));
+    const actors = match.players.map((p) => ({ p, c: cast.find(p), wasDown: false, low: false, back: 9, air: false, stride: 0, v: { x: 0, z: 0 }, contact: null }));
     const human = match.players.find((p) => p.isHuman) ?? null, home = homeTeam(match);
-    for (const c of cast.all) { c.root.visible = actors.some((a) => a.c === c); c.setTouch(null); }
+    for (const c of cast.all) { c.root.visible = actors.some((a) => a.c === c); c.setTouch(null); c.setTint('#fff', 0); }
     cast.setScale(CHAR_SCALE);
     ball3D.setTint(sideOf(match.servingTeam, home).color);
     stage.setFestive(!config.free);
@@ -252,7 +252,12 @@ async function start() {
         const landing = match.phase === 'rally' ? predictLanding(match.ball) : null;
         const positions = prev.players.map((q, i) => mix(q, curr.players[i], alpha));
         const humanPos = human && positions[match.players.indexOf(human)];
-        actors.forEach(({ p, c, contact }, i) => {
+        actors.forEach((a, i) => {
+          const { p, c, contact } = a, low = p.stamina < STAMINA_LOW;
+          // 體力不夠：全身一直閃紅；回到門檻時閃一下藍
+          if (a.low && !low) a.back = 0;
+          a.low = low; a.back += dt;
+          c.setTint(low ? '#ff5a4e' : '#7d9bff', low ? 0.14 + 0.14 * Math.sin(match.time * 12) : Math.max(0, 0.5 * (1 - a.back / 0.35)));
           const pos = positions[i];
           const serving = holding && match.serverId === p.id;
           c.update({ ...p, pos }, dt, match.time, { serving, lookAt: serving ? null : bp, contact, ...poseCue(match, p, landing, { pointTeam }) });

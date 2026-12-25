@@ -50,11 +50,11 @@ export function createHud(root, settings) {
   const jumpDial = donut('jump'), hitDial = donut('hit');
   const hint = h('div', 'keys');
   let cross = null;
-  const tags = Array.from({ length: 6 }, () => ({ el: h('div', 'tag'), say: h('div', 'say') }));
+  const tags = Array.from({ length: 6 }, () => ({ el: h('div', 'tag'), say: h('div', 'say'), out: h('div', 'groggy') }));
   const badge = h('div', 'badge');
-  hud.append(bug, card, head, sub, inout, badge, jumpDial(null), hitDial(null), hint, note, ...tags.flatMap((x) => [x.el, x.say]));
+  hud.append(bug, card, head, sub, inout, badge, jumpDial(null), hitDial(null), hint, note, ...tags.flatMap((x) => [x.el, x.say, x.out]));
 
-  let left = { card: 0, head: 0, sub: 0, inout: 0, note: 0, badge: 0 }, landAt = null, badgeAt = null, home = 0, portraits = null;
+  let left = { card: 0, head: 0, sub: 0, inout: 0, note: 0, badge: 0 }, flip = null, landAt = null, badgeAt = null, home = 0, portraits = null;
   const els = { card, head, sub, inout, note, badge };
   let shown = {}, hintEls = {};
   const set = (key, value, apply) => { if (shown[key] !== value) { shown[key] = value; apply(value); } };
@@ -92,7 +92,8 @@ export function createHud(root, settings) {
         tags[i].el.textContent = playerInfo(p).name;
         tags[i].el.style.setProperty('--c', sideOf(p.team, home).color);
       });
-      tags.forEach((x, i) => { x.on = i < m.players.length && settings.names; x.el.style.display = x.on ? '' : 'none'; x.say.classList.remove('show'); });
+      tags.forEach((x, i) => { x.on = i < m.players.length && settings.names; x.el.style.display = x.on ? '' : 'none'; x.say.classList.remove('show'); x.out.classList.remove('show'); });
+      flip = null;
     },
     /** @param at {project(pos, up) → {x, y} 畫面座標, pointer 滑鼠位置, positions 每個球員插值後的位置, aim, ball} */
     update(m, dt = 0, at = null) {
@@ -132,10 +133,14 @@ export function createHud(root, settings) {
         set(`b${i}`, text, (v) => { if (v) { tags[i].say.textContent = v; pop(tags[i].say); } else tags[i].say.classList.remove('show'); });
         const q = at.project(at.positions[i], 1.42);
         if (tags[i].on) place(tags[i].el, q);
+        const out = p.groggy && p.state === 'down';
+        set(`g${i}`, out ? t('groggy') : '', (v) => { if (v) tags[i].out.textContent = v; tags[i].out.classList.toggle('show', !!v); });
+        if (out) place(tags[i].out, q);
         if (text) place(tags[i].say, { x: q.x, y: q.y - 20 });
       });
       if (at && left.inout > 0 && landAt) place(inout, at.project(landAt, 0.15));
       if (at && left.badge > 0 && badgeAt) { const q = at.project(badgeAt, 0.3); place(badge, { x: q.x + 34, y: q.y - 34 }); }
+      if (flip && (flip.wait -= dt) <= 0) { big.textContent = flip.to; pop(big, 'pop'); flip = null; }
       for (const k in left) if (left[k] > 0 && (left[k] -= dt) <= 0) els[k].classList.remove('show');
       bug.classList.toggle('under', left.card > 0);
     },
@@ -164,7 +169,9 @@ export function createHud(root, settings) {
       const credit = creditPoint(m, e), p = m.players.find((q) => q.id === credit.id), info = playerInfo(p), side = sideOf(e.team, home), owner = sideOf(p.team, home);
       // 這時比分可能已經因為換局歸零，要看剛存進去的紀錄
       const pts = m.score.points[0] + m.score.points[1] === 0 && m.score.history.length ? m.score.history.at(-1) : m.score.points;
-      big.textContent = pts[e.team]; small.textContent = pts[1 - e.team];
+      // 先亮出原本的分數，再翻成新的
+      big.textContent = pts[e.team] - 1; flip = { to: pts[e.team], wait: 0.3 };
+      small.textContent = pts[1 - e.team];
       card.className = `pt ${e.team === home ? 'home' : 'away'}`;
       card.style.setProperty('--c', side.color);
       card.style.setProperty('--w', owner.color); // 失誤時顯示的是另一隊的人

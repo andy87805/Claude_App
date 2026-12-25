@@ -64,7 +64,7 @@ button:focus-visible, input:focus-visible { outline: 0.18em solid #fff; outline-
 .headline.show { opacity: 1; animation: punch 0.4s cubic-bezier(0.2, 1.7, 0.4, 1); } .headline.still { position: static; opacity: 1; font-size: 6em; }
 @keyframes punch { from { scale: 0.3; } }
 .subline { position: absolute; left: 0; right: 0; top: 14.4em; text-align: center; font-size: 1.3em; -webkit-text-stroke-width: 0.22em; opacity: 0; transition: opacity 0.2s; } .subline.show { opacity: 1; }
-.inout, .badge, .tag, .say, .dial, .cross { position: absolute; left: 0; top: 0; will-change: transform; }
+.inout, .badge, .tag, .say, .groggy, .dial, .cross { position: absolute; left: 0; top: 0; will-change: transform; }
 .inout { opacity: 0; transition: opacity 0.2s; } .inout.show { opacity: 1; }
 .inout, .badge { width: 0; height: 0; }
 .inout { font-size: 1.05em; color: #17171a; -webkit-text-stroke-width: 0; }
@@ -77,6 +77,8 @@ button:focus-visible, input:focus-visible { outline: 0.18em solid #fff; outline-
 
 /* ── 名牌、喊話 ── */
 .tag { padding: 0.08em 0.6em 0.14em; margin: -1.5em 0 0; border-radius: 1em; background: #ffffffd9; color: #26262c; font-size: 0.78em; white-space: nowrap; translate: -50% 0; box-shadow: inset 0 -0.16em 0 var(--c); }
+.groggy { translate: -50% -100%; padding: 0.12em 0.6em 0.2em; border-radius: 0.35em; background: #d0483f; color: #fff; font-size: 1.15em; font-weight: 900; white-space: nowrap; box-shadow: 0 0.15em 0.4em #0006; opacity: 0; transition: opacity 0.25s; } .groggy.show { opacity: 1; }
+.pt-big.pop { animation: punch 0.25s cubic-bezier(0.2, 1.7, 0.4, 1); }
 .say { translate: -50% -100%; font-size: 1.35em; font-weight: 900; white-space: nowrap; -webkit-text-stroke-width: 0.22em; opacity: 0; transition: opacity 0.2s; } .say.show { opacity: 1; animation: punch 0.25s cubic-bezier(0.2, 1.7, 0.4, 1); }
 
 /* ── 甜甜圈量表 ── */

@@ -1,8 +1,8 @@
 // 球員移動：跑、衝刺、側身移動、蓄力跳、魚躍、體力
 import {
   PLAYER_GRAVITY, RUN_SPEED, SPRINT_SPEED, ACCEL, STAMINA_MAX, SPRINT_COST, STAMINA_REGEN, SPRINT_RECOVER,
-  JUMP_CHARGE_TIME, JUMP_HEIGHT, BAM_HEIGHT, BAM_WINDOW, BAM_STAMINA,
-  DIVE_COST, DIVE_SPEED, DIVE_TIME, DOWN_TIME, GROGGY_TIME, CONCUSS_TIME, CONCUSS_SPEED,
+  JUMP_CHARGE_TIME, JUMP_FULL_TIME, JUMP_HEIGHT, BAM_HEIGHT, BAM_WINDOW, BAM_STAMINA,
+  DIVE_COST, DIVE_SPEED, DIVE_TIME, DOWN_TIME, GROGGY_TIME, GROGGY_REGEN, ROLL_RANGE, ROLL_TIME, ROLL_UP, CONCUSS_TIME, CONCUSS_SPEED,
 } from './constants.js';
 import { clone } from './vec.js';
 
@@ -34,6 +34,7 @@ export function createPlayer({ id, team, number, isHuman, pos }) {
     state: 'idle', stateTime: 0, downTime: DOWN_TIME,
     hitKind: null, hitTime: -1,
     knocked: false, // 正因為被撞倒而躺著
+    roll: false, groggy: false, // 這次魚躍是翻滾；體力不夠累倒了
     ...freshAction(),
   };
 }
@@ -44,11 +45,13 @@ function setState(p, s) {
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
-/** 跳躍量表：蓄滿後短短一瞬間是 BAM，再不放就慢慢退 */
+/** 跳躍量表：蓄滿後維持滿格一陣子，接著發白光（這時放開是 BAM），再不放就慢慢退 */
 export function jumpGauge(hold) {
   if (hold < JUMP_CHARGE_TIME) return { level: hold / JUMP_CHARGE_TIME, bam: false };
-  if (hold <= JUMP_CHARGE_TIME + BAM_WINDOW) return { level: 1, bam: true };
-  return { level: Math.max(0.6, 1 - (hold - JUMP_CHARGE_TIME - BAM_WINDOW) * 0.8), bam: false };
+  const lit = JUMP_CHARGE_TIME + JUMP_FULL_TIME;
+  if (hold < lit) return { level: 1, bam: false };
+  if (hold <= lit + BAM_WINDOW) return { level: 1, bam: true };
+  return { level: Math.max(0.6, 1 - (hold - lit - BAM_WINDOW) * 0.8), bam: false };
 }
 
 export const jumpSpeed = (height) => Math.sqrt(2 * PLAYER_GRAVITY * height);
@@ -64,15 +67,18 @@ function takeOff(p) {
   setState(p, 'jump');
 }
 
-/** 魚躍：往 target 撲過去；體力不夠也撲得出去，但會累倒 */
+/** 魚躍：往 target 撲過去；球就在身邊是翻滾。體力不夠也撲得出去，但撲得近而且會累倒 */
 function startDive(p, target, cmd) {
   const enough = p.stamina >= DIVE_COST;
+  const strength = 0.55 + 0.45 * Math.min(1, p.stamina / DIVE_COST);
   p.stamina = Math.max(0, p.stamina - DIVE_COST);
-  p.downTime = enough ? DOWN_TIME : GROGGY_TIME;
   let dx, dz, dist = 1.2;
   if (target) { dx = target.x - p.pos.x; dz = target.z - p.pos.z; dist = Math.hypot(dx, dz); } else if (Math.hypot(cmd.move.x, cmd.move.z) > 0.01) { dx = cmd.move.x; dz = cmd.move.z; } else { dx = Math.cos(p.facing); dz = Math.sin(p.facing); }
   const l = Math.hypot(dx, dz) || 1;
-  const sp = clamp((dist - 0.3) / 0.3, DIVE_SPEED[0], DIVE_SPEED[1]);
+  p.groggy = !enough;
+  p.roll = enough && !!target && dist < ROLL_RANGE;
+  p.downTime = !enough ? GROGGY_TIME : p.roll ? ROLL_UP : DOWN_TIME;
+  const sp = clamp((dist - 0.3) / 0.3, DIVE_SPEED[0], DIVE_SPEED[1]) * strength;
   p.vel.x = (dx / l) * sp; p.vel.z = (dz / l) * sp;
   if (dist > 0.05) p.facing = Math.atan2(dz, dx);
   p.jumpHold = 0;
@@ -89,9 +95,10 @@ export function stepPlayer(p, cmd, dt, diveTarget = null) {
 
   if (p.state === 'dive') {
     p.vel.x *= 1 - 1.6 * dt; p.vel.z *= 1 - 1.6 * dt;
-    if (p.stateTime >= DIVE_TIME) { setState(p, 'down'); p.vel.x = 0; p.vel.z = 0; }
+    if (p.stateTime >= (p.roll ? ROLL_TIME : DIVE_TIME)) { setState(p, 'down'); p.vel.x = 0; p.vel.z = 0; }
   } else if (p.state === 'down') {
-    if (p.stateTime >= p.downTime) { setState(p, 'idle'); p.knocked = false; }
+    if (p.groggy) p.stamina += GROGGY_REGEN * dt;
+    if (p.stateTime >= p.downTime) { setState(p, 'idle'); p.knocked = p.groggy = p.roll = false; }
   } else if (p.onGround) {
     if (cmd.dive) {
       startDive(p, diveTarget, cmd);
@@ -148,5 +155,6 @@ export function knockDown(p, time = CONCUSS_TIME) {
   p.stateTime = 0;
   p.downTime = time;
   p.knocked = true;
+  p.groggy = p.roll = false;
   Object.assign(p, { charging: false, hitCharge: 0, setting: false, setCharge: 0, jumpHold: 0, blockTime: -1 });
 }

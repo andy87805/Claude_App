@@ -100,6 +100,15 @@ export function touchMaterial(c) {
   return touchCache.get(c);
 }
 
+/** 蓋在全身上的一層顏色：體力不夠時閃紅、體力回來時閃藍。@returns 材質，strength 為濃度 */
+export function tintMaterial() {
+  const strength = uniform(0), tone = uniform(new THREE.Color());
+  const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, toneMapped: false });
+  m.positionNode = outlineNode(float(0.002));
+  m.colorNode = vec4(tone, strength);
+  return Object.assign(m, { strength, tone });
+}
+
 export function addOutline(mesh, thickness = 0.006) {
   const o = new THREE.Mesh(mesh.geometry, outlineMaterial(thickness));
   o.name = 'outline';

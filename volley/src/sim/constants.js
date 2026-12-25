@@ -21,31 +21,36 @@ export const SERVE_ZONE = 3.2; // 底線後可以發球的深度
 // ── 球員 ──
 export const CHAR_SCALE = 0.74; // 模型是真人尺寸，縮到頭頂 1.26（量測）
 export const HEAD_TOP = 1.26;
-export const PLAYER_GRAVITY = 15.5; // 量測：最高點落地約 0.42 秒
+export const PLAYER_GRAVITY = 9.2; // 量測：逐格算腳的高度，上下對稱；滿跳滯空 1.08～1.12 秒、短蓄力 0.94 秒
 export const RUN_SPEED = 3.3; // 量測
 export const SPRINT_SPEED = 4.9; // 量測：衝刺起跳後的水平速度
 export const ACCEL = 24;
 export const REACH = 1.0; // 球心離身體多近碰得到
 
 // 跳躍：按住蓄力、放開起跳
-export const JUMP_CHARGE_TIME = 0.45; // 估計
+export const JUMP_CHARGE_TIME = 0.74; // 量測
+export const JUMP_FULL_TIME = 0.7; // 量測：蓄滿後維持滿格這麼久，接著才發白光
 export const JUMP_HEIGHT = [0.8, 1.43]; // 量測：1/3 約 1.0、2/3 約 1.2、滿 1.43
-export const BAM_HEIGHT = 1.85; // 量測：蓄滿發光的瞬間放開
-export const BAM_WINDOW = 0.1; // 估計
+export const BAM_HEIGHT = 1.85; // 量測：量表發白光時放開
+export const BAM_WINDOW = 0.2; // 量測：白光持續的時間
 export const BAM_STAMINA = 60; // 估計：體力要有這麼多才跳得出來，跳完清空
 
 // 體力
 export const STAMINA_MAX = 100;
 export const SPRINT_COST = 9; // 估計，每秒
-export const STAMINA_REGEN = 20; // 估計，每秒（在地上、沒衝刺）
+export const STAMINA_REGEN = 14; // 量測（誤差約 ±2），每秒（在地上、沒衝刺；空中不回）
+export const GROGGY_REGEN = 10.5; // 量測：累倒時回得比較慢
+export const STAMINA_LOW = 40; // 量測：低於這裡體力弧變紅、身體閃紅；累倒的人要回到這裡才起得來
 export const SPRINT_RECOVER = 15;
 export const DIVE_COST = 50; // 官方公告：魚躍用掉一半體力
 
 // 魚躍與倒地
 export const DIVE_SPEED = [2.4, 6.2]; // 依球的遠近
-export const DIVE_TIME = 0.42; // 量測：滑行加起身共約 1 秒
-export const DOWN_TIME = 0.55;
-export const GROGGY_TIME = 2.2; // 估計：體力不夠還硬撲
+export const DIVE_TIME = 0.42; // 量測：滑行加起身共約 1.05 秒
+export const DOWN_TIME = 0.62;
+export const ROLL_RANGE = 1.5; // 估計：球就在身邊時改成翻滾
+export const ROLL_TIME = 0.35, ROLL_UP = 0.25; // 量測：翻滾一圈站起來共 0.6 秒
+export const GROGGY_TIME = STAMINA_LOW / GROGGY_REGEN + 0.05; // 量測：體力不夠還硬撲，約 4 秒起不來
 export const CONCUSS_TIME = 1.6; // 估計：高速撞網、被隊友撞倒
 export const KNOCK_RADIUS = 0.55;
 export const CONCUSS_SPEED = 3; // 往網的速度超過這個值就會撞暈
@@ -56,7 +61,7 @@ export const RECEIVE_APEX = 4.6; // 量測
 export const DIVE_APEX = 3.5; // 官方公告：弧線一定比一般接球低
 export const SET_POINT = 2.4; // 舉球是「幾秒後到目標上空這個高度」
 export const SET_TIME = 1.5; // 量測：輕點 1.5 秒、滿量表 0.37 秒
-export const SET_CHARGE_TIME = 0.6; // 估計
+export const SET_CHARGE_TIME = 0.8; // 量測
 export const DUMP_HOLD = 0.15; // 官方公告：空中按住前進這麼久就變二次進攻
 export const HIT_CHARGE_TIME = 0.4; // 量測
 export const HIT_SPEED = [7, 21]; // 扣球／發球水平速度：輕點 ~ 蓄滿
@@ -68,7 +73,7 @@ export const FLOAT_WOBBLE = 0.35; // 估計：飄球左右晃的幅度
 export const FLOAT_PERIOD = 1.3; // 估計
 export const CURVE = 15; // 量測：A／D 彎球的側向加速度
 export const CURVE_TIGHT = 21; // 估計：同時前壓
-export const HIT_STOP = 0.2; // 量測：強力擊球時球定格
-export const TOSS_CHARGE_TIME = 0.8; // 估計
+export const HIT_STOP = 0.23; // 量測：強力擊球時球定格
+export const TOSS_CHARGE_TIME = 0.83; // 量測
 export const TOSS_SPEED = [4.2, 7.4]; // 量測上限
 export const TOSS_REACH = 4.2; // 拋球最遠的水平距離

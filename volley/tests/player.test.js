@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createPlayer, stepPlayer, emptyCommand, jumpGauge } from '../src/sim/player.js';
-import { FIXED_DT, RUN_SPEED, SPRINT_SPEED, SPRINT_COST, STAMINA_MAX, JUMP_CHARGE_TIME, JUMP_HEIGHT, BAM_HEIGHT, BAM_WINDOW, DOWN_TIME, GROGGY_TIME } from '../src/sim/constants.js';
+import { FIXED_DT, RUN_SPEED, SPRINT_SPEED, SPRINT_COST, STAMINA_MAX, JUMP_CHARGE_TIME, JUMP_FULL_TIME, JUMP_HEIGHT, BAM_HEIGHT, BAM_WINDOW, DOWN_TIME, GROGGY_TIME, STAMINA_LOW, ROLL_TIME, ROLL_UP } from '../src/sim/constants.js';
 
 const make = (over = {}) => createPlayer({ id: 'p', team: 0, number: 7, isHuman: true, pos: { x: -5, y: 0, z: 0 }, ...over });
 const cmd = (over = {}) => ({ ...emptyCommand(), ...over });
@@ -74,18 +74,19 @@ function jumpAfter(hold, over = {}) {
   const p = Object.assign(make(), over);
   for (let i = 0; i < Math.round(hold / FIXED_DT); i++) stepPlayer(p, cmd({ jump: true }), FIXED_DT);
   let top = 0;
-  for (let i = 0; i < 90; i++) { stepPlayer(p, cmd(), FIXED_DT); top = Math.max(top, p.pos.y); }
+  for (let i = 0; i < 100; i++) { stepPlayer(p, cmd(), FIXED_DT); top = Math.max(top, p.pos.y); }
   return { top, p };
 }
 
-test('跳躍：蓄越久越高，蓄滿的瞬間放開是 BAM，體力不夠就只有普通高度', () => {
+test('跳躍：蓄越久越高，量表發白光時放開是 BAM，體力不夠就只有普通高度', () => {
   const near = (a, b, msg) => assert.ok(Math.abs(a - b) < 0.12, `${msg}：${a.toFixed(2)}，應為 ${b}`);
   near(jumpAfter(0.02).top, JUMP_HEIGHT[0], '點一下');
   near(jumpAfter(JUMP_CHARGE_TIME * 0.95).top, JUMP_HEIGHT[1], '快蓄滿');
-  const bam = jumpAfter(JUMP_CHARGE_TIME + BAM_WINDOW / 2);
+  near(jumpAfter(JUMP_CHARGE_TIME + JUMP_FULL_TIME / 2).top, JUMP_HEIGHT[1], '滿格但還沒發光');
+  const lit = JUMP_CHARGE_TIME + JUMP_FULL_TIME + BAM_WINDOW / 2, bam = jumpAfter(lit);
   near(bam.top, BAM_HEIGHT, 'BAM');
-  near(jumpAfter(JUMP_CHARGE_TIME + BAM_WINDOW / 2, { stamina: 30 }).top, JUMP_HEIGHT[1], '體力不足');
-  assert.ok(jumpAfter(1.5).top < JUMP_HEIGHT[1], '放太晚會退');
+  near(jumpAfter(lit, { stamina: 30 }).top, JUMP_HEIGHT[1], '體力不足');
+  assert.ok(jumpAfter(2.1).top < JUMP_HEIGHT[1], '放太晚會退');
   assert.equal(jumpGauge(JUMP_CHARGE_TIME / 2).bam, false);
 });
 
@@ -116,4 +117,35 @@ test('衝刺起跳撞上網子會撞暈，走到網前原地跳不會', () => {
   };
   assert.equal(hit(4.8), true);
   assert.equal(hit(0), false);
+});
+
+test('跳躍的滯空時間與原作一致：滿跳約 1.1 秒、輕點短一些，而且空中不回體力', () => {
+  const air = (hold) => {
+    const p = make();
+    for (let i = 0; i < Math.round(hold / FIXED_DT); i++) stepPlayer(p, cmd({ jump: true }), FIXED_DT);
+    p.stamina = 50;
+    let t = 0;
+    do { stepPlayer(p, cmd(), FIXED_DT); t += FIXED_DT; } while (!p.onGround);
+    assert.ok(p.stamina < 50.5, '空中不回體力');
+    return t;
+  };
+  assert.ok(Math.abs(air(JUMP_CHARGE_TIME) - 1.1) < 0.05, `滿跳 ${air(JUMP_CHARGE_TIME)}`);
+  assert.ok(Math.abs(air(0.25) - 0.94) < 0.05, `短蓄力 ${air(0.25)}`);
+});
+
+test('球在身邊是翻滾（很快站起來），遠的是撲倒；累倒要等體力回到門檻', () => {
+  const dive = (target, stamina = 100) => {
+    const p = make();
+    p.stamina = stamina;
+    stepPlayer(p, cmd({ dive: true }), FIXED_DT, target);
+    const roll = p.roll;
+    let t = FIXED_DT;
+    while (p.state === 'dive' || p.state === 'down') { stepPlayer(p, cmd(), FIXED_DT); t += FIXED_DT; }
+    return { roll, t, p };
+  };
+  const near = dive({ x: -4, z: 0.3 }), far = dive({ x: -2.4, z: 1 }), tired = dive({ x: -2.4, z: 1 }, 10);
+  assert.equal(near.roll, true); assert.equal(far.roll, false);
+  assert.ok(Math.abs(near.t - (ROLL_TIME + ROLL_UP)) < 0.06 && far.t > near.t + 0.3, `${near.t} ${far.t}`);
+  assert.ok(tired.t > 4 && tired.p.stamina >= STAMINA_LOW, `${tired.t} ${tired.p.stamina}`);
+  assert.ok(tired.p.pos.x < far.p.pos.x - 0.4, '體力低撲得比較近');
 });

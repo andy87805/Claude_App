@@ -1,6 +1,7 @@
 // 角色動畫：移動混合、排球動作、手臂 IK、頭髮彈簧。只讀模擬狀態，不改它。
 import * as THREE from 'three';
 import { locomotionWeights, chooseAction } from './action.js';
+import { ROLL_TIME } from '../sim/constants.js';
 
 const LOOPS = ['idle', 'run', 'sprint', 'back', 'left', 'right'];
 
@@ -85,6 +86,26 @@ export function createAnimator(root, bones, clips, seed = 0, girth = 1) {
     t.bone.updateMatrixWorld(true);
   }
 
+  // 翻滾時縮成一團：往前彎的角度（弧度）；身體各處離骨頭多厚，用來貼著地面
+  const CURL = { Spine: 0.42, Spine1: 0.42, Spine2: 0.35, Neck: 0.45, Head: 0.4, LeftUpLeg: -1.1, RightUpLeg: -1.25, LeftLeg: 1.15, RightLeg: 1.3, LeftArm: 0.5, RightArm: 0.35 };
+  const THICK = { Head: 0.13, Neck: 0.09, Spine2: 0.13, Spine: 0.12, Hips: 0.14, LeftLeg: 0.07, RightLeg: 0.07, LeftFoot: 0.07, RightFoot: 0.07, LeftHand: 0.04, RightHand: 0.04 };
+  function tuck(p, k) {
+    const axis = _tip.set(Math.sin(yaw), 0, -Math.cos(yaw)); // 角色左側：繞它轉正的角度是往前彎
+    for (const n in CURL) {
+      const b = bones[n];
+      _q.setFromAxisAngle(axis, CURL[n] * k);
+      b.parent.getWorldQuaternion(_m);
+      b.quaternion.premultiply(_m.clone().invert().multiply(_q).multiply(_m));
+      b.updateMatrixWorld(true);
+    }
+    let low = Infinity;
+    for (const n in THICK) low = Math.min(low, bones[n].getWorldPosition(_a).y - THICK[n] * scale);
+    bones.Hips.getWorldPosition(_a);
+    root.position.x += (p.pos.x - _a.x) * k; root.position.z += (p.pos.z - _a.z) * k;
+    root.position.y += p.pos.y - low;
+    root.updateMatrixWorld(true);
+  }
+
   return {
     mixer, addTail,
     get yaw() { return yaw; },
@@ -108,7 +129,9 @@ export function createAnimator(root, bones, clips, seed = 0, girth = 1) {
       if (yaw === null) yaw = want;
       const dy = Math.atan2(Math.sin(want - yaw), Math.cos(want - yaw));
       yaw += dy * (1 - Math.exp(-dt * (p.state === 'dive' ? 30 : 11)));
-      root.rotation.y = Math.PI / 2 - yaw; // 模型面向 +Z
+      root.rotation.set(0, Math.PI / 2 - yaw, 0, 'YXZ'); // 模型面向 +Z
+      const rolled = p.roll ? Math.min(1, (p.stateTime + (p.state === 'down' ? ROLL_TIME : 0)) / (ROLL_TIME + 0.12)) : 1;
+      root.rotation.x = rolled < 1 ? rolled * Math.PI * 2 : 0; // 翻滾：往前轉一圈
 
       // 目標權重
       const fwd = (p.vel.x * Math.cos(yaw) + p.vel.z * Math.sin(yaw)) / scale;
@@ -136,6 +159,7 @@ export function createAnimator(root, bones, clips, seed = 0, girth = 1) {
       else if (act) actions[act.clip].time = Math.min(act.at, actions[act.clip].getClip().duration - 1e-3);
       mixer.update(dt);
       root.updateMatrixWorld(true);
+      if (rolled < 1) tuck(p, Math.min(1, rolled / 0.22, (1 - rolled) / 0.25));
 
       // 擊球瞬間：手對準球
       const since = p.hitTime >= 0 ? time - p.hitTime : 9;

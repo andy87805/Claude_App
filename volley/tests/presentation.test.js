@@ -125,11 +125,13 @@ test('量表與按鍵提示跟著狀態走', () => {
   me.setting = false; me.onGround = false; me.charging = true; me.hitCharge = 0.7;
   assert.deepEqual(gauges(m, me).hit, { level: 0.7, kind: 'spike' });
   assert.equal(usable('kSpike'), true); assert.equal(usable('kBlock'), true); assert.equal(usable('kJump'), false); assert.equal(usable('kDive'), null);
-  me.jumpHold = 0.5; me.stamina = 100;
+  me.jumpHold = 1.0; me.stamina = 100;
+  assert.equal(gauges(m, me).jump.level, 1); assert.equal(gauges(m, me).jump.bam, false);
+  me.jumpHold = 1.5;
   assert.equal(gauges(m, me).jump.bam, true); assert.equal(gauges(m, me).jump.over, false);
   me.jumpHold = 3;
   assert.equal(gauges(m, me).jump.over, true);
-  me.jumpHold = 0.5; me.stamina = 10;
+  me.jumpHold = 1.5; me.stamina = 10;
   assert.equal(gauges(m, me).jump.bam, false);
   m.phase = 'point-pause';
   assert.equal(usable('kSpike'), false); assert.equal(usable('kPause'), true);

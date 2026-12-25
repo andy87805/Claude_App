@@ -28,6 +28,7 @@ export function locomotionWeights(forward, right) {
 /** 由模擬狀態決定現在該播哪個全身動作；null＝只有移動動作 */
 export function chooseAction(p, time, extra = {}) {
   if (extra.clip) return { clip: extra.clip, loop: true };
+  if (p.roll && (p.state === 'dive' || p.state === 'down')) return { clip: 'ready', loop: true }; // 翻滾：縮著身體，轉的那一圈由 animator 加上
   if (p.state === 'dive') return { clip: 'dive', at: p.stateTime };
   if (p.state === 'down') {
     const at = floorTime(p.stateTime, p.downTime ?? GET_UP);

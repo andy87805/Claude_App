@@ -1,12 +1,12 @@
 // 量表與操作提示要顯示什麼（純函式）
 import { jumpGauge } from '../sim/player.js';
-import { BAM_STAMINA, BAM_WINDOW, DUMP_HOLD, JUMP_CHARGE_TIME } from '../sim/constants.js';
+import { BAM_STAMINA, BAM_WINDOW, DUMP_HOLD, JUMP_CHARGE_TIME, JUMP_FULL_TIME } from '../sim/constants.js';
 
 /** @returns {{jump: {level, bam, over}|null, hit: {level, kind: 'toss'|'spike'|'set'|'dump'}|null}} */
 export function gauges(m, me) {
   const jump = me.jumpHold > 0 ? jumpGauge(me.jumpHold) : null;
   if (jump && me.stamina < BAM_STAMINA) jump.bam = false;
-  if (jump) jump.over = me.jumpHold > JUMP_CHARGE_TIME + BAM_WINDOW; // 按太久，過了最佳時機
+  if (jump) jump.over = me.jumpHold > JUMP_CHARGE_TIME + JUMP_FULL_TIME + BAM_WINDOW; // 按太久，過了最佳時機
   let hit = null;
   if (m.phase === 'serving') { if (m.serverId === me.id && me.serveCharge > 0) hit = { level: me.serveCharge, kind: 'toss' }; } else if (me.setting || me.setQueue) hit = { level: me.setting ? me.setCharge : me.setQueue.level, kind: me.forwardHold >= DUMP_HOLD ? 'dump' : 'set' };
   else if (me.charging || me.spikeReady) hit = { level: me.charging ? me.hitCharge : me.spikeReady.charge, kind: 'spike' };

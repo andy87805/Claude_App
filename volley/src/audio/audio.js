@@ -41,7 +41,7 @@ export function createAudio(volume = 0.8) {
   }
 
   /** x：場地長邊位置，用來左右擺位（相對鏡頭方向由呼叫端換算成 -1~1） */
-  function play(name, { gain = 1, rate = 1, pan = 0 } = {}) {
+  function play(name, { gain = 1, rate = 1, pan = 0, delay = 0 } = {}) {
     if (!ctx || ctx.state !== 'running' || level === 0) return;
     const s = ctx.createBufferSource();
     s.buffer = buffers[name];
@@ -53,7 +53,7 @@ export function createAudio(volume = 0.8) {
     s.connect(g).connect(p);
     p.connect(master);
     p.connect(wet);
-    s.start();
+    s.start(ctx.currentTime + delay);
   }
 
   for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, start, { passive: true });

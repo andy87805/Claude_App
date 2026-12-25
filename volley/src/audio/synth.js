@@ -33,21 +33,25 @@ function band(f, q, sr) {
   return (x) => { const y = (b0 * x - b0 * x2 - a1 * y1 - a2 * y2) / a0; x2 = x1; x1 = x; y2 = y1; y1 = y; return y; };
 }
 
-/** 皮球悶響：body 為低頻、slap 為手掌拍擊的高頻 */
+/**
+ * 皮球悶響：低頻的「咚」加上手掌的「啪」（slap）。
+ * 頻率分布與衰減照原作遊玩影片的聲音量測：最響的在 100～200 Hz，往上每八度約降 3～4 dB，20 毫秒內就收掉大半
+ */
 function thump(sr, { f0, f1, len, slap, seed }) {
-  const n = noise(seed), lp = lowpass(5200, sr), hp = lowpass(500, sr);
+  const n = noise(seed), lp = lowpass(3200, sr), hp = lowpass(500, sr), mid = band(850, 0.6, sr);
   let ph = 0;
   return normalize(render(sr, len, (t) => {
-    ph += (f1 + (f0 - f1) * Math.exp(-t / 0.03)) / sr;
-    const x = lp(n());
-    return Math.sin(ph * TAU) * env(t, 0.001, len * 0.28) + (x - hp(x)) * slap * env(t, 0.0005, 0.014) + Math.sin(ph * TAU * 2.7) * 0.22 * env(t, 0.001, 0.03);
+    ph += (f1 + (f0 - f1) * Math.exp(-t / 0.01)) / sr;
+    const w = n(), x = lp(w);
+    const body = 0.85 * env(t, 0.003, 0.017) + 0.15 * env(t, 0.001, len * 0.25);
+    return Math.sin(ph * TAU) * body + ((x - hp(x)) * 0.5 + mid(w) * 1.7) * slap * env(t, 0.0005, 0.012) + Math.sin(ph * TAU * 2.7) * 0.22 * env(t, 0.001, 0.02);
   }), 0.9);
 }
 
 export const SOUNDS = {
-  receive: (sr) => thump(sr, { f0: 230, f1: 118, len: 0.24, slap: 0.7, seed: 11 }),
-  set: (sr) => thump(sr, { f0: 340, f1: 210, len: 0.13, slap: 0.35, seed: 23 }),
-  spike: (sr) => thump(sr, { f0: 420, f1: 92, len: 0.36, slap: 2.6, seed: 37 }),
+  receive: (sr) => thump(sr, { f0: 230, f1: 118, len: 0.24, slap: 1.7, seed: 11 }),
+  set: (sr) => thump(sr, { f0: 340, f1: 165, len: 0.13, slap: 0.8, seed: 23 }),
+  spike: (sr) => thump(sr, { f0: 420, f1: 92, len: 0.36, slap: 2.0, seed: 37 }),
   serve: (sr) => thump(sr, { f0: 330, f1: 105, len: 0.3, slap: 1.7, seed: 41 }),
   block: (sr) => thump(sr, { f0: 290, f1: 85, len: 0.34, slap: 2.0, seed: 53 }),
   floor: (sr) => thump(sr, { f0: 170, f1: 72, len: 0.4, slap: 0.5, seed: 61 }),
@@ -59,10 +63,10 @@ export const SOUNDS = {
   whistle: (sr) => {
     const n = noise(71), bp = band(2900, 9, sr);
     let ph = 0;
-    return normalize(render(sr, 0.55, (t) => {
+    return normalize(render(sr, 0.42, (t) => { // 長度與音高：量測
       const trill = 1 + 0.035 * Math.sin(TAU * 34 * t);
       ph += (2850 * trill) / sr;
-      const e = Math.min(1, t / 0.015) * Math.min(1, (0.55 - t) / 0.05);
+      const e = Math.min(1, t / 0.015) * Math.min(1, (0.42 - t) / 0.05);
       return (Math.sin(ph * TAU) * 0.7 + Math.sin(ph * TAU * 1.012) * 0.35 + bp(n()) * 1.6) * e * (0.72 + 0.28 * Math.sin(TAU * 34 * t));
     }), 0.5);
   },
@@ -125,8 +129,8 @@ export function soundsFor(e) {
     case 'toss': return [{ name: 'set', gain: 0.35, rate: 0.9 }];
     case 'concussed': return [{ name: 'net', gain: 0.8, rate: 0.85 }, { name: 'floor', gain: 0.6, rate: 0.8 }];
     case 'net-touch': return [{ name: 'net', gain: 0.8, rate: 1 }];
-    case 'point': return [...(e.reason === 'in' || e.reason === 'out' ? [{ name: 'floor', gain: 0.9, rate: 1 }] : []), { name: 'whistle', gain: 0.5, rate: 1 }, { name: 'cheer', gain: 0.6, rate: 1 }];
-    case 'serve-ready': return [{ name: 'whistle', gain: 0.4, rate: 1.04 }];
+    case 'point': return [...(e.reason === 'in' || e.reason === 'out' ? [{ name: 'floor', gain: 0.9, rate: 1 }] : []), { name: 'whistle', gain: 0.5, rate: 1, delay: 0.35 }, { name: 'cheer', gain: 0.6, rate: 1 }];
+    case 'serve-ready': return [{ name: 'whistle', gain: 0.16, rate: 0.97 }];
     case 'set-end': case 'match-end': return [{ name: 'cheer', gain: 1, rate: 0.95 }];
     case 'knockdown': return [{ name: 'floor', gain: 0.5, rate: 0.85 }];
     default: return [];

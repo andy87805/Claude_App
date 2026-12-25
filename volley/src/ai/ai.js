@@ -4,7 +4,7 @@ import { stepBall, copyBall } from '../sim/ball.js';
 import { inReach, aboutToLeave, attackHit } from '../sim/hit.js';
 import { homePosition, sideSign } from '../sim/match.js';
 import {
-  RUN_SPEED, SPRINT_SPEED, DIVE_COST, COURT_HALF_LEN, COURT_HALF_WID, FIXED_DT, JUMP_HEIGHT, PLAYER_GRAVITY, JUMP_CHARGE_TIME, BAM_WINDOW, HIT_CHARGE_TIME,
+  RUN_SPEED, SPRINT_SPEED, DIVE_COST, COURT_HALF_LEN, COURT_HALF_WID, FIXED_DT, JUMP_HEIGHT, PLAYER_GRAVITY, JUMP_CHARGE_TIME, JUMP_FULL_TIME, BAM_WINDOW, BAM_STAMINA, HIT_CHARGE_TIME, SET_TIME,
 } from '../sim/constants.js';
 import { distXZ } from '../sim/vec.js';
 
@@ -16,10 +16,12 @@ export const DIFFICULTY = {
 };
 
 const V0 = jumpSpeed(JUMP_HEIGHT[1]);
-const LEAD = 0.36; // 起跳後多久打到球
+const LEAD = 0.48; // 起跳後多久打到球
 const FEET = V0 * LEAD - 0.5 * PLAYER_GRAVITY * LEAD * LEAD; // 那時腳離地多高
 const SPIKE_CONTACT = FEET + 1.6; // 扣球碰球的高度
 const AIR_AFTER = (2 * V0) / PLAYER_GRAVITY - LEAD; // 打完還會在空中飄多久
+const BAM_HOLD = JUMP_CHARGE_TIME + JUMP_FULL_TIME + BAM_WINDOW * 0.5; // 要 BAM 得按住這麼久
+const HIT_ABOVE = 1.85; // 球在腳上方這麼高時出手
 const RECEIVE_TOP = 1.35, SET_HEIGHT = 1.75;
 
 export function createBrain(playerId, difficulty) {
@@ -41,6 +43,10 @@ function predictAtHeight(ball, h, maxT = 4) {
   }
   return null;
 }
+
+/** 這一球打算舉給誰（舉球的人決定，要扣的隊友看得出來） */
+const plans = new WeakMap();
+const SET_FLIGHT = SET_TIME - 0.25; // 高舉從離手到扣球點
 
 /** 球接下來會經過、地上的人接得到的位置（每一步只算一次，全隊共用） */
 const paths = new WeakMap();
@@ -76,7 +82,8 @@ const teamOf = (m, team) => m.players.filter((p) => p.team === team);
 /** 每次有新的球路就重擲：這次要不要 BAM、前壓或彎球 */
 function rollStyle(brain, m, s) {
   const l = brain.level;
-  brain.bam = m.rng() < l.bam;
+  const roll = m.rng() < l.bam;
+  if (!brain.early) brain.bam = roll; // 已經提早蓄力的人不改主意
   const r = m.rng();
   brain.tilt = r < l.trick * 0.5 ? { x: -s, z: 0 } : r < l.trick ? { x: 0, z: 1 } : { x: 0, z: 0 };
   brain.charge = Math.min(1, Math.max(0, l.power + (m.rng() - 0.5) * 0.4));
@@ -84,17 +91,25 @@ function rollStyle(brain, m, s) {
   if (m.rng() < 0.12) brain.charge = 0; // 偶爾吊球
 }
 
+/** 空中的人還要幾秒，球才會落到他要打的高度 */
+function untilHit(me, ball) {
+  const b = copyBall(ball);
+  let y = me.pos.y, v = me.vel.y, t = 0;
+  while (t < 1 && b.pos.y > y + HIT_ABOVE) { stepBall(b, FIXED_DT); v -= PLAYER_GRAVITY * FIXED_DT; y += v * FIXED_DT; t += FIXED_DT; }
+  return t;
+}
+
 /**
  * 助跑起跳打球（扣球與跳發共用）：在 at.t 秒後，讓身體剛好在 at 的位置、手在 SPIKE_CONTACT 的高度
  * 起跳後水平速度不變，所以從地上就照同一個速度跑過去
  */
 function attack(brain, cmd, me, ball, at, s, dt, serving = false) {
-  const hold = brain.bam ? JUMP_CHARGE_TIME + BAM_WINDOW * 0.5 : JUMP_CHARGE_TIME * 0.92;
+  const hold = brain.bam && me.stamina >= BAM_STAMINA ? BAM_HOLD : JUMP_CHARGE_TIME * 0.95;
   if (me.onGround) {
     const dx = at.x - me.pos.x, dz = at.z - me.pos.z, d = Math.hypot(dx, dz);
     // 往網衝的速度上限：打完飄到落地前要停在網前
     const cap = Math.max(0.3, (Math.abs(at.x) - 0.45) / AIR_AFTER);
-    const late = at.t <= LEAD + 0.05;
+    const late = at.t <= LEAD + FIXED_DT * 1.5;
     const need = d / Math.max(0.1, at.t);
     if (need > 0.9 * Math.min(SPRINT_SPEED, 4.6) || at.t < LEAD + 0.5) {
       let vx = dx / Math.max(0.12, at.t), vz = dz / Math.max(0.12, at.t);
@@ -108,11 +123,11 @@ function attack(brain, cmd, me, ball, at, s, dt, serving = false) {
       const back = Math.min(2.2, cap * at.t);
       moveToward(cmd, me, { x: at.x + s * back, z: at.z });
     }
-    cmd.jump = at.t <= LEAD + hold && !(late && d < 2.4);
+    cmd.jump = (me.jumpHold > 0 || at.t <= LEAD + hold) && !(late && d < 2.4);
     return;
   }
   // 空中：蓄力到球快到理想位置才放開
-  const ready = inReach(me, ball.pos) && (ball.pos.y <= me.pos.y + 1.85 || aboutToLeave(me, ball, dt));
+  const ready = inReach(me, ball.pos) && (ball.pos.y <= me.pos.y + HIT_ABOVE || aboutToLeave(me, ball, dt));
   cmd.move = { ...brain.tilt };
   if (brain.tilt.z && brain.aim) {
     // 彎球會偏：往落點外側彎（球路才不會繞出標誌桿），瞄準點先往內挪
@@ -121,18 +136,19 @@ function attack(brain, cmd, me, ball, at, s, dt, serving = false) {
     const run = Math.hypot(me.vel.x, me.vel.z);
     let aim = brain.aim;
     for (let i = 0; i < 2; i++) {
-      const { vel, spin } = attackHit(ball.pos, aim, { charge: me.hitCharge, run, move: cmd.move });
+      const { vel, spin } = attackHit(ball.pos, aim, { charge: me.spikeReady?.charge ?? me.hitCharge, run, move: cmd.move, serve: serving });
       const t = (brain.aim.x - ball.pos.x) / vel.x;
       aim = { x: brain.aim.x, z: brain.aim.z - (spin ? 0.5 * spin.z * t * t : 0) };
     }
-    cmd.aim = aim;
+    // 出手太輕時球在路上彎太久，瞄準點得挪到場外才彎得回來：改打直線
+    const far = Math.abs(aim.z - brain.aim.z), curving = (me.spikeReady?.charge ?? me.hitCharge) > 0.2;
+    if (curving && (far < 0.01 || far > 5)) cmd.move = { x: 0, z: 0 }; else cmd.aim = aim;
   }
   if (ready) {
     if (me.charging) cmd.hitHeld = false; else cmd.hit = true;
   } else {
     // 按住就會一直蓄：想打多大力，就算準離擊球還有多久才開始按
-    const left = LEAD - (V0 - me.vel.y) / PLAYER_GRAVITY;
-    cmd.hitHeld = me.charging || (brain.charge > 0 && left <= brain.charge * HIT_CHARGE_TIME);
+    cmd.hitHeld = me.charging || (brain.charge > 0 && untilHit(me, ball) <= brain.charge * HIT_CHARGE_TIME);
   }
 }
 
@@ -273,7 +289,9 @@ export function brainCommand(brain, m) {
       spot.z = from + (to - from) * 0.3;
       const d = moveToward(cmd, me, spot, 0.3);
       // 先把跳躍蓄好，對方跳起來快到最高點才放開
-      cmd.jump = d < 1.2 && !(attacker && d < 0.6 && attacker.vel.y < 3.5);
+      // 蓄滿就夠了：太早按會剛好在發白光時放開，白白用光體力
+      const at = predictAtHeight(ball, SPIKE_CONTACT);
+      cmd.jump = d < 1.2 && (me.jumpHold > 0 || !at || at.t < 1.3) && !(attacker && d < 0.6 && attacker.vel.y < 4.1);
       return cmd;
     }
     moveToward(cmd, me, home);
@@ -299,11 +317,17 @@ export function brainCommand(brain, m) {
   if (!who || who.id !== me.id) {
     // 第二球時先退到助跑的位置，等舉球
     moveToward(cmd, me, n === 2 && m.size > 1 ? { x: s * 4, z: home.z } : home);
+    // 要扣的人在隊友舉球之前就先按著蓄力（蓄滿要 0.74 秒，等舉出來才按會來不及）：舉球還要幾秒＋球飛過來的時間
+    if (n === 2 && m.size > 1 && plans.get(m)?.touchNo === m.touchNo && plans.get(m).id === me.id) {
+      const up = predictAtHeight(ball, SET_HEIGHT), hold = brain.bam && me.stamina >= BAM_STAMINA ? BAM_HOLD : JUMP_CHARGE_TIME + 0.35;
+      if (me.jumpHold > 0 || (up && up.t + SET_FLIGHT <= LEAD + hold)) { cmd.jump = true; brain.early = true; }
+    } else if (me.jumpHold > 0) cmd.jump = cmd.strafe = true; // 不是舉給自己：取消
     return cmd;
   }
-  if (m.time < brain.reactUntil) return cmd;
+  if (m.time < brain.reactUntil) { cmd.jump = me.onGround && me.jumpHold > 0; return cmd; } // 已經在蓄力的手不會放開
 
   const finalTouch = m.size === 1 || n >= 3;
+  if (me.jumpHold <= 0) brain.early = false;
   // 瞄準：第一觸傳給舉球位置、第二觸舉到攻擊位置、最後一觸打到對面
   if (!brain.aimKey) {
     brain.aimKey = `${n}`;
@@ -314,6 +338,7 @@ export function brainCommand(brain, m) {
     else if (n === 1) brain.aim = { x: s * Math.max(0.6, 1.2 + jitter()), z: jitter() };
     else {
       const hitter = pickHitter(m, me);
+      plans.set(m, { touchNo: m.touchNo, id: hitter.id });
       const shout = m.calls[hitter.id];
       const call = shout && m.time - shout.time < 4 ? shout.shout : 0; // 6 快球、7 舉高
       brain.setLevel = call === 6 ? 0.55 : call === 7 ? 0 : 0.12 * m.rng();

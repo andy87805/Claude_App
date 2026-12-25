@@ -16,7 +16,7 @@ const EN = {
   'under-net': 'under the net', 'foot-fault': 'foot fault', 'serve-drop': 'missed serve', antenna: 'outside the antenna', 'double-contact': 'double touch', 'four-hits': 'four touches', 'serve-touch': 'serve touched',
   kMove: 'move', kToss: 'toss', kServe: 'serve', kReset: 'reset ball', kTouch: 'touch', kSpike: 'spike', kSet: 'set', kDive: 'dive', kBlock: 'block', kJump: 'jump', kStrafe: 'strafe', kSprint: 'sprint', kCamera: 'camera', kPause: 'pause', kTalk: 'callouts', kZoom: 'zoom', kTop: 'topspin / float', kCurve: 'curve',
   matches: 'matches', wins: 'wins', losses: 'losses', winrate: 'winrate', points: 'points', spikes: 'spikes', blocks: 'blocks', receives: 'receives', sets: 'sets', aces: 'aces', jumps: 'jumps', playtime: 'playtime',
-  stamina: 'infinite stamina', hints: 'ball hints', on: 'on', off: 'off', hold: 'hold', hour: 'h', minute: 'm',
+  groggy: 'GROGGY', stamina: 'infinite stamina', hints: 'ball hints', on: 'on', off: 'off', hold: 'hold', hour: 'h', minute: 'm',
   bootDraw: 'starting graphics…', bootPlayers: 'loading players…', bootStage: 'building stage…', bootFaces: 'taking portraits…', bootCompile: 'compiling shaders… (slower the first time)', bootDone: 'ready',
   arena: 'nationals arena', gym: 'gym red', gymBlue: 'gym blue', gymGreen: 'gym green', gymGold: 'gym gold', park: 'park', beach: 'beach', sky: 'sky', moon: 'moon', void: 'void', night: 'blue void',
 };
@@ -37,7 +37,7 @@ const ZH = {
   'under-net': '球從網下過', 'foot-fault': '發球踩線', 'serve-drop': '發球沒打到', antenna: '標誌桿外過網', 'double-contact': '連擊', 'four-hits': '四次擊球', 'serve-touch': '發球未過網觸球',
   kMove: '移動', kToss: '拋球', kServe: '發球', kReset: '重新拿球', kTouch: '接球', kSpike: '扣球', kSet: '舉球', kDive: '魚躍', kBlock: '攔網', kJump: '跳躍', kStrafe: '側移', kSprint: '衝刺', kCamera: '鏡頭', kPause: '暫停', kTalk: '喊話', kZoom: '縮放', kTop: '上旋／飄球', kCurve: '彎球',
   matches: '場數', wins: '勝', losses: '敗', winrate: '勝率', points: '得分', spikes: '扣球', blocks: '攔網', receives: '接球', sets: '舉球', aces: '發球得分', jumps: '跳躍', playtime: '遊玩時間',
-  stamina: '無限體力', hints: '球路提示', on: '開', off: '關', hold: '按住', hour: '時', minute: '分',
+  groggy: '累倒了', stamina: '無限體力', hints: '球路提示', on: '開', off: '關', hold: '按住', hour: '時', minute: '分',
   bootDraw: '準備繪圖…', bootPlayers: '載入球員…', bootStage: '布置場地…', bootFaces: '拍大頭照…', bootCompile: '編譯畫面…（第一次開會久一點）', bootDone: '準備完成',
   arena: '全國競技場', gym: '體育館紅', gymBlue: '體育館藍', gymGreen: '體育館綠', gymGold: '體育館黃', park: '公園', beach: '沙灘', sky: '天空', moon: '月球', void: '白色虛空', night: '藍色虛空',
 };

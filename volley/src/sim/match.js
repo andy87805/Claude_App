@@ -25,8 +25,8 @@ const SPIKE_BUFFER = 0.2; // 放開左鍵後，球稍晚一點進到範圍也算
 const SET_QUEUE = 1.2; // 先按好舉球，球到了自動出手
 const RECEIVE_Y = 1.4; // 球掉到這個高度才接（量測）
 const BLOCK_HALF = 0.5; // 雙手蓋住的半寬
-const PRE_SERVE = 1.0;
-const POINT_PAUSE = 2.0;
+const PRE_SERVE = 0.1; // 量測：回位的同時吹哨，0.6 秒內就能開始蓄力
+const POINT_PAUSE = 3.0; // 量測：球落地到大家回位
 
 export const sideSign = (team) => (team === 0 ? -1 : 1);
 
@@ -86,7 +86,7 @@ function placeForServe(m) {
     const i = m.serveOrder[p.team].indexOf(p.id);
     Object.assign(p.pos, homePosition(p.team, i, m.size));
     p.vel = { x: 0, y: 0, z: 0 };
-    p.onGround = true; p.state = 'idle'; p.stateTime = 0; p.knocked = false;
+    p.onGround = true; p.state = 'idle'; p.stateTime = 0; p.knocked = p.groggy = p.roll = false;
     p.facing = p.team === 0 ? 0 : Math.PI;
     Object.assign(p, freshAction()); // 上一球殘留的按鍵不能帶到下一球
   }
