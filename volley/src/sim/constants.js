@@ -7,7 +7,7 @@ export const FIXED_DT = 1 / 60;
 export const GRAVITY = 7; // 量測：接球、拋球、舉球、發球各自擬合都是 6.95～6.97，沒有空氣阻力
 export const BALL_RADIUS = 0.19; // 量測
 export const NET_BOUNCE = 0.18; // 估計：撞到網身後水平速度保留比例
-export const FLOOR_BOUNCE = 0.62; // 估計：得分後球在地上彈
+export const FLOOR_BOUNCE = 0.65; // 量測（粗略）：得分後球在地上彈，兩次落地隔 1.45 秒
 
 // ── 場地：x 為長邊（網在 x = 0），z 為寬邊，y 朝上 ──
 export const COURT_HALF_LEN = 9;
@@ -17,6 +17,8 @@ export const NET_BOTTOM = 0.8; // 量測
 export const TAPE = 0.1; // 網帶厚度：打在這裡會擦過去或彈回來
 export const ATTACK_LINE = 3;
 export const SERVE_ZONE = 3.2; // 底線後可以發球的深度
+export const SERVE_SPOT = { back: 0.4, side: 1.7 }; // 量測：發球的人站在底線後一點、自己這邊偏右
+export const ARENA_RADIUS = 19; // 估計：外圍的護罩，得分後的球撞到會彈回來
 
 // ── 球員 ──
 export const CHAR_SCALE = 0.74; // 模型是真人尺寸，縮到頭頂 1.26（量測）
@@ -24,7 +26,7 @@ export const HEAD_TOP = 1.26;
 export const PLAYER_GRAVITY = 9.2; // 量測：逐格算腳的高度，上下對稱；滿跳滯空 1.08～1.12 秒、短蓄力 0.94 秒
 export const RUN_SPEED = 3.3; // 量測
 export const SPRINT_SPEED = 4.9; // 量測：衝刺起跳後的水平速度
-export const ACCEL = 24;
+export const ACCEL = 36; // 量測：逐格擬合六次起跑，落在 18～67，取中間
 export const REACH = 1.0; // 球心離身體多近碰得到
 
 // 跳躍：按住蓄力、放開起跳
@@ -74,6 +76,7 @@ export const FLOAT_PERIOD = 1.3; // 估計
 export const CURVE = 15; // 量測：A／D 彎球的側向加速度
 export const CURVE_TIGHT = 21; // 估計：同時前壓
 export const HIT_STOP = 0.23; // 量測：強力擊球時球定格
+export const SLOW_PACE = 0.45, SLOW_SPAN = 0.4; // 量測：強打得分後慢動作約 0.9 秒
 export const TOSS_CHARGE_TIME = 0.83; // 量測
 export const TOSS_SPEED = [4.2, 7.4]; // 量測上限
 export const TOSS_REACH = 4.2; // 拋球最遠的水平距離

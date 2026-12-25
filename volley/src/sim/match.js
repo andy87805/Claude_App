@@ -1,7 +1,7 @@
 // 整場比賽：發球流程、擊球、得分、局與比賽，以固定步長推進
 import {
   FIXED_DT, COURT_HALF_LEN, COURT_HALF_WID, KNOCK_RADIUS, BODY_RADIUS, BALL_RADIUS, NET_HEIGHT, HEAD_TOP,
-  SERVE_ZONE, TOSS_CHARGE_TIME, HIT_CHARGE_TIME, SET_CHARGE_TIME, DUMP_HOLD, HIT_STOP, SPRINT_SPEED, STAMINA_MAX,
+  SERVE_ZONE, TOSS_CHARGE_TIME, HIT_CHARGE_TIME, SET_CHARGE_TIME, DUMP_HOLD, HIT_STOP, SPRINT_SPEED, STAMINA_MAX, SERVE_SPOT, SLOW_PACE, SLOW_SPAN,
 } from './constants.js';
 import { createRng } from './rng.js';
 import { createBall, stepBall, bounceBall, copyBall } from './ball.js';
@@ -26,7 +26,7 @@ const SET_QUEUE = 1.2; // 先按好舉球，球到了自動出手
 const RECEIVE_Y = 1.4; // 球掉到這個高度才接（量測）
 const BLOCK_HALF = 0.5; // 雙手蓋住的半寬
 const PRE_SERVE = 0.1; // 量測：回位的同時吹哨，0.6 秒內就能開始蓄力
-const POINT_PAUSE = 3.0; // 量測：球落地到大家回位
+export const POINT_PAUSE = 2.7; // 量測：球落地到大家回位（強打得分另外多 0.5 秒慢動作）
 
 export const sideSign = (team) => (team === 0 ? -1 : 1);
 
@@ -64,6 +64,7 @@ export function createMatch(config) {
     phase: 'pre-serve', phaseTime: 0, time: 0,
     events: [], rng: createRng(config.seed),
     hitStop: 0, stopId: null, touchNo: 0, calls: {}, winner: null,
+    heavy: false, // 最後那一下是不是強力擊球（得分後會放慢動作）
     lastHit: null, lastAttack: null, // {id, team, kind}：這一球最後碰球、最後攻擊的人
   };
   placeForServe(m);
@@ -91,8 +92,8 @@ function placeForServe(m) {
     Object.assign(p, freshAction()); // 上一球殘留的按鍵不能帶到下一球
   }
   const s = byId(m, m.serverId);
-  s.pos.x = sideSign(s.team) * (COURT_HALF_LEN + 1.6);
-  s.pos.z = 0;
+  s.pos.x = sideSign(s.team) * (COURT_HALF_LEN + SERVE_SPOT.back);
+  s.pos.z = -sideSign(s.team) * SERVE_SPOT.side;
   s.state = 'serve';
   holdBall(m, s);
 }
@@ -165,7 +166,8 @@ function touch(m, p, kind, info) {
 
 function launch(m, p, { vel, spin = null, wobble = null }, power = 0) {
   Object.assign(m.ball, { vel, spin, wobble });
-  if (power >= 0.45) { m.hitStop = HIT_STOP; m.stopId = p.id; }
+  m.heavy = power >= 0.45;
+  if (m.heavy) { m.hitStop = HIT_STOP; m.stopId = p.id; }
 }
 
 /** 蓄力與放開：把按鍵變成「準備好的動作」，球進到範圍時才真的出手 */
@@ -392,7 +394,7 @@ export function stepMatch(m, commands, dt = FIXED_DT) {
     for (const p of m.players) cmds[p.id] = { ...emptyCommand(), move: cmds[p.id].move, aim: cmds[p.id].aim };
     m.hitStop = 0;
     movePlayers(m, cmds, dt);
-    bounceBall(m.ball, dt);
+    if (bounceBall(m.ball, dt)) m.events.push({ type: 'barrier', pos: { ...m.ball.pos } });
     if (m.phaseTime >= (m.config.free ? 0.8 : POINT_PAUSE)) {
       if (m.winner !== null) { setPhase(m, 'match-over'); return; }
       if (m.config.free) { giveBall(m); return; }
@@ -434,6 +436,9 @@ export function stepMatch(m, commands, dt = FIXED_DT) {
   }
   tryContacts(m, cmds, dt);
 }
+
+/** 這一刻模擬要跑多快：強打得分後先放慢動作 */
+export const pace = (m) => (m.phase === 'point-pause' && m.heavy && m.phaseTime < SLOW_SPAN ? SLOW_PACE : 1);
 
 // 固定步長推進：每幀最多 5 步，避免卡頓後一次狂跑
 export function advanceFixed(acc, frameDt, step) {

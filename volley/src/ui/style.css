@@ -146,3 +146,25 @@ nav { height: 100%; display: flex; align-items: center; gap: 0.5em; padding: 0 1
 .pause, .result { display: grid; place-content: center; justify-items: center; gap: 1.2em; background: #0c0c0e99; } .pause .panel { position: relative; left: auto; top: auto; height: 34em; border-radius: 1.4em; } .buttons { display: flex; gap: 0.8em; font-size: 1.1em; }
 .result-card { display: grid; gap: 0.6em; padding: 1.2em; border-radius: 1.6em; background: var(--black); } .result-line { display: flex; align-items: center; gap: 1em; padding: 0.5em 0.6em; } .result-line strong { min-width: 5em; padding: 0.15em 0.8em 0.25em; border-radius: 1em; background: var(--c); text-align: center; font-size: 1.3em; paint-order: stroke fill; -webkit-text-stroke: 0.2em #0d0d10; } .result-line span { min-width: 6em; color: #b5b6bf; } .result-line b { min-width: 1.6em; text-align: center; font-size: 2em; color: #74757f; } .result-line b.hi { color: #fff; }
 @media (prefers-reduced-motion: reduce) { .hud *, .screen * { animation: none !important; transition: none !important; } }
+
+/* ── 轉場與即時重播 ── */
+/* 平常停在畫面外、先畫好，轉場開始時才不會頓一下 */
+.wipe { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 4; }
+
+.wipe-half { position: absolute; left: 50%; width: 240vmax; height: 140.4vmax; margin-left: -120vmax; rotate: -30deg; will-change: translate; background: repeating-linear-gradient(#1c6ff5 0 11.4vmax, #0d1c44 11.4vmax 11.7vmax, #ffd330 11.7vmax 23.1vmax, #0d1c44 23.1vmax 23.4vmax); }
+/* 高度是條紋週期 23.4 的整數倍，兩半疊在一起時條紋才對得齊 */
+.wipe-half.a { translate: -45vmax -78vmax; bottom: 50%; transform-origin: 50% 100%; border-radius: 0 0 50% 50% / 0 0 14vmax 14vmax; }
+.wipe-half.b { translate: 45vmax 78vmax; top: 50%; transform-origin: 50% 0; border-radius: 50% 50% 0 0 / 14vmax 14vmax 0 0; }
+.wipe.go .a { animation: wipe-a 1.42s linear forwards; } .wipe.go .b { animation: wipe-b 1.42s linear forwards; }
+@keyframes wipe-a { 0% { translate: -45vmax -78vmax; animation-timing-function: cubic-bezier(0.3, 0.6, 0.4, 1); } 21% { translate: 0 23.4vmax; } 79% { translate: 0 23.4vmax; animation-timing-function: cubic-bezier(0.6, 0, 0.7, 0.4); } 100% { translate: -45vmax -78vmax; } }
+@keyframes wipe-b { 0% { translate: 45vmax 78vmax; animation-timing-function: cubic-bezier(0.3, 0.6, 0.4, 1); } 21% { translate: 0 -23.4vmax; } 79% { translate: 0 -23.4vmax; animation-timing-function: cubic-bezier(0.6, 0, 0.7, 0.4); } 100% { translate: 45vmax 78vmax; } }
+.wipe-ball { position: absolute; left: 50%; top: 50%; width: 17vmin; height: 17vmin; margin: -8.5vmin; opacity: 0; will-change: opacity, scale; }
+.wipe-ball svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.wipe.go .wipe-ball { animation: wipe-ball 1.42s linear forwards; } @keyframes wipe-ball { 0% { scale: 0.7; opacity: 0; } 5% { scale: 1; opacity: 1; } 58% { scale: 1; opacity: 1; animation-timing-function: ease-out; } 66% { scale: 1.8; opacity: 1; } 74%, 100% { scale: 2; opacity: 0; } }
+.wipe.go .spin { animation: wipe-spin 0.85s cubic-bezier(0.1, 0.6, 0.4, 1) forwards; } @keyframes wipe-spin { from { rotate: -200deg; } }
+.wipe.go .dots { animation: wipe-dots 0.85s linear forwards; } @keyframes wipe-dots { from { rotate: -40deg; } }
+.replay { position: absolute; left: 0; right: 0; bottom: 8.6%; display: grid; justify-items: center; gap: 0.2em; opacity: 0; pointer-events: none; }
+.replay.show { opacity: 1; } .replay b { display: flex; align-items: center; gap: 0.5em; font-size: 1.75em; font-weight: 900; paint-order: stroke fill; -webkit-text-stroke: 0.2em #0d0d10; }
+.replay i { width: 0.5em; height: 0.5em; border-radius: 50%; background: #f0523d; box-shadow: 0 0 0 0.1em #0d0d10; animation: rec 1s steps(2, jump-none) infinite; } @keyframes rec { to { opacity: 0; } }
+.replay small { font-size: 0.95em; paint-order: stroke fill; -webkit-text-stroke: 0.22em #0d0d10; }
+.hud.off > * { visibility: hidden; } .hud.off > .cross { visibility: visible; }

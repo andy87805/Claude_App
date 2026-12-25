@@ -1,9 +1,9 @@
 // 擊球特效：平塗緞帶軌跡、白弧與黃條、起跳的白柱與螺旋、煙團；並負責更新 marks.js 的標記
 import * as THREE from 'three';
-import { attribute, instancedDynamicBufferAttribute, texture, uniform, uv, vec4, float, smoothstep } from 'three/tsl';
+import { attribute, instancedDynamicBufferAttribute, texture, uniform, uv, vec2, vec3, vec4, float, smoothstep, floor, abs, max, dot, select, positionWorld, distance } from 'three/tsl';
 import { predictLanding, stepBall, createBall } from '../sim/ball.js';
 import { bodyDistance, inServeZone, tossVelocity } from '../sim/hit.js';
-import { REACH, SERVE_ZONE, COURT_HALF_LEN, STAMINA_MAX, FIXED_DT, BALL_RADIUS } from '../sim/constants.js';
+import { REACH, SERVE_ZONE, COURT_HALF_LEN, STAMINA_MAX, FIXED_DT, BALL_RADIUS, ARENA_RADIUS } from '../sim/constants.js';
 import { sideOf, homeTeam } from '../data/sides.js';
 import { aimZone, ZONE_COLOR } from './aim-zone.js';
 import { createMarks } from './marks.js';
@@ -134,6 +134,22 @@ export function createEffects(scene, quality, settings) {
   });
   let nextJump = 0;
 
+  // ── 外圍護罩：球靠近才看得到的六角格 ──
+  const shieldAt = uniform(new THREE.Vector3(0, -99, 0)), SPAN = 1.1, TALL = 11;
+  const shield = (() => {
+    const p = uv().mul(vec2(SPAN * ARENA_RADIUS, TALL)).div(1.5), s = vec2(1, 1.7320508);
+    const a = p.sub(floor(p.div(s)).add(0.5).mul(s)), q = p.sub(vec2(0.5, 0.8660254)), b = q.sub(floor(q.div(s)).add(0.5).mul(s));
+    const hexagon = abs(select(dot(a, a).lessThan(dot(b, b)), a, b)); // 離最近那一格中心多遠
+    const line = smoothstep(0.43, 0.48, max(dot(hexagon, s.mul(0.5)), hexagon.x));
+    const near = float(1).sub(smoothstep(1.5, 7, distance(positionWorld, shieldAt)));
+    const mat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, fog: false });
+    mat.colorNode = vec4(line.mix(vec3(0.2, 0.62, 1), vec3(0.8, 0.95, 1)), near.mul(line.mul(0.5).add(0.38)));
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(ARENA_RADIUS + BALL_RADIUS, ARENA_RADIUS + BALL_RADIUS, TALL, 32, 1, true, -SPAN / 2, SPAN).translate(0, TALL / 2, 0), mat);
+    m.visible = false; m.renderOrder = 3; m.frustumCulled = false;
+    scene.add(m);
+    return m;
+  })();
+
   // ── 煙團：奶白色小圓球 ──
   const PUFFS = 48;
   const puffAlpha = new THREE.InstancedBufferAttribute(new Float32Array(PUFFS), 1);
@@ -172,6 +188,7 @@ export function createEffects(scene, quality, settings) {
       const p = m.players.find((q) => q.id === e.playerId);
       if (e.type === 'knockdown' || e.type === 'concussed') { dust(p.pos.x, p.pos.z, 1); return; }
       if (e.type === 'toss') { trailOn = false; return; }
+      if (e.type === 'barrier') { smash.fire(e.pos, 1.6, 0.35); return; }
       if (e.type !== 'hit') return;
       const power = e.power ?? 0, attack = e.kind === 'spike' || e.kind === 'serve' || (e.kind === 'block' && power > 0);
       if (m.hitStop > 0) smash.fire(m.ball.pos, 2.0 + power * 0.9, 0.42); else tap.fire(m.ball.pos, 0.9, 0.24);
@@ -182,18 +199,21 @@ export function createEffects(scene, quality, settings) {
     /**
      * @param realDt 影格時間
      * @param human {p 模擬裡的球員, pos 插值後的位置, aim} 或 null
+     * @param plain 重播：不畫落點與準星這些提示
      */
-    update(m, realDt, human, ball, camera, moving = true) {
+    update(m, realDt, human, ball, camera, moving = true, plain = false) {
       const flying = m.phase === 'rally' || m.phase === 'toss';
       if (m.phase === 'serving' || m.phase === 'pre-serve') trailOn = false;
       updateTrail(ball, camera, moving ? realDt : 0);
+      shield.visible = m.phase === 'point-pause' && Math.hypot(ball.x, ball.z) > ARENA_RADIUS - 7;
+      if (shield.visible) { shield.rotation.y = Math.atan2(ball.x, ball.z); shieldAt.value.set(ball.x, ball.y, ball.z); }
       const mine = !!human && m.serverId === human.p.id;
       const holding = mine && m.phase === 'serving';
       if (holding && human.p.serveCharge > 0) previewToss(ball, human.aim, human.p.serveCharge); else marks.hideDots();
       const land = flying ? predictLanding(m.ball) : null;
-      marks.land.visible = !!land && settings.reach;
+      marks.land.visible = !!land && settings.reach && !plain;
       if (land) marks.placeLand(land, land.t, camera, m.time);
-      marks.under.visible = marks.drop.visible = flying && settings.reach;
+      marks.under.visible = marks.drop.visible = flying && settings.reach && !plain;
       marks.under.position.x = ball.x; marks.under.position.z = ball.z;
       marks.placeDrop(ball);
       marks.foot.visible = !!human;
@@ -252,14 +272,14 @@ export function createEffects(scene, quality, settings) {
     },
     /** 選單：沒有比賽時藏起所有標記 */
     idle() {
-      for (const o of [...marks.all, trail, puffs]) o.visible = false;
+      for (const o of [...marks.all, trail, puffs, shield]) o.visible = false;
       for (const b of [...smash.list, ...tap.list]) b.m.visible = false;
       for (const j of jumps) j.cone.visible = j.spiral.visible = false;
       hist.length = 0;
     },
     reset() { hist.length = 0; trailOn = false; trail.visible = puffs.visible = true; for (const s of smoke) s.age = 9; },
     /** 平常藏起來的特效：載入時要先畫過一次，比賽中才不會因為編譯而卡住 */
-    hidden: [...marks.all, trail, puffs, ...smash.list.map((b) => b.m), ...tap.list.map((b) => b.m), ...jumps.flatMap((j) => [j.cone, j.spiral])],
+    hidden: [...marks.all, trail, puffs, shield, ...smash.list.map((b) => b.m), ...tap.list.map((b) => b.m), ...jumps.flatMap((j) => [j.cone, j.spiral])],
   };
   return fx;
 }

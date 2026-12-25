@@ -4,7 +4,7 @@ import { stepBall, copyBall } from '../sim/ball.js';
 import { inReach, aboutToLeave, attackHit } from '../sim/hit.js';
 import { homePosition, sideSign } from '../sim/match.js';
 import {
-  RUN_SPEED, SPRINT_SPEED, DIVE_COST, COURT_HALF_LEN, COURT_HALF_WID, FIXED_DT, JUMP_HEIGHT, PLAYER_GRAVITY, JUMP_CHARGE_TIME, JUMP_FULL_TIME, BAM_WINDOW, BAM_STAMINA, HIT_CHARGE_TIME, SET_TIME,
+  RUN_SPEED, SPRINT_SPEED, DIVE_COST, COURT_HALF_LEN, COURT_HALF_WID, FIXED_DT, JUMP_HEIGHT, PLAYER_GRAVITY, JUMP_CHARGE_TIME, JUMP_FULL_TIME, BAM_WINDOW, BAM_STAMINA, HIT_CHARGE_TIME, SET_TIME, SERVE_SPOT,
 } from '../sim/constants.js';
 import { distXZ } from '../sim/vec.js';
 
@@ -226,9 +226,9 @@ export function brainCommand(brain, m) {
         brain.charge = 0.3 + 0.45 * level.power * m.rng(); // 發球不會每次都全力
         if (level.trick > 0 && m.rng() < 0.2) brain.tilt = { x: s, z: 0 }; // 飄球
       }
-      cmd.aim = brain.aim;
+      cmd.aim = brain.jumpServe ? brain.aim : { x: s * COURT_HALF_LEN, z: me.pos.z }; // 低手發球：往自己面前拋
       // 跳發站得比較後面，才有助跑的距離
-      const d = moveToward(cmd, me, { x: s * (COURT_HALF_LEN + (brain.jumpServe ? 2.6 : 2.2)), z: home.z * 0.5 });
+      const d = moveToward(cmd, me, { x: s * (COURT_HALF_LEN + (brain.jumpServe ? 1.1 : SERVE_SPOT.back)), z: -s * SERVE_SPOT.side });
       cmd.hitHeld = d < 0.2 && m.phaseTime > brain.wait && me.serveCharge < brain.chargeGoal;
       return cmd;
     }

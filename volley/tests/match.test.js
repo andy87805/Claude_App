@@ -261,3 +261,15 @@ test('自由練習：只有自己一人，球落地不計分，球會回到手�
   assert.deepEqual(m.score.points, [0, 0]);
   assert.equal(m.serverId, m.humanId);
 });
+
+test('輕按拋球：站在發球的位置不動，低手發球就碰得到', () => {
+  for (const hold of [0.05, 0.1, 0.2]) {
+    const m = createMatch({ ...cfg({ mode: '2v2', seed: 1 }), firstServe: 0 }), server = m.serverId, ev = [];
+    for (let i = 0; i < 600 && m.phase !== 'rally' && m.phase !== 'point-pause'; i++) {
+      const hitHeld = m.phase === 'serving' ? m.phaseTime > 0.3 && m.phaseTime < 0.3 + hold : m.phase === 'toss' && m.ball.vel.y < 0;
+      stepMatch(m, { [server]: cmd({ hitHeld, aim: { x: 5, z: 0 } }) }, FIXED_DT);
+      ev.push(...takeEvents(m));
+    }
+    assert.ok(ev.some((e) => e.type === 'hit' && e.kind === 'serve'), `按 ${hold} 秒碰不到球`);
+  }
+});

@@ -15,13 +15,15 @@ import { createPads } from './render/pads.js';
 import { createAudio } from './audio/audio.js';
 import { createInput } from './input/keyboard-mouse.js';
 import { createHud } from './ui/hud.js';
+import { createWipe, WIPE } from './ui/wipe.js';
 import { scoreSituation } from './ui/announce.js';
 import { showMenu, showResult, showPause } from './ui/menu.js';
 import { DEFAULT_CONFIG, validCharacter } from './ui/choice.js';
 import { t as word, setLang } from './ui/text.js';
 import { loadSettings, saveSettings } from './settings.js';
 import { loadStats, saveStats, countEvent } from './stats.js';
-import { createMatch, stepMatch, takeEvents, advanceFixed } from './sim/match.js';
+import { createMatch, stepMatch, takeEvents, advanceFixed, pace, POINT_PAUSE } from './sim/match.js';
+import { createTape } from './sim/replay.js';
 import { setTarget, setsToWin } from './sim/rules.js';
 import { predictLanding } from './sim/ball.js';
 import { createBrain, brainCommand } from './ai/ai.js';
@@ -40,6 +42,8 @@ const progress = (v, text) => {
   boot.querySelector('.bar i').style.transform = `scaleX(${v})`;
   boot.querySelector('p').textContent = text;
 };
+const SET_PAUSE = 1.55; // 量測：拿下一局之後到轉場（另外加上慢動作）
+const REPLAY_EVENTS = new Set(['hit', 'net-touch', 'landed', 'barrier', 'knockdown', 'concussed']);
 const mix = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t });
 
 async function start() {
@@ -60,6 +64,7 @@ async function start() {
   const audio = createAudio(settings.volume);
   const hud = createHud(ui, settings);
   hud.visible(false);
+  const wipe = createWipe(ui);
   const director = createDirector(view.camera, settings);
   const stats = loadStats();
   const events = [];
@@ -135,7 +140,8 @@ async function start() {
 
   /** 一場比賽、展示或自由練習：模擬、AI、角色、輸入 */
   function createSession(config) {
-    const match = createMatch({ firstServe: 0, ...config, seed: Date.now() % 1000000 });
+    const real = createMatch({ firstServe: 0, ...config, seed: Date.now() % 1000000 });
+    let match = real; // 重播時暫時換成重播的那一份
     const brains = Object.fromEntries(match.players.filter((p) => !p.isHuman).map((p) => [p.id, createBrain(p.id, config.difficulty)]));
     const actors = match.players.map((p) => ({ p, c: cast.find(p), wasDown: false, low: false, back: 9, air: false, stride: 0, v: { x: 0, z: 0 }, contact: null }));
     const human = match.players.find((p) => p.isHuman) ?? null, home = homeTeam(match);
@@ -156,6 +162,8 @@ async function start() {
     const ended = new Promise((r) => { onEnd = r; });
     const snap = () => ({ ball: { ...match.ball.pos }, players: match.players.map((p) => ({ ...p.pos })) });
     let prev = snap(), curr = prev, acc = 0;
+    const tape = createTape();
+    let playback = null, cut = null, setOver = false, replaySide = 1;
     events.length = 0;
     window.__volleyMatch = match;
     effects.reset();
@@ -175,24 +183,31 @@ async function start() {
     };
     const pan = (pos) => (pos.z / 9) * viewSide;
 
-    function handle(e) {
-      events.push(e);
+    /** 畫面與聲音：比賽和重播共用 */
+    function show(e) {
       effects.onEvent(e, match);
       const who = match.players.find((p) => p.id === e.playerId);
       audio.event(e, who ? pan(who.pos) : 0);
-      const credit = hud.onEvent(e, match);
-      if (human && !config.free) countEvent(stats, e, human, credit);
       if (e.type === 'toss') ballOffset = { x: ball3D.position.x - match.ball.pos.x, y: ball3D.position.y - match.ball.pos.y, z: ball3D.position.z - match.ball.pos.z };
       if (e.type === 'hit') {
         actors.find((a) => a.p === who).contact = { ...match.ball.pos };
         const side = sideOf(who.team, home).color;
         ball3D.setTint(side);
-        for (const a of actors) a.c.setTouch(a.p === who && settings.touchOutline ? side : null);
+        for (const a of actors) a.c.setTouch(a.p === who && settings.touchOutline && !playback ? side : null);
         if (match.hitStop > 0) director.shake(0.4 + e.power * 0.6);
-        if (e.power >= 0.75) stage.crowd.cheer(who.team, 1.1);
+        if (e.power >= 0.75 && !playback) stage.crowd.cheer(who.team, 1.1);
       }
       if (e.type === 'net-touch') stage.net.hit(e.pos.z, Math.min(1.4, Math.hypot(match.ball.vel.x, match.ball.vel.z) * 0.12 + 0.5));
       if (e.type === 'landed') effects.dust(e.x, e.z, 1.1);
+    }
+
+    function handle(e) {
+      events.push(e);
+      show(e);
+      const credit = hud.onEvent(e, match);
+      if (human && !config.free) countEvent(stats, e, human, credit);
+      if (e.type === 'landed') replaySide = e.z < 0 ? -1 : 1;
+      if (e.type === 'set-end') setOver = true;
       if (e.type === 'serve-ready') { ball3D.setTint(sideOf(match.servingTeam, home).color); for (const a of actors) a.c.setTouch(null); }
       if (e.type === 'point') {
         pointTeam = e.team;
@@ -201,13 +216,58 @@ async function start() {
       if (e.type === 'match-end' && human) saveStats(stats);
     }
 
+    // ── 得分之後：斜紋轉場 → 即時重播 → 斜紋轉場 → 下一球（量測：發球就結束的球直接接下一球）──
+    function swap(m) {
+      match = m;
+      actors.forEach((a, i) => { a.p = m.players[i]; a.contact = null; a.air = !a.p.onGround; a.wasDown = false; a.c.setTouch(null); });
+      prev = curr = snap(); acc = 0;
+      ballOffset = { x: 0, y: 0, z: 0 };
+      effects.reset();
+      director.cut(m === real);
+    }
+    function enterReplay() {
+      playback = tape.play();
+      swap(playback.match);
+      hud.replay(true); wipe.replay(true);
+    }
+    function nextPoint() {
+      playback = null; setOver = false;
+      real.phaseTime = POINT_PAUSE;
+      swap(real);
+      hud.replay(false); wipe.replay(false);
+      step(); // 大家回到位置上
+      prev = curr;
+    }
+    function startCut(action) { cut = { t: 0, action }; wipe.run(); audio.play('slide', { gain: 0.45, rate: 0.75 }); }
+    const skip = (e) => { if (e.code === 'Space' && !e.repeat && playback && !cut) startCut(nextPoint); };
+    window.addEventListener('keydown', skip);
+    function updateCut(dt) {
+      if (cut) {
+        cut.t += dt;
+        if (cut.action && cut.t >= WIPE.swap) { cut.action(); cut.action = null; }
+        if (cut.t >= WIPE.end) cut = null;
+      } else if (playback) { if (playback.done) startCut(nextPoint); } else if (!config.free && real.phase === 'point-pause' && real.winner === null) {
+        if (setOver ? real.phaseTime >= SET_PAUSE : tape.worth && real.phaseTime >= POINT_PAUSE - 0.05) startCut(setOver ? nextPoint : enterReplay);
+      }
+    }
+
     function step() {
       prev = curr;
+      if (playback) {
+        if (playback.done) return;
+        playback.next();
+        for (const e of takeEvents(match)) if (REPLAY_EVENTS.has(e.type)) show(e);
+        curr = snap();
+        return;
+      }
+      // 轉場還沒蓋滿之前，人可以繼續走，但先不要回位
+      if (cut?.action && real.phase === 'point-pause') real.phaseTime = Math.min(real.phaseTime, POINT_PAUSE - 0.05);
       const commands = {};
       for (const p of match.players) {
         commands[p.id] = p.isHuman ? input.sample(view.camera) : brainCommand(brains[p.id], match);
       }
       if (human) humanAim = commands[human.id].aim;
+      tape.record(match, commands);
       stepMatch(match, commands, FIXED_DT);
       if (human && !config.free) stats.seconds += FIXED_DT;
       for (const e of takeEvents(match)) handle(e);
@@ -225,7 +285,7 @@ async function start() {
           effects.jump(p, p.bam);
           effects.dust(p.pos.x, p.pos.z, p.bam ? 1.8 : 0.8);
           if (p.bam) audio.play('perfect', { gain: 0.4, pan: pan(p.pos) });
-          if (p === human && !config.free) stats.jumps++;
+          if (p === human && !config.free && !playback) stats.jumps++;
         }
         if (a.air && p.onGround) effects.dust(p.pos.x, p.pos.z, 0.9);
         a.air = !p.onGround;
@@ -242,9 +302,12 @@ async function start() {
     }
 
     return {
-      match, human, ended, input, config,
+      match: real, human, ended, input, config,
+      get shown() { return match; },
+      get replaying() { return !!playback; },
       update(realDt, paused) {
-        const dt = paused ? 0 : realDt;
+        if (!paused) updateCut(realDt);
+        const dt = paused ? 0 : realDt * pace(match), me = playback ? null : human;
         if (!paused && match.phase !== 'match-over') acc = advanceFixed(acc, dt, step);
         const alpha = acc / FIXED_DT;
         const bp = mix(prev.ball, curr.ball, alpha);
@@ -278,17 +341,23 @@ async function start() {
         }
         if (dt > 0) footwork(dt);
         const live = paused ? 0 : realDt;
-        if (human) director.follow({ target: humanPos, team: human.team, ball: bp, turn: input.ndc, serving: match.serverId === human.id && (holding || match.phase === 'toss') }, live);
+        if (playback) director.replay(bp, playback.close, replaySide, live);
+        else if (human) {
+          // 自己這隊發球時，鏡頭跟著發球的人（量測：隊友發球也一樣）
+          const server = match.players.findIndex((p) => p.id === match.serverId), ours = match.players[server].team === human.team;
+          const serving = ours && (holding || match.phase === 'toss');
+          director.follow({ target: serving ? positions[server] : humanPos, team: human.team, ball: bp, turn: input.ndc, serving, waiting: !ours && holding }, live);
+        }
         else director.cinematic(realDt, bp);
         view.camera.updateMatrixWorld();
         ball3D.face(view.camera);
-        effects.update(match, live, human && { p: human, pos: humanPos, aim: humanAim }, bp, view.camera, dt > 0);
+        effects.update(match, dt, me && { p: human, pos: humanPos, aim: humanAim }, bp, view.camera, dt > 0, !!playback);
         pads?.update(live, humanPos, view.camera);
-        hud.update(match, live, { project, pointer: input?.pointer, positions, aim: humanAim });
-        const tense = human && (match.phase === 'serving' || match.phase === 'toss' || match.phase === 'rally') && scoreSituation(match.score);
+        if (!playback) hud.update(match, live, { project, pointer: input?.pointer, positions, aim: humanAim });
+        const tense = me && (match.phase === 'serving' || match.phase === 'toss' || match.phase === 'rally') && scoreSituation(match.score);
         view.danger.value += ((tense ? 1 : 0) - view.danger.value) * (1 - Math.exp(-live * 3));
       },
-      dispose() { input?.dispose(); pads?.dispose(); view.danger.value = 0; },
+      dispose() { window.removeEventListener('keydown', skip); wipe.stop(); hud.replay(false); input?.dispose(); pads?.dispose(); view.danger.value = 0; },
     };
   }
 
@@ -305,7 +374,7 @@ async function start() {
     stage.update(paused ? 0 : realDt);
     if (held) director.still(held);
     cast.updateReflections(view.camera);
-    view.impact.value = current.match?.hitStop > 0 ? 0.7 : view.impact.value * Math.exp(-realDt * 8);
+    view.impact.value = current.shown?.hitStop > 0 ? 0.7 : view.impact.value * Math.exp(-realDt * 8);
     view.render(realDt);
     window.__volleyReady = true;
   }

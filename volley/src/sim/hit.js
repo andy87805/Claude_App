@@ -135,11 +135,11 @@ export function attackHit(from, aim, { charge, run = 0, move = { x: 0, z: 0 }, s
 /** 不跳的低手發球：高弧線送過去 */
 export const underhandServe = (from, aim) => solveArcOverNet(from, ground(aim), 4.2);
 
-/** 發球前拋球：蓄越久越高，游標越遠拋越遠（有上限） */
+/** 發球前拋球：蓄越久越高越遠，游標越遠拋越遠（有上限）；輕按只往上拋，站在原地就能低手發球 */
 export function tossVelocity(from, aim, charge) {
   const vy = lerp(TOSS_SPEED[0], TOSS_SPEED[1], charge);
   const dx = aim.x - from.x, dz = aim.z - from.z, d = Math.hypot(dx, dz) || 1;
-  const dist = Math.min(TOSS_REACH, d * 0.32) * (0.35 + 0.65 * charge);
+  const dist = Math.min(TOSS_REACH, d * 0.32) * (0.05 + 0.95 * charge * charge);
   const peak = from.y + (vy * vy) / (2 * GRAVITY);
   const t = vy / GRAVITY + Math.sqrt((2 * Math.max(0, peak - 2.3)) / GRAVITY); // 掉回擊球高度的時間
   return { x: (dx / d) * (dist / t), y: vy, z: (dz / d) * (dist / t) };

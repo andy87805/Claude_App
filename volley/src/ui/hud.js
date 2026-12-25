@@ -71,6 +71,8 @@ export function createHud(root, settings) {
     /** 角色的大頭照 {隊伍-背號: 圖片網址} */
     set portraits(v) { portraits = v; },
     visible(v) { hud.style.display = v ? '' : 'none'; document.body.classList.toggle('playing', v); },
+    /** 重播時只留準星 */
+    replay(on) { hud.classList.toggle('off', on); },
     /** 新比賽開始：重設訊息 */
     start(m) {
       home = homeTeam(m);

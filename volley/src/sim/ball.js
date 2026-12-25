@@ -1,6 +1,6 @@
 // 球的物理：重力、旋轉（彎球與飄球）、網子、落地
 import {
-  GRAVITY, BALL_RADIUS, NET_BOUNCE, NET_HEIGHT, NET_BOTTOM, TAPE, FLOOR_BOUNCE, COURT_HALF_LEN, COURT_HALF_WID, FLOAT_WOBBLE, FLOAT_PERIOD,
+  GRAVITY, BALL_RADIUS, NET_BOUNCE, NET_HEIGHT, NET_BOTTOM, TAPE, FLOOR_BOUNCE, COURT_HALF_LEN, COURT_HALF_WID, FLOAT_WOBBLE, FLOAT_PERIOD, ARENA_RADIUS,
 } from './constants.js';
 import { clone } from './vec.js';
 
@@ -73,13 +73,22 @@ export function stepBall(ball, dt) {
   return result;
 }
 
-/** 得分之後：球在地上彈幾下、慢慢停 */
+/** 得分之後：球在地上彈幾下、慢慢停，飛太遠會撞到外圍的護罩。@returns 有沒有撞到護罩 */
 export function bounceBall(ball, dt) {
-  if (!stepBall(ball, dt).landed) return;
+  const { landed } = stepBall(ball, dt), { pos, vel } = ball;
+  const r = Math.hypot(pos.x, pos.z), nx = pos.x / (r || 1), nz = pos.z / (r || 1), out = vel.x * nx + vel.z * nz;
+  const wall = r > ARENA_RADIUS && out > 0;
+  if (wall) {
+    vel.x -= 1.5 * out * nx; vel.z -= 1.5 * out * nz;
+    pos.x = nx * ARENA_RADIUS; pos.z = nz * ARENA_RADIUS;
+    ball.spin = ball.wobble = null;
+  }
+  if (!landed) return wall;
   ball.spin = ball.wobble = null;
   const v = ball.vel;
   v.y = Math.abs(v.y) > 0.7 ? -v.y * FLOOR_BOUNCE : 0;
   v.x *= 0.8; v.z *= 0.8;
+  return wall;
 }
 
 // 預測落點（不修改 ball）

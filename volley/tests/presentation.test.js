@@ -5,7 +5,7 @@ import { SOUNDS, gymImpulse, soundsFor } from '../src/audio/synth.js';
 import { createResolutionGovernor } from '../src/render/governor.js';
 import { TEAM_STYLE, ROSTER } from '../src/data/roster.js';
 import { createMatch } from '../src/sim/match.js';
-import { matchShot, CAMERA_MODES } from '../src/render/shots.js';
+import { matchShot, replayShot, CAMERA_MODES } from '../src/render/shots.js';
 import { aimZone } from '../src/render/aim-zone.js';
 import { DICT } from '../src/ui/text.js';
 import { gauges, hintRows } from '../src/ui/gauges.js';
@@ -92,14 +92,29 @@ test('鏡頭：四種視角、兩隊都看得到自己、球和對面底線；�
   }
 });
 
-test('動態鏡頭：在正後方跟著左右移動，發球時升高，跳起來跟著升高，轉頭有上限', () => {
+test('動態鏡頭：跟量測到的原作位置一致', () => {
   const at = (o) => matchShot('dynamic', { target: { x: -5, y: 0, z: 0 }, team: 0, ball: { x: 0, y: 2, z: 0 }, ...o });
+  const angle = (shot) => ({ yaw: Math.atan2(shot.look.z - shot.pos.z, shot.look.x - shot.pos.x), pitch: Math.atan2(shot.look.y - shot.pos.y, Math.hypot(shot.look.x - shot.pos.x, shot.look.z - shot.pos.z)) });
+  const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) < tol, `${what}：${a} 應該接近 ${b}`);
+  // 平常：在正後方約 5、高約 2.75；跳起來跟著升高
+  near(at({}).pos.x, -9.95, 0.01, '後退'); near(at({}).pos.y, 2.75, 0.01, '高度');
   assert.equal(at({ target: { x: -5, y: 0, z: 2 } }).pos.z, 2);
-  assert.ok(at({ serving: true }).pos.y > at({}).pos.y + 1.5);
-  assert.ok(Math.abs(at({ target: { x: -5, y: 1, z: 0 } }).pos.y - at({}).pos.y - 1.5) < 1e-9);
-  const far = at({ ball: { x: -4, y: 2, z: 40 } });
-  assert.ok(Math.atan2(far.look.z - far.pos.z, far.look.x - far.pos.x) < 0.13);
+  near(at({ target: { x: -5, y: 1, z: 0 } }).pos.y - at({}).pos.y, 1, 0.01, '跳起來');
+  // 錄影 149.9 秒：球在右前方，鏡頭轉了約 0.39
+  near(angle(at({ target: { x: -0.36, y: 0, z: 1.85 }, ball: { x: 0.6, y: 0.19, z: 7.3 } })).yaw, 0.35, 0.06, '轉頭');
+  // 球飛遠就往後退，但有上限
+  near(at({ ball: { x: 6.2, y: 2, z: 0 } }).pos.x, -11.3, 0.1, '球離 11.2');
+  assert.equal(at({ ball: { x: 40, y: 2, z: 0 } }).pos.x, at({ ball: { x: 90, y: 2, z: 0 } }).pos.x);
+  // 自己這隊發球：高、往下看，球拋起來跟著升；對方拿球：靠近一點、高一點
+  const hold = at({ target: { x: -9.37, y: 0, z: 1.7 }, ball: { x: -9, y: 1, z: 1.7 }, serving: true });
+  near(hold.pos.x, -14.06, 0.05, '發球後退'); near(hold.pos.y, 5, 0.05, '發球高度'); near(angle(hold).pitch, -0.65, 0.01, '發球俯角');
+  assert.ok(at({ ball: { x: -8, y: 5, z: 0 }, serving: true }).pos.y > hold.pos.y + 2);
+  near(at({ waiting: true }).pos.y, 3.9, 0.01, '等對方發球');
   assert.ok(at({ zoom: 1.4 }).pos.x < at({}).pos.x);
+});
+
+test('重播的兩個機位都看得到球', () => {
+  for (const close of [false, true]) for (const side of [-1, 1]) for (const ball of [{ x: 5, y: 3.5, z: -2 }, { x: -8, y: 0.2, z: 4 }, { x: 0.5, y: 2.6, z: 0 }]) assert.ok(seen(project(replayShot(ball, close, side), ball)), JSON.stringify([close, side, ball]));
 });
 
 test('準星顏色看瞄到哪裡：對方場內、自己場內、界外', () => {
