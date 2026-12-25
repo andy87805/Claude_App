@@ -2,7 +2,9 @@
 import { SOUNDS, gymImpulse, soundsFor } from './synth.js';
 
 export function createAudio(volume = 0.8) {
-  let ctx = null, master, wet, buffers;
+  let ctx = null, master, wet, buffers, amb;
+  let room = { crowd: true, indoor: true };
+  const applyRoom = () => { if (!ctx) return; wet.gain.value = room.indoor ? 0.22 : 0.03; amb.gain.value = room.crowd ? 0.16 : 0; };
   let level = volume;
 
   function start() {
@@ -29,13 +31,13 @@ export function createAudio(volume = 0.8) {
       buf.copyToChannel(d, 0);
       buffers[name] = buf;
     }
-    const amb = ctx.createBufferSource();
-    amb.buffer = buffers.ambience;
-    amb.loop = true;
-    const g = ctx.createGain();
-    g.gain.value = 0.16;
-    amb.connect(g).connect(master);
-    amb.start();
+    const loop = ctx.createBufferSource();
+    loop.buffer = buffers.ambience;
+    loop.loop = true;
+    amb = ctx.createGain();
+    loop.connect(amb).connect(master);
+    loop.start();
+    applyRoom();
   }
 
   /** x：場地長邊位置，用來左右擺位（相對鏡頭方向由呼叫端換算成 -1~1） */
@@ -57,7 +59,9 @@ export function createAudio(volume = 0.8) {
   for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, start, { passive: true });
   return {
     play,
-    event(e, pan = 0) { for (const s of soundsFor(e)) play(s.name, { ...s, pan }); },
+    event(e, pan = 0) { for (const s of soundsFor(e)) if (room.crowd || s.name !== 'cheer') play(s.name, { ...s, pan }); },
+    /** @param r {crowd 有沒有觀眾, indoor 有沒有回音} */
+    setRoom(r) { room = r; applyRoom(); },
     get volume() { return level; },
     set volume(v) { level = v; if (master) master.gain.value = v; },
     get running() { return ctx?.state === 'running'; },

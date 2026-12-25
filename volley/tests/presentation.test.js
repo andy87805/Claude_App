@@ -7,7 +7,8 @@ import { TEAM_STYLE, ROSTER } from '../src/data/roster.js';
 import { createMatch } from '../src/sim/match.js';
 import { matchShot, CAMERA_MODES } from '../src/render/shots.js';
 import { aimZone } from '../src/render/aim-zone.js';
-import { gauges, hintKey, hintsFor } from '../src/ui/gauges.js';
+import { DICT } from '../src/ui/text.js';
+import { gauges, hintRows } from '../src/ui/gauges.js';
 
 const SR = 22050;
 
@@ -109,23 +110,28 @@ test('準星顏色看瞄到哪裡：對方場內、自己場內、界外', () =>
 
 test('量表與按鍵提示跟著狀態走', () => {
   const m = createMatch({ mode: '2v2', difficulty: 'normal', format: 'quick', humanTeam: 0, seed: 1 });
-  const me = m.players[0];
+  const me = m.players[0], row = (k) => hintRows(m, me).find((r) => r[0] === k), usable = (k) => row(k)?.[2] ?? null;
   assert.deepEqual(gauges(m, me), { jump: null, hit: null });
-  assert.equal(hintKey(m, me), 'serve');
   m.phase = 'serving'; me.serveCharge = 0.5;
   assert.deepEqual(gauges(m, me).hit, { level: 0.5, kind: 'toss' });
+  assert.equal(usable('kToss'), true); assert.equal(usable('kReset'), true); assert.equal(usable('kTouch'), null);
   m.phase = 'toss';
-  assert.equal(hintKey(m, me), 'toss');
+  assert.equal(usable('kToss'), null); assert.equal(usable('kTouch'), true); assert.equal(usable('kSet'), false);
   m.phase = 'rally'; me.serveCharge = 0; me.setting = true; me.setCharge = 0.3;
   assert.equal(gauges(m, me).hit.kind, 'set');
+  assert.equal(usable('kSet'), true); assert.equal(usable('kDive'), true);
   me.forwardHold = 1;
   assert.equal(gauges(m, me).hit.kind, 'dump');
   me.setting = false; me.onGround = false; me.charging = true; me.hitCharge = 0.7;
   assert.deepEqual(gauges(m, me).hit, { level: 0.7, kind: 'spike' });
-  assert.equal(hintKey(m, me), 'air');
+  assert.equal(usable('kSpike'), true); assert.equal(usable('kBlock'), true); assert.equal(usable('kJump'), false); assert.equal(usable('kDive'), null);
   me.jumpHold = 0.5; me.stamina = 100;
-  assert.equal(gauges(m, me).jump.bam, true);
-  me.stamina = 10;
+  assert.equal(gauges(m, me).jump.bam, true); assert.equal(gauges(m, me).jump.over, false);
+  me.jumpHold = 3;
+  assert.equal(gauges(m, me).jump.over, true);
+  me.jumpHold = 0.5; me.stamina = 10;
   assert.equal(gauges(m, me).jump.bam, false);
-  for (const k of ['serve', 'toss', 'air', 'ground']) assert.ok(hintsFor(k).length > 3);
+  m.phase = 'point-pause';
+  assert.equal(usable('kSpike'), false); assert.equal(usable('kPause'), true);
+  for (const [k] of hintRows(m, me)) assert.ok(DICT.en[k], k);
 });

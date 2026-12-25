@@ -8,9 +8,9 @@ import { moveAxes, isStrafe, createSprint, shoutOf } from './keys.js';
 const EDGES = () => ({ hit: false, set: false, dive: false, call: false, shout: 0 });
 
 /** @param onView {cycle(), zoom(step)} 鏡頭操作 */
-export function createInput(canvas, onView = {}) {
+export function createInput(canvas, onView = {}, options = undefined) {
   const codes = new Set();
-  const sprint = createSprint();
+  const sprint = createSprint(undefined, options);
   let edges = EDGES();
   let left = false, right = false;
   const pointer = { x: innerWidth / 2, y: innerHeight * 0.4 };

@@ -97,7 +97,7 @@ test('發球：拋了沒打到、從場內起跳都算失分', () => {
   const m = createMatch(cfg());
   let ev = [];
   while (m.phase !== 'point-pause') { stepMatch(m, m.phase === 'serving' ? underhand(m, { x: 5, z: 0 }) : {}, FIXED_DT); ev.push(...takeEvents(m)); }
-  assert.deepEqual(ev.filter((e) => e.type === 'point'), [{ type: 'point', team: 1, reason: 'serve-drop' }]);
+  assert.deepEqual(ev.filter((e) => e.type === 'point'), [{ type: 'point', team: 1, reason: 'serve-drop', serverId: 't0p0' }]);
 
   const f = createMatch(cfg());
   while (f.phase !== 'toss') stepMatch(f, underhand(f, { x: 5, z: 0 }), FIXED_DT);
@@ -249,4 +249,15 @@ test('魚躍會自動撲向球', () => {
   for (let i = 0; i < 40; i++) { stepMatch(m, { t0p0: cmd({ dive: i === 0, aim: { x: -2, z: 0 } }) }, FIXED_DT); ev.push(...takeEvents(m)); }
   assert.ok(p.pos.z > 0.8, `z = ${p.pos.z}`);
   assert.equal(ev.find((e) => e.type === 'hit')?.dive, true);
+});
+
+test('自由練習：只有自己一人，球落地不計分，球會回到手上', () => {
+  const m = createMatch(cfg({ humanTeam: 0, free: true }));
+  assert.equal(m.players.length, 1);
+  const ev = [];
+  for (let i = 0; i < 60 * 12; i++) { stepMatch(m, m.phase === 'serving' ? underhand(m, { x: 5, z: 0 }) : {}, FIXED_DT); ev.push(...takeEvents(m)); }
+  assert.ok(ev.filter((e) => e.type === 'free-ball').length >= 2, '練了好幾球');
+  assert.equal(ev.some((e) => e.type === 'point'), false);
+  assert.deepEqual(m.score.points, [0, 0]);
+  assert.equal(m.serverId, m.humanId);
 });

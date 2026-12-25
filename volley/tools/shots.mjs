@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { serve } from './serve.mjs';
+import { STAGES } from '../src/data/stages.js';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const [out, quality = 'high', only, who = '0'] = process.argv.slice(2);
@@ -13,9 +14,9 @@ const SHOTS = {
   menu: { query: '' },
   wide: { query: 'demo&mode=3v3', hold: { pos: { x: -9, y: 5.2, z: 9.5 }, look: { x: 0.5, y: 1.4, z: -0.5 }, fov: 55 } },
   play: { query: 'quickstart', run: 2.2 },
+  free: { query: 'free', run: 1.2 },
+  ...Object.fromEntries(STAGES.map(({ id }) => [`stage-${id}`, { query: `demo&mode=3v3&stage=${id}`, run: 1, hold: { pos: { x: -10.5, y: 3.4, z: 1.5 }, look: { x: 0, y: 1, z: 0 }, fov: 62 } }])),
   serve: { query: 'quickstart', run: 1.3, hold: { pos: { x: -8.8, y: 1.2, z: 2.3 }, look: { x: -10.5, y: 0.8, z: 0 }, fov: 42 } },
-  bench: { query: 'quickstart', run: 1, hold: { pos: { x: -2.6, y: 1.5, z: 3.6 }, look: { x: -5, y: 0.9, z: 7.2 }, fov: 50 } },
-  referee: { query: 'quickstart', run: 1, hold: { pos: { x: 2.6, y: 2.2, z: -2 }, look: { x: 0, y: 1.9, z: -6.4 }, fov: 48 } },
   faces: { query: 'quickstart', run: 1, hold: { pos: { x: -8.2, y: 1.2, z: 0.9 }, look: { x: -10.6, y: 1.0, z: 0 }, fov: 30 } },
   spike: { query: 'demo&mode=3v3', until: 'spike', hold: null },
   // 直接擺出關鍵瞬間（真人球員 t0p0）

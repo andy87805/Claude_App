@@ -1,7 +1,7 @@
 // 整場比賽：發球流程、擊球、得分、局與比賽，以固定步長推進
 import {
   FIXED_DT, COURT_HALF_LEN, COURT_HALF_WID, KNOCK_RADIUS, BODY_RADIUS, BALL_RADIUS, NET_HEIGHT, HEAD_TOP,
-  SERVE_ZONE, TOSS_CHARGE_TIME, HIT_CHARGE_TIME, SET_CHARGE_TIME, DUMP_HOLD, HIT_STOP, SPRINT_SPEED,
+  SERVE_ZONE, TOSS_CHARGE_TIME, HIT_CHARGE_TIME, SET_CHARGE_TIME, DUMP_HOLD, HIT_STOP, SPRINT_SPEED, STAMINA_MAX,
 } from './constants.js';
 import { createRng } from './rng.js';
 import { createBall, stepBall, bounceBall, copyBall } from './ball.js';
@@ -36,9 +36,9 @@ export function homePosition(team, index, size) {
 }
 
 export function createMatch(config) {
-  const size = TEAM_SIZE[config.mode];
+  const size = config.free ? 1 : TEAM_SIZE[config.mode];
   const players = [];
-  for (const team of [0, 1]) {
+  for (const team of config.free ? [config.humanTeam] : [0, 1]) {
     // 真人選的球員排第一，其餘照名單遞補
     const pick = config.humanTeam === team ? config.character ?? 0 : 0;
     const numbers = [NUMBERS[team][pick], ...NUMBERS[team].filter((_, i) => i !== pick)];
@@ -50,7 +50,7 @@ export function createMatch(config) {
       }));
     }
   }
-  const firstServe = config.firstServe ?? 0;
+  const firstServe = config.free ? config.humanTeam : config.firstServe ?? 0;
   const serveOrder = [0, 1].map((t) => players.filter((p) => p.team === t).map((p) => p.id));
   const serveIdx = [firstServe === 0 ? 0 : -1, firstServe === 1 ? 0 : -1];
   const m = {
@@ -64,6 +64,7 @@ export function createMatch(config) {
     phase: 'pre-serve', phaseTime: 0, time: 0,
     events: [], rng: createRng(config.seed),
     hitStop: 0, stopId: null, touchNo: 0, calls: {}, winner: null,
+    lastHit: null, lastAttack: null, // {id, team, kind}：這一球最後碰球、最後攻擊的人
   };
   placeForServe(m);
   return m;
@@ -80,6 +81,7 @@ const byId = (m, id) => m.players.find((p) => p.id === id);
 function placeForServe(m) {
   m.hitStop = 0;
   m.calls = {};
+  m.lastHit = m.lastAttack = null;
   for (const p of m.players) {
     const i = m.serveOrder[p.team].indexOf(p.id);
     Object.assign(p.pos, homePosition(p.team, i, m.size));
@@ -95,6 +97,16 @@ function placeForServe(m) {
   holdBall(m, s);
 }
 
+/** 自由練習：人留在原地，球回到手上 */
+function giveBall(m) {
+  const s = byId(m, m.serverId);
+  m.lastHit = m.lastAttack = null;
+  m.rally = createRally(s.team);
+  Object.assign(s, freshAction());
+  holdBall(m, s);
+  setPhase(m, 'serving');
+}
+
 function holdBall(m, s) {
   Object.assign(m.ball, { pos: { x: s.pos.x - sideSign(s.team) * 0.3, y: s.pos.y + 0.95, z: s.pos.z + 0.12 }, vel: { x: 0, y: 0, z: 0 }, spin: null, wobble: null });
 }
@@ -105,7 +117,12 @@ function setPhase(m, phase) {
 }
 
 function scorePoint(m, team, reason) {
-  m.events.push({ type: 'point', team, reason });
+  if (m.config.free) { // 自由練習：不計分，球回到自己手上
+    m.events.push({ type: 'free-ball', reason });
+    setPhase(m, 'point-pause');
+    return;
+  }
+  m.events.push({ type: 'point', team, reason, serverId: m.serverId }); // 這一球的發球者（下面馬上會換人）
   const res = awardPoint(m.score, team);
   if (res.setWon !== null) m.events.push({ type: 'set-end', winner: res.setWon });
   if (res.matchWon !== null) {
@@ -126,6 +143,8 @@ const live = (m) => m.phase === 'rally' || m.phase === 'toss';
 /** 球員碰到球：登記觸球、送出事件、處理犯規。回傳是否可以繼續（沒犯規） */
 function touch(m, p, kind, info) {
   m.touchNo += 1;
+  m.lastHit = { id: p.id, team: p.team, kind };
+  if (kind === 'spike' || kind === 'serve' || (kind === 'block' && info.result === 'stuff')) m.lastAttack = m.lastHit;
   p.hitKind = kind === 'serve' && p.onGround ? 'receive' : kind; // 低手發球的姿勢跟接球一樣
   p.hitTime = m.time;
   p.receiveBuffer = 0; p.spikeReady = null; p.setQueue = null; p.setting = false; p.setCharge = 0; p.charging = false; p.hitCharge = 0;
@@ -135,12 +154,12 @@ function touch(m, p, kind, info) {
     registerTouch(m.rally, p, 'serve');
     m.events.push({ type: 'hit', playerId: p.id, kind, ...info });
     setPhase(m, 'rally');
-    if (Math.abs(line.x) < COURT_HALF_LEN) { scorePoint(m, 1 - p.team, 'foot-fault'); return false; }
+    if (Math.abs(line.x) < COURT_HALF_LEN && !m.config.free) { scorePoint(m, 1 - p.team, 'foot-fault'); return false; }
     return true;
   }
   const { fault } = registerTouch(m.rally, p, kind);
   m.events.push({ type: 'hit', playerId: p.id, kind, ...info });
-  if (fault) { scorePoint(m, 1 - p.team, fault); return false; }
+  if (fault && !m.config.free) { scorePoint(m, 1 - p.team, fault); return false; }
   return true;
 }
 
@@ -151,6 +170,7 @@ function launch(m, p, { vel, spin = null, wobble = null }, power = 0) {
 
 /** 蓄力與放開：把按鍵變成「準備好的動作」，球進到範圍時才真的出手 */
 function prepare(p, cmd, dt, m) {
+  if (m.config.free && m.endless) p.stamina = STAMINA_MAX;
   if (cmd.shout) m.calls[p.id] = { shout: cmd.shout, time: m.time };
   const down = p.state === 'down' || p.state === 'dive';
   // 左鍵：地上＝接球（可以一直按著）；空中＝蓄力、放開扣球
@@ -186,7 +206,7 @@ function prepare(p, cmd, dt, m) {
 /** 發球前拿著球：在發球區按住左鍵蓄力，放開把球拋出去 */
 function holdServe(m, s, cmd, dt) {
   if (cmd.call) s.serveCharge = 0; // 重新拿好
-  const ok = s.onGround && inServeZone(s, SERVE_ZONE);
+  const ok = s.onGround && (m.config.free || inServeZone(s, SERVE_ZONE));
   if (cmd.hitHeld && ok) s.serveCharge = Math.min(1, s.serveCharge + dt / TOSS_CHARGE_TIME);
   else if (s.serveCharge > 0) {
     holdBall(m, s);
@@ -229,7 +249,7 @@ function tryContacts(m, cmds, dt) {
       continue;
     }
     // 同一個人不能連續碰；自己隊的發球還沒過網也不能碰
-    if (m.rally.lastToucherId === p.id) continue;
+    if (m.rally.lastToucherId === p.id && !(m.config.free && m.time - p.hitTime > 0.25)) continue;
     if (m.rally.serveInFlight && m.rally.lastTeam === p.team) continue;
     const leaving = aboutToLeave(p, ball, dt);
     if (p.state === 'dive') {
@@ -373,8 +393,9 @@ export function stepMatch(m, commands, dt = FIXED_DT) {
     m.hitStop = 0;
     movePlayers(m, cmds, dt);
     bounceBall(m.ball, dt);
-    if (m.phaseTime >= POINT_PAUSE) {
+    if (m.phaseTime >= (m.config.free ? 0.8 : POINT_PAUSE)) {
       if (m.winner !== null) { setPhase(m, 'match-over'); return; }
+      if (m.config.free) { giveBall(m); return; }
       placeForServe(m);
       setPhase(m, 'pre-serve');
     }
@@ -382,6 +403,7 @@ export function stepMatch(m, commands, dt = FIXED_DT) {
   }
 
   // toss（發球拋出去、還沒打）與 rally
+  if (m.config.free && cmds[m.serverId].call) { giveBall(m); return; }
   for (const p of m.players) prepare(p, cmds[p.id], dt, m);
   movePlayers(m, cmds, dt);
   tryKnockdowns(m);

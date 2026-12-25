@@ -88,6 +88,18 @@ export function outlineMaterial(thickness, tone = false) {
   return outlineCache.get(key);
 }
 
+const touchCache = new Map();
+/** 最後觸球者外面那圈隊伍色的粗邊 */
+export function touchMaterial(c) {
+  if (!touchCache.has(c)) {
+    const m = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, toneMapped: false });
+    m.positionNode = outlineNode(float(0.014));
+    m.colorNode = vec4(color(c), 1);
+    touchCache.set(c, m);
+  }
+  return touchCache.get(c);
+}
+
 export function addOutline(mesh, thickness = 0.006) {
   const o = new THREE.Mesh(mesh.geometry, outlineMaterial(thickness));
   o.name = 'outline';

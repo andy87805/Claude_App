@@ -1,13 +1,13 @@
-// 選單的選擇：選項、預設值、存檔（純資料，不碰畫面）
+// 選單的選擇：選項（值與 text.js 的文字代號）、預設值、存檔（純資料，不碰畫面）
 import { ROSTER } from '../data/roster.js';
 
 const STORE_KEY = 'aozora-volley:menu';
 export const DEFAULT_CONFIG = { mode: '2v2', difficulty: 'normal', format: 'quick', humanTeam: 0, character: 0 };
 
 export const OPTIONS = [
-  { key: 'mode', label: '人數', items: [['1v1', '1 對 1'], ['2v2', '2 對 2'], ['3v3', '3 對 3']] },
-  { key: 'difficulty', label: '難度', items: [['easy', '簡單'], ['normal', '普通'], ['hard', '困難']] },
-  { key: 'format', label: '賽制', items: [['quick', '快速 15 分一局'], ['standard', '標準 25 分三戰兩勝']] },
+  { key: 'mode', items: [['1v1', '1v1'], ['2v2', '2v2'], ['3v3', '3v3']] },
+  { key: 'difficulty', items: [['easy', 'easy'], ['normal', 'normal'], ['hard', 'hard']] },
+  { key: 'format', items: [['quick', 'quick'], ['standard', 'standard']] },
 ];
 const VALID = { ...Object.fromEntries(OPTIONS.map((o) => [o.key, o.items.map(([v]) => v)])), humanTeam: [0, 1] };
 

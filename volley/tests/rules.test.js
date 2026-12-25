@@ -74,37 +74,35 @@ function play(score, seq) {
   return last;
 }
 
-test('快速賽制：15-13 獲勝、15-14 未結束、17-15 獲勝', () => {
+test('快速賽制：7-5 獲勝、7-6 未結束、9-7 獲勝', () => {
   let s = createScore('quick');
-  let res = play(s, [...Array(13).fill(1), ...Array(15).fill(0)]);
+  let res = play(s, [...Array(5).fill(1), ...Array(7).fill(0)]);
   assert.equal(res.matchWon, 0);
 
   s = createScore('quick');
-  res = play(s, [...Array(14).fill(1), ...Array(15).fill(0)]);
+  res = play(s, [...Array(6).fill(1), ...Array(7).fill(0)]);
   assert.equal(res.setWon, null);
-  assert.deepEqual(s.points, [15, 14]);
+  assert.deepEqual(s.points, [7, 6]);
   res = play(s, [1, 0, 0]);
   assert.equal(res.matchWon, 0);
 });
 
-test('標準賽制：25 分一局、三戰兩勝、第三局 15 分', () => {
+test('標準賽制：14 分一局、三戰兩勝', () => {
   const s = createScore('standard');
-  let res = play(s, [...Array(23).fill(1), ...Array(25).fill(0)]);
+  let res = play(s, [...Array(12).fill(1), ...Array(14).fill(0)]);
   assert.equal(res.setWon, 0);
   assert.equal(res.matchWon, null);
   assert.deepEqual(s.points, [0, 0]);
-  res = play(s, Array(25).fill(1));
+  res = play(s, Array(14).fill(1));
   assert.equal(res.setWon, 1);
   assert.equal(res.matchWon, null);
-  res = play(s, Array(15).fill(1));
+  res = play(s, Array(14).fill(1));
   assert.equal(res.matchWon, 1);
   assert.deepEqual(s.sets, [1, 2]);
 });
 
 test('每局結束時記下該局比分', () => {
   const s = createScore('standard');
-  for (let i = 0; i < 25; i++) awardPoint(s, 0);
-  for (let i = 0; i < 23; i++) awardPoint(s, 1);
-  for (let i = 0; i < 25; i++) awardPoint(s, 0);
-  assert.deepEqual(s.history, [[25, 0], [25, 23]]);
+  play(s, [...Array(14).fill(0), ...Array(12).fill(1), ...Array(14).fill(0)]);
+  assert.deepEqual(s.history, [[14, 0], [14, 12]]);
 });

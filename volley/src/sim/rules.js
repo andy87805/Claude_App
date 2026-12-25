@@ -53,12 +53,10 @@ export function createScore(format) {
   return { points: [0, 0], sets: [0, 0], setIndex: 0, format, history: [] };
 }
 
-function setTarget(score) {
-  if (score.format === 'standard') return score.setIndex >= 2 ? 15 : 25;
-  return 15;
-}
+/** 一局打到幾分：快速一局 7 分，標準每局 14 分 */
+export const setTarget = (score) => (score.format === 'standard' ? 14 : 7);
 
-const setsToWin = (score) => (score.format === 'standard' ? 2 : 1);
+export const setsToWin = (score) => (score.format === 'standard' ? 2 : 1);
 
 // 加一分。局結束時分數歸零、局數 +1。
 export function awardPoint(score, team) {

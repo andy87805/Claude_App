@@ -1,148 +1,154 @@
-// 遊戲進入點：選單（體育館裡的選角）→ 比賽 → 結算
-// 網址參數：?demo 只看 AI 對打；?quickstart 直接用預設設定開打（真人先發），&pick=0–3 指定球員；?quality=low|medium|high；?debug 提供測試用掛鉤
+// 遊戲進入點：主選單 → 比賽或自由練習 → 結算
+// 網址參數：?demo 只看 AI 對打；?quickstart 直接用預設設定開打（真人先發），&pick=0–4 指定球員；?free 自由練習；
+// ?quality=low|medium|high、?stage=場地、?lang=en|zh 只影響這一次；?debug 提供測試用掛鉤
 import * as THREE from 'three';
 import { createView, createBall3D } from './render/scene.js';
-import { buildArena } from './render/arena.js';
+import { createStage } from './render/stages/index.js';
 import { QUALITY } from './render/quality.js';
 import { loadPlayerModel } from './render/player-model.js';
 import { createCast, prop } from './render/cast.js';
 import { loadHero } from './render/hero.js';
 import { poseCue } from './render/cues.js';
-import { createDirector, CAMERA_NAMES } from './render/camera.js';
+import { createDirector } from './render/camera.js';
 import { createEffects } from './render/effects.js';
+import { createPads } from './render/pads.js';
 import { createAudio } from './audio/audio.js';
 import { createInput } from './input/keyboard-mouse.js';
 import { createHud } from './ui/hud.js';
-import { announce } from './ui/announce.js';
+import { scoreSituation } from './ui/announce.js';
 import { showMenu, showResult, showPause } from './ui/menu.js';
 import { DEFAULT_CONFIG, validCharacter } from './ui/choice.js';
+import { t as word, setLang } from './ui/text.js';
 import { loadSettings, saveSettings } from './settings.js';
+import { loadStats, saveStats, countEvent } from './stats.js';
 import { createMatch, stepMatch, takeEvents, advanceFixed } from './sim/match.js';
+import { setTarget, setsToWin } from './sim/rules.js';
 import { predictLanding } from './sim/ball.js';
 import { createBrain, brainCommand } from './ai/ai.js';
 import { FIXED_DT, BALL_RADIUS, CHAR_SCALE } from './sim/constants.js';
 import { ROSTER } from './data/roster.js';
+import { HOME, sideOf, homeTeam } from './data/sides.js';
 
 const canvas = document.getElementById('game');
 const ui = document.getElementById('ui');
 const boot = document.getElementById('boot');
 const params = new URLSearchParams(location.search);
-const settings = loadSettings(params.get('quality'));
+const settings = loadSettings({ quality: params.get('quality'), stage: params.get('stage'), lang: params.get('lang') });
 const quality = QUALITY[settings.quality];
+setLang(settings.lang);
 const progress = (v, text) => {
   boot.querySelector('.bar i').style.transform = `scaleX(${v})`;
   boot.querySelector('p').textContent = text;
 };
-const LOBBY_BALL = 0.105 / BALL_RADIUS; // 選單裡的人是真人尺寸，球也縮回真實大小
-const BENCH_LIFT = 0.12; // 比賽裡的人比較小，坐在同一張板凳上要墊高一點
 const mix = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t });
 
 async function start() {
-  progress(0.1, '準備繪圖…');
+  progress(0.1, word('bootDraw'));
   const view = await createView(canvas, quality).catch((e) => { throw Object.assign(new Error('graphics'), { cause: e }); });
   ui.dataset.backend = view.backend;
   window.addEventListener('resize', () => view.resize());
-  progress(0.3, '載入體育館與球員…');
-  const [arena, model, aoi, mione, dmon] = await Promise.all([buildArena(view.scene, quality), loadPlayerModel(), loadHero('aoi'), loadHero('mione'), loadHero('dmon')])
+  progress(0.3, word('bootPlayers'));
+  const [model, aoi, mione, dmon] = await Promise.all([loadPlayerModel(), loadHero('aoi'), loadHero('mione'), loadHero('dmon')])
     .catch((e) => { throw Object.assign(new Error('assets'), { cause: e }); });
-  progress(0.7, '球員進場…');
+  progress(0.7, word('bootStage'));
+  const stage = createStage(view.scene, quality);
+  stage.set(settings.stage);
   const cast = createCast(view.scene, model, { aoi, mione, dmon }, quality.detail);
   const ball3D = createBall3D();
   view.scene.add(ball3D);
-  const effects = createEffects(view.scene, document.getElementById('fx'), quality);
+  const effects = createEffects(view.scene, quality, settings);
   const audio = createAudio(settings.volume);
-  const hud = createHud(ui);
+  const hud = createHud(ui, settings);
   hud.visible(false);
-  const director = createDirector(view.camera);
+  const director = createDirector(view.camera, settings);
+  const stats = loadStats();
   const events = [];
   window.__volleyEvents = events;
 
+  const people = cast.all;
+  const pose = (near) => () => {
+    for (const c of people) { c.root.visible = true; c.halo.visible = near; c.setDistance(near ? 0 : 99, near ? 1 : 0); c.setReflected(true); }
+    for (const o of [...effects.hidden, ...stage.hidden]) o.visible = true;
+  };
+  /** 換了場地之後，把新出現的材質先編譯好 */
+  const warm = () => view.warmUp(people.flatMap((c) => c.faceMaps), [pose(true), pose(false)]);
+
   const app = {
-    settings,
+    settings, portraits: {},
     click: () => audio.play('click', { gain: 0.5 }),
-    setVolume(v) { settings.volume = v; audio.volume = v; saveSettings(settings); },
+    set(k, v) {
+      settings[k] = v;
+      if (k === 'volume') audio.volume = v;
+      if (k === 'camera') director.mode = v;
+      saveSettings(settings);
+    },
     setQuality(q) {
       settings.quality = q;
       saveSettings(settings);
-      // 畫質牽涉材質與後製的組成，重新載入最乾淨
+      // 畫質牽涉影子與觀眾的組成，重新載入最乾淨
       const u = new URL(location.href);
       u.searchParams.delete('quality');
       location.replace(u);
     },
+    setLang(v) { this.set('lang', v); setLang(v); document.documentElement.lang = v === 'zh' ? 'zh-Hant' : 'en'; this.redraw(); },
+    async setStage(id) {
+      this.set('stage', id);
+      if (!stage.set(id)) return;
+      stage.setFestive(false);
+      frozen = true;
+      await warm();
+      frozen = false;
+    },
+    redraw: () => {},
     onSelect: () => {},
   };
+  let frozen = false; // 換場地編譯時先停在上一個畫面
 
-  /** 沒上場的人坐板凳；裁判站上裁判台 */
-  function createExtras(playing) {
-    const bench = [];
-    for (const t of [0, 1]) {
-      let k = 0;
-      for (const c of cast.members[t]) {
-        const on = playing.has(c);
-        c.root.visible = true;
-        if (!on) bench.push({ c, p: prop(t, (t === 0 ? -1 : 1) * (4.2 + 0.95 * k++), BENCH_LIFT, 7.02) });
-      }
-    }
-    const ref = prop(0, 0, 1.2, -6.35);
-    let signal = null, left = 0;
-    return {
-      signal(team) { signal = team === 0 ? 'ref_right' : 'ref_left'; left = 1.9; },
-      update(dt, time, ball, mood) {
-        for (const { c, p } of bench) c.update(p, dt, time, { clip: 'bench', yaw: -Math.PI / 2, lookAt: ball, mood: mood?.(p.team) });
-        left -= dt;
-        cast.referee.update(ref, dt, time, { clip: left > 0 ? signal : 'stand', yaw: Math.PI / 2, lookAt: ball });
-      },
-    };
-  }
-
-  /** 選單背景：選中的隊伍站在場上，被選的人往前一步 */
+  /** 選單背景：選中的球員站在場上，腳邊放著球 */
   function createLobby() {
     let team = 0, pick = 0, t = 0;
-    const ps = [0, 1].map((k) => ROSTER[k].map(() => prop(k, 0, 0, 0)));
-    const extras = createExtras(new Set(cast.all));
-    cast.setScale(1);
+    const p = prop(0, -4.75, 0, 1.0);
+    cast.setScale(CHAR_SCALE);
+    for (const c of cast.all) c.setTouch(null);
     effects.reset();
+    effects.idle();
+    stage.setFestive(false);
+    audio.setRoom(stage.room);
     ball3D.visible = true;
-    ball3D.scale.setScalar(LOBBY_BALL);
+    ball3D.setTint(HOME.color);
+    ball3D.body.rotation.set(0.5, 0.9, 0.4);
     return {
-      select(a, b) { if (a !== team) director.cut(); team = a; pick = b; },
+      select(a, b) { team = a; pick = b; },
       update(dt) {
         t += dt;
         for (const k of [0, 1]) cast.members[k].forEach((c, i) => {
-          c.root.visible = k === team;
-          if (k !== team) return;
-          const p = ps[k][i], on = i === pick;
-          const n = ROSTER[k].length, mid = (n - 1) / 2, gap = Math.max(0.68, 1.84 / (n - 1)), shift = n > 3 ? -0.3 : 0; // 人多就往右移，別被選單蓋住
-          const slide = Math.min(0, (innerWidth < 1200 ? 0.15 : 0.72) - ((pick - mid) * gap + shift)); // 選到的人會被選單蓋住時，整排往右滑
-          const want = { x: on ? -4.25 : -5.0 - Math.abs(i - mid) * 0.1, z: (i - mid) * gap + shift + slide };
-          const kx = p.pos.x === 0 ? 1 : 1 - Math.exp(-dt * 6);
-          p.pos.x += (want.x - p.pos.x) * kx;
-          p.pos.z += (want.z - p.pos.z) * kx;
-          c.update(p, dt, t + i, { clip: 'idle', yaw: 0.12, lookAt: { x: -1, y: 1.55, z: 0.6 }, mood: on ? 'cheer' : undefined });
+          c.root.visible = k === team && i === pick;
+          if (c.root.visible) c.update(p, dt, t, { clip: 'idle', yaw: Math.PI + 0.24, lookAt: { x: -7.3, y: 1.0, z: 0.35 } });
         });
-        extras.update(dt, t, { x: -4, y: 1.5, z: 0 });
-        ball3D.position.set(-3.6, 0.11, 0.42);
-        arena.updateScore(null);
-        director.still({ pos: { x: -0.5 + Math.sin(t * 0.25) * 0.08, y: 1.35, z: 1.0 }, look: { x: -4.7, y: 1.04, z: 0.86 }, fov: 41 });
-        effects.idle();
+        ball3D.position.set(-4.95, BALL_RADIUS, 0.36);
+        director.still({ pos: { x: -7.35, y: 0.86 + Math.sin(t * 0.5) * 0.012, z: 0.28 }, look: { x: -4.8, y: 0.66, z: 0.3 }, fov: 41 });
+        ball3D.face(view.camera);
       },
       dispose() {},
     };
   }
 
-  /** 一場比賽（或展示）：模擬、AI、角色、輸入 */
+  /** 一場比賽、展示或自由練習：模擬、AI、角色、輸入 */
   function createSession(config) {
     const match = createMatch({ firstServe: 0, ...config, seed: Date.now() % 1000000 });
     const brains = Object.fromEntries(match.players.filter((p) => !p.isHuman).map((p) => [p.id, createBrain(p.id, config.difficulty)]));
-    const actors = match.players.map((p) => ({ p, c: cast.find(p), wasDown: false, air: false, bam: false, v: { x: 0, z: 0 }, contact: null }));
-    const extras = createExtras(new Set(actors.map((a) => a.c)));
-    const human = match.players.find((p) => p.isHuman) ?? null;
+    const actors = match.players.map((p) => ({ p, c: cast.find(p), wasDown: false, air: false, stride: 0, v: { x: 0, z: 0 }, contact: null }));
+    const human = match.players.find((p) => p.isHuman) ?? null, home = homeTeam(match);
+    for (const c of cast.all) { c.root.visible = actors.some((a) => a.c === c); c.setTouch(null); }
     cast.setScale(CHAR_SCALE);
-    ball3D.scale.setScalar(1);
+    ball3D.setTint(sideOf(match.servingTeam, home).color);
+    stage.setFestive(!config.free);
+    audio.setRoom(stage.room);
+    if (human) director.mode = settings.camera;
     const input = human ? createInput(canvas, {
-      cycle: () => hud.flash(`${CAMERA_NAMES[director.cycle()]}視角`, 'note'),
+      cycle: () => hud.note(`${word('kCamera')}: ${word(director.cycle())}`),
       zoom: (step) => director.zoom(step),
-    }) : null;
+    }, settings) : null;
     const viewSide = human?.team === 1 ? -1 : 1; // 鏡頭右方對應的 z 正負
     let humanAim = null, pointTeam = null, squeakWait = 0;
     let ballOffset = { x: 0, y: 0, z: 0 }; // 球從手上交接給模擬時，用來抹平位置差
@@ -155,10 +161,16 @@ async function start() {
     effects.reset();
     director.cut();
     hud.start(match);
+    const pads = config.free && human ? createPads(view.scene, [
+      ...['1v1', '2v2', '3v3'].map((mode) => ({ id: mode, color: '#a49cff', label: () => mode, action: () => onEnd(mode) })),
+      { id: 'stamina', color: '#5fd8f5', label: () => `${word('stamina')}: ${word(match.endless ? 'on' : 'off')}`, action: () => { match.endless = !match.endless; app.click(); } },
+      { id: 'hints', color: '#7df58c', label: () => `${word('hints')}: ${word(settings.reach ? 'on' : 'off')}`, action: () => { app.set('reach', !settings.reach); app.click(); } },
+    ], human.team === 0 ? -1 : 1) : null;
     const _p = new THREE.Vector3();
     /** 世界座標 → 畫面像素 */
     const project = (pos, up) => {
       _p.set(pos.x, pos.y + up, pos.z).project(view.camera);
+      if (_p.z > 1) return { x: -999, y: -999 }; // 在鏡頭後面
       return { x: (_p.x * 0.5 + 0.5) * innerWidth, y: (0.5 - _p.y * 0.5) * innerHeight };
     };
     const pan = (pos) => (pos.z / 9) * viewSide;
@@ -168,22 +180,25 @@ async function start() {
       effects.onEvent(e, match);
       const who = match.players.find((p) => p.id === e.playerId);
       audio.event(e, who ? pan(who.pos) : 0);
+      const credit = hud.onEvent(e, match);
+      if (human && !config.free) countEvent(stats, e, human, credit);
       if (e.type === 'toss') ballOffset = { x: ball3D.position.x - match.ball.pos.x, y: ball3D.position.y - match.ball.pos.y, z: ball3D.position.z - match.ball.pos.z };
       if (e.type === 'hit') {
         actors.find((a) => a.p === who).contact = { ...match.ball.pos };
+        const side = sideOf(who.team, home).color;
+        ball3D.setTint(side);
+        for (const a of actors) a.c.setTouch(a.p === who && settings.touchOutline ? side : null);
         if (match.hitStop > 0) director.shake(0.4 + e.power * 0.6);
-        if (e.power >= 0.75) arena.crowd.cheer(who.team, 1.1);
+        if (e.power >= 0.75) stage.crowd.cheer(who.team, 1.1);
       }
-      if (e.type === 'landed') hud.flash(e.in ? '界內' : '界外', e.in ? 'in' : 'out');
-      if (e.type === 'net-touch') arena.net.hit(e.pos.z, Math.min(1.4, Math.hypot(match.ball.vel.x, match.ball.vel.z) * 0.12 + 0.5));
+      if (e.type === 'net-touch') stage.net.hit(e.pos.z, Math.min(1.4, Math.hypot(match.ball.vel.x, match.ball.vel.z) * 0.12 + 0.5));
+      if (e.type === 'landed') effects.dust(e.x, e.z, 1.1);
+      if (e.type === 'serve-ready') { ball3D.setTint(sideOf(match.servingTeam, home).color); for (const a of actors) a.c.setTouch(null); }
       if (e.type === 'point') {
         pointTeam = e.team;
-        arena.crowd.cheer(e.team, 2.6);
-        extras.signal(e.team);
-        if (e.reason === 'in' || e.reason === 'out') effects.dust(match.ball.pos.x, match.ball.pos.z, 1.1);
+        stage.crowd.cheer(e.team, 2.6);
       }
-      const a = announce(e, match);
-      if (a) hud.banner(a);
+      if (e.type === 'match-end' && human) saveStats(stats);
     }
 
     function step() {
@@ -194,21 +209,27 @@ async function start() {
       }
       if (human) humanAim = commands[human.id].aim;
       stepMatch(match, commands, FIXED_DT);
+      if (human && !config.free) stats.seconds += FIXED_DT;
       for (const e of takeEvents(match)) handle(e);
       if (events.length > 50) events.splice(0, events.length - 50);
       curr = snap();
-      if (match.phase === 'match-over') onEnd();
+      if (match.phase === 'match-over') onEnd('over');
     }
 
-    // 落地灰塵、急停的鞋底聲、魚躍滑行聲
+    // 起跳白柱、落地與衝刺的煙、急停的鞋底聲、魚躍滑行聲
     function footwork(dt) {
       squeakWait -= dt;
       for (const a of actors) {
-        const p = a.p;
-        if (p.bam && !a.bam) { effects.dust(p.pos.x, p.pos.z, 2); audio.play('perfect', { gain: 0.4, pan: pan(p.pos) }); if (p === human) hud.flash('BAM!', 'bam'); }
-        a.bam = p.bam;
+        const p = a.p, speed = Math.hypot(p.vel.x, p.vel.z);
+        if (!a.air && !p.onGround) {
+          effects.jump(p, p.bam);
+          effects.dust(p.pos.x, p.pos.z, p.bam ? 1.8 : 0.8);
+          if (p.bam) audio.play('perfect', { gain: 0.4, pan: pan(p.pos) });
+          if (p === human && !config.free) stats.jumps++;
+        }
         if (a.air && p.onGround) effects.dust(p.pos.x, p.pos.z, 0.9);
         a.air = !p.onGround;
+        if (p.onGround && speed > 4.2 && (a.stride += dt) > 0.14) { a.stride = 0; effects.dust(p.pos.x, p.pos.z, 0.55, 2); }
         if (p.state === 'dive' && !a.wasDown) { audio.play('slide', { gain: 0.7, pan: pan(p.pos) }); effects.dust(p.pos.x, p.pos.z, 1.4); }
         a.wasDown = p.state === 'dive';
         const jerk = Math.hypot(p.vel.x - a.v.x, p.vel.z - a.v.z);
@@ -221,7 +242,7 @@ async function start() {
     }
 
     return {
-      match, human, ended, input,
+      match, human, ended, input, config,
       update(realDt, paused) {
         const dt = paused ? 0 : realDt;
         if (!paused && match.phase !== 'match-over') acc = advanceFixed(acc, dt, step);
@@ -248,19 +269,21 @@ async function start() {
         if (!holding) {
           const v = match.ball.vel;
           const spin = match.hitStop > 0 ? 0 : dt * 1.2;
-          ball3D.rotation.x += v.z * spin; ball3D.rotation.z -= v.x * spin;
+          ball3D.body.rotation.x += v.z * spin; ball3D.body.rotation.z -= v.x * spin;
         }
         if (dt > 0) footwork(dt);
-        extras.update(dt, match.time, bp, (t) => (pointTeam === null || match.phase !== 'point-pause' ? undefined : t === pointTeam ? 'cheer' : 'sad'));
-        arena.updateScore(match);
         const live = paused ? 0 : realDt;
         if (human) director.follow({ target: humanPos, team: human.team, ball: bp, turn: input.ndc, serving: match.serverId === human.id && (holding || match.phase === 'toss') }, live);
         else director.cinematic(realDt, bp);
         view.camera.updateMatrixWorld();
+        ball3D.face(view.camera);
         effects.update(match, live, human && { p: human, pos: humanPos, aim: humanAim }, bp, view.camera, dt > 0);
-        hud.update(match, live, { project, pointer: input?.pointer, positions });
+        pads?.update(live, humanPos, view.camera);
+        hud.update(match, live, { project, pointer: input?.pointer, positions, aim: humanAim });
+        const tense = human && (match.phase === 'serving' || match.phase === 'toss' || match.phase === 'rally') && scoreSituation(match.score);
+        view.danger.value += ((tense ? 1 : 0) - view.danger.value) * (1 - Math.exp(-live * 3));
       },
-      dispose() { input?.dispose(); },
+      dispose() { input?.dispose(); pads?.dispose(); view.danger.value = 0; },
     };
   }
 
@@ -272,8 +295,9 @@ async function start() {
     // debug 時可固定每幀的時間，慢電腦上截圖才會停在同一刻
     const realDt = window.__volleyStep ?? Math.max(0, Math.min(0.25, (now - last) / 1000));
     last = now;
+    if (frozen) return;
     current.update(realDt, paused);
-    arena.update(paused ? 0 : realDt);
+    stage.update(paused ? 0 : realDt);
     if (held) director.still(held);
     cast.updateReflections(view.camera);
     view.impact.value = current.match?.hitStop > 0 ? 0.7 : view.impact.value * Math.exp(-realDt * 8);
@@ -298,7 +322,7 @@ async function start() {
 
   if (params.has('debug')) {
     window.__volleyDebug = {
-      view, arena, effects, director, cast, audio,
+      view, stage, effects, director, cast, audio, hud,
       get session() { return current; },
       hold(shot) { held = shot; },
       /** 停在這一刻（截圖用） */
@@ -306,12 +330,12 @@ async function start() {
       info: () => ({ calls: view.renderer.info.render.drawCalls, tris: view.renderer.info.render.triangles, geometries: view.renderer.info.memory.geometries, textures: view.renderer.info.memory.textures }),
       /** 把 team 設成賽末點並讓一球落在對方場地 → team 拿下比賽 */
       setMatchPoint(team) {
-        const m = current.match, s = m.score, std = s.format === 'standard';
-        s.history = std ? [team === 0 ? [25, 20] : [20, 25]] : [];
+        const m = current.match, s = m.score, need = setTarget(s), won = setsToWin(s) - 1;
+        s.history = Array.from({ length: won }, () => (team === 0 ? [need, need - 5] : [need - 5, need]));
         s.sets = [0, 0];
-        s.sets[team] = s.setIndex = std ? 1 : 0;
+        s.sets[team] = s.setIndex = won;
         s.points = [0, 0];
-        s.points[team] = std ? 24 : 14;
+        s.points[team] = need - 1;
         m.phase = 'rally';
         m.phaseTime = m.hitStop = 0;
         m.rally.possession = 1 - team;
@@ -337,7 +361,8 @@ async function start() {
         await wait(4);
       }
     }
-    let config = params.has('quickstart') ? { ...DEFAULT_CONFIG, character: validCharacter(0, Number(params.get('pick') ?? 0)) } : null;
+    const quick = params.has('quickstart') || params.has('free');
+    let config = quick ? { ...DEFAULT_CONFIG, free: params.has('free'), character: validCharacter(0, Number(params.get('pick') ?? 0)) } : null;
     for (;;) {
       if (!config) {
         hud.visible(false);
@@ -351,23 +376,45 @@ async function start() {
       const outcome = await Promise.race([s.ended, left]);
       toMenu = null;
       if (outcome === 'menu') { config = null; continue; }
-      await wait(1.4);
+      if (config.free) { config = { ...config, free: false, mode: outcome }; continue; } // 踩了 1v1、2v2… 的圓圈
+      await wait(2.2);
       hud.visible(false);
       if (await showResult(ui, s.match, app) === 'menu') config = null;
     }
   }
 
+  // 大頭照：得分卡、選角與個人檔案用
+  function takePortraits() {
+    const before = view.scene.background;
+    view.scene.background = new THREE.Color('#ffffff');
+    stage.show(false); ball3D.visible = false;
+    for (const o of effects.hidden) o.visible = false;
+    for (const c of people) c.root.visible = false;
+    cast.setScale(1);
+    cast.members.forEach((list, k) => list.forEach((c, i) => {
+      const info = ROSTER[k][i];
+      c.root.visible = true;
+      c.setTouch(null); c.setReflected(true); c.setDistance(0, 1);
+      for (let n = 0; n < 40; n++) c.update(prop(k, 0, 0, 0), 1 / 30, n / 30, { clip: 'idle', yaw: 0, lookAt: { x: 3, y: 1.5, z: 0 } }); // 讓頭髮靜下來
+      c.root.updateMatrixWorld(true);
+      const h = c.bones.Head.matrixWorld.elements;
+      app.portraits[`${k}-${info.number}`] = view.snapshot({ pos: new THREE.Vector3(h[12] + 1.55, h[13] + 0.12, h[14] + 0.12), look: { x: h[12], y: h[13] + 0.08, z: h[14] }, fov: 19 }).toDataURL();
+      c.root.visible = false;
+    }));
+    view.scene.background = before;
+    stage.show(true); ball3D.visible = true;
+    hud.portraits = app.portraits;
+  }
+
+  progress(0.8, word('bootFaces'));
+  await new Promise((r) => setTimeout(r));
+  takePortraits();
   gameLoop().catch((e) => { console.error(e); window.bootFail('遊戲發生錯誤，請重新整理再試一次。'); });
-  progress(0.85, '編譯畫面…（第一次開會久一點）');
+  progress(0.85, word('bootCompile'));
   await new Promise((r) => setTimeout(r)); // 先讓 gameLoop 建立第一個畫面
-  const people = [...cast.all, cast.referee];
-  const pose = (near) => () => {
-    for (const c of people) { c.root.visible = true; c.setDistance(near ? 0 : 99, near ? 1 : 0); c.setReflected(true); }
-    for (const o of effects.hidden) o.visible = true;
-  };
-  await view.warmUp(people.flatMap((c) => c.faceMaps), [pose(true), pose(false)]);
+  await warm();
   view.renderer.setAnimationLoop(frame);
-  progress(1, '準備完成');
+  progress(1, word('bootDone'));
   boot.classList.add('done');
 }
 
@@ -375,6 +422,6 @@ start().catch((e) => {
   console.error(e.cause ?? e);
   window.bootFail(e.message === 'graphics'
     ? '這台電腦的瀏覽器無法啟動 3D 繪圖。\n請用最新版的 Chrome 或 Edge，並確認瀏覽器設定裡的「硬體加速」有開啟。'
-    : e.message === 'assets' ? '球員或體育館的檔案載入失敗。\n請確認整個 volley 資料夾都在，再重新整理。'
+    : e.message === 'assets' ? '球員的檔案載入失敗。\n請確認整個 volley 資料夾都在，再重新整理。'
       : '遊戲啟動失敗，請重新整理再試一次。');
 });

@@ -6,7 +6,8 @@ import { emptyCommand, knockDown, stepPlayer } from '../src/sim/player.js';
 import { poseCue } from '../src/render/cues.js';
 import { locomotionWeights, chooseAction, floorTime } from '../src/render/action.js';
 import { moveAxes, isStrafe, createSprint, shoutOf, SHOUTS } from '../src/input/keys.js';
-import { announce, scoreSituation } from '../src/ui/announce.js';
+import { creditPoint, onLine, faultText, scoreSituation } from '../src/ui/announce.js';
+import { DICT } from '../src/ui/text.js';
 import { playerInfo, ROSTER } from '../src/data/roster.js';
 
 const make = (over = {}) => createMatch({ mode: '2v2', difficulty: 'normal', format: 'quick', humanTeam: 0, seed: 3, ...over });
@@ -112,30 +113,39 @@ test('全身動作：撞倒、魚躍、擊球、發球各自對應', () => {
   assert.equal(chooseAction({ ...p, serveCharge: 0.4 }, 1, { serving: true }).clip, 'serve_charge');
 });
 
-test('公告：得分原因、局末、比賽結束都有文字', () => {
-  const m = make({ format: 'standard' });
-  assert.match(announce({ type: 'point', team: 1, reason: 'out' }, m).sub, /出界/);
-  for (const reason of ['in', 'out', 'under-net', 'foot-fault', 'serve-drop', 'antenna', 'double-contact', 'four-hits', 'serve-touch']) {
-    assert.ok(announce({ type: 'point', team: 0, reason }, m).sub.length > 1, reason);
-  }
-  m.score.history = [[25, 18]]; m.score.sets = [1, 0]; m.score.setIndex = 1;
-  const s = announce({ type: 'set-end', winner: 0 }, m);
-  assert.match(s.title, /第 1 局/);
-  assert.match(s.sub, /朝霧.*25.*18/);
-  assert.equal(announce({ type: 'hit' }, m), null);
+test('得分算在誰頭上：扣球、發球得分、攔網、對手接噴、對手失誤', () => {
+  const m = make(), at = (lastHit, lastAttack, touches = 1) => { Object.assign(m, { lastHit, lastAttack }); m.rally.touches = touches; return creditPoint(m, { team: 0, serverId: 't0p0' }); };
+  const spike = { id: 't0p1', team: 0, kind: 'spike' };
+  assert.deepEqual(at(spike, spike), { id: 't0p1', tag: 'spike' });
+  assert.deepEqual(at({ ...spike, kind: 'serve' }, null), { id: 't0p1', tag: 'ace' });
+  assert.deepEqual(at({ ...spike, kind: 'block' }, null), { id: 't0p1', tag: 'block' });
+  assert.deepEqual(at({ ...spike, kind: 'set' }, null), { id: 't0p1', tag: 'point' });
+  const dig = { id: 't1p0', team: 1, kind: 'receive' };
+  assert.deepEqual(at(dig, spike), { id: 't0p1', tag: 'spike' }, '對手第一下沒接好');
+  assert.deepEqual(at(dig, spike, 2), { id: 't1p0', tag: 'error' }, '對手傳了兩次才失誤');
+  assert.deepEqual(at({ ...dig, kind: 'spike' }, null), { id: 't1p0', tag: 'error' });
+  assert.deepEqual(creditPoint({ ...m, lastHit: null, lastAttack: null }, { team: 1, serverId: 't0p0' }), { id: 't0p0', tag: 'error' });
+});
+
+test('壓線與犯規文字；兩種語言的文字代號一致', () => {
+  assert.equal(onLine(9.05, 0), true); assert.equal(onLine(3, -4.45), true);
+  assert.equal(onLine(7, 0), false); assert.equal(onLine(9.6, 0), false); assert.equal(onLine(12, 4.5), false);
+  assert.equal(faultText('in'), null); assert.equal(faultText('out'), null);
+  for (const r of ['under-net', 'foot-fault', 'serve-drop', 'antenna', 'double-contact', 'four-hits', 'serve-touch']) assert.ok(DICT.en[faultText(r)] && DICT.zh[faultText(r)], r);
+  assert.deepEqual(Object.keys(DICT.en).sort(), Object.keys(DICT.zh).sort());
 });
 
 test('局點與賽末點', () => {
   const m = make({ format: 'standard' });
   assert.equal(scoreSituation(m.score), null);
-  m.score.points = [24, 20];
+  m.score.points = [13, 9];
   assert.deepEqual(scoreSituation(m.score), { team: 0, kind: 'set' });
-  m.score.points = [24, 24];
+  m.score.points = [13, 13];
   assert.equal(scoreSituation(m.score), null);
-  m.score.points = [24, 25]; m.score.sets = [0, 1];
+  m.score.points = [13, 14]; m.score.sets = [0, 1];
   assert.deepEqual(scoreSituation(m.score), { team: 1, kind: 'match' });
   const q = make().score;
-  q.points = [14, 3];
+  q.points = [6, 3];
   assert.deepEqual(scoreSituation(q), { team: 0, kind: 'match' });
 });
 

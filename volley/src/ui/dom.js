@@ -11,3 +11,11 @@ export function button(text, cls, onClick) {
   b.addEventListener('click', onClick);
   return b;
 }
+
+/** 圖片元素；沒有網址就回傳 null */
+export function picture(url) {
+  if (!url) return null;
+  const im = h('img');
+  im.src = url; im.alt = '';
+  return im;
+}

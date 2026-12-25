@@ -34,14 +34,14 @@ try {
     await page.waitForFunction(() => window.__volleyMatch.score.points.some((p) => p > 0), null, { timeout: 60000 })
       .catch(() => check(false, '60 秒內沒有人得分（AI 沒在打球？）'));
     console.log(await page.evaluate(() => `比分 ${window.__volleyMatch.score.points}，比賽時間 ${window.__volleyMatch.time.toFixed(1)} 秒`));
-    check(await page.isVisible('.banner.show'), '得分後沒有公告');
+    await page.waitForSelector('.pt.show', { timeout: 5000 }).catch(() => check(false, '得分後沒有出現得分卡'));
   }
 
   if (mode === 'play') {
     const me = () => page.evaluate(() => { const m = window.__volleyMatch; return { ...m.players.find((p) => p.id === m.humanId).pos }; });
     await page.waitForFunction(() => window.__volleyMatch.phase === 'serving', null, { timeout: 15000 });
     check(await page.evaluate(() => window.__volleyMatch.serverId === window.__volleyMatch.humanId), 'quickstart 應由人類先發球');
-    check((await page.textContent('.keys')).includes('蓄力拋球'), '輪到自己發球時沒有顯示發球的操作提示');
+    check((await page.textContent('.keys')).includes('toss'), '輪到自己發球時沒有顯示發球的操作提示');
     const p0 = await me();
     await page.mouse.move(480, 220);
     await page.keyboard.down('d'); await sleep(1000); await page.keyboard.up('d');
@@ -70,27 +70,33 @@ try {
     const t0 = await page.evaluate(() => window.__volleyMatch.time);
     await sleep(600);
     check(await page.evaluate(() => window.__volleyMatch.time) === t0, '暫停時比賽還在跑');
-    await page.click('text=回選單');
+    await page.click('text=main menu');
     await page.waitForSelector('.menu', { timeout: 5000 });
   }
 
   if (mode === 'menu') {
-    await page.click('text=紫電學園');
+    // 換場地要能即時套用
+    await page.click('.nav:has-text("locker")');
+    await page.click('text=紫電');
     await page.click('text=早川 紬希');
-    await page.click('text=1 對 1');
-    await page.click('text=困難');
-    await page.click('text=開始比賽');
+    await page.click('.nav:has-text("play")');
+    await page.click('.big-item:has-text("local")');
+    await page.click('text=1v1');
+    await page.click('text=hard');
+    await page.click('text=park');
+    await page.waitForFunction(() => window.__volleyDebug.stage.id === 'park', null, { timeout: 5000 });
+    await page.click('.primary');
     await page.waitForFunction(() => window.__volleyMatch, null, { timeout: 10000 });
     const cfg = await page.evaluate(() => ({ ...window.__volleyMatch.config, number: window.__volleyMatch.players.find((p) => p.isHuman).number }));
     check(cfg.mode === '1v1' && cfg.difficulty === 'hard' && cfg.humanTeam === 1 && cfg.number === 15, '選單設定沒有傳到比賽：' + JSON.stringify(cfg));
     const win = async () => {
       await page.evaluate(() => window.__volleyDebug.setMatchPoint(1));
-      await page.waitForSelector('text=再來一場', { timeout: 40000 });
+      await page.waitForSelector('text=play again', { timeout: 40000 });
     };
     await win();
     const before = await page.evaluate(() => window.__volleyDebug.info());
     await page.screenshot({ path: shot.replace(/\.png$/, '') + '-result.png' });
-    await page.click('text=再來一場');
+    await page.click('text=play again');
     await sleep(800);
     await win();
     const after = await page.evaluate(() => window.__volleyDebug.info());

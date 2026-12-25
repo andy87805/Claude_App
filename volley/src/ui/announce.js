@@ -1,29 +1,33 @@
-// 比賽事件 → 畫面公告文字（純函式）
-import { TEAM_STYLE } from '../data/roster.js';
+// 比賽事件 → 畫面上要喊什麼（純函式）。回傳的是 text.js 的代號
+import { COURT_HALF_LEN, COURT_HALF_WID, BALL_RADIUS } from '../sim/constants.js';
+import { setTarget, setsToWin } from '../sim/rules.js';
 
-const REASON = {
-  in: '落地得分', out: '對手擊球出界', 'under-net': '對手的球從網下穿過', 'foot-fault': '對手發球踩線', 'serve-drop': '對手拋球後沒打到', antenna: '對手的球從標誌桿外過網',
-  'double-contact': '對手連擊', 'four-hits': '對手四次擊球', 'serve-touch': '對手發球未過網就觸球',
-};
+/**
+ * 這一分算在誰頭上：自己打進的算得分者，對手自己失誤的就標出失誤的人
+ * @returns {{id, tag: 'spike'|'ace'|'block'|'point'|'error'}}
+ */
+export function creditPoint(m, { team, serverId }) {
+  const last = m.lastHit, attack = m.lastAttack;
+  const tag = { spike: 'spike', serve: 'ace', block: 'block' };
+  if (last?.team === team) return { id: last.id, tag: tag[last.kind] ?? 'point' };
+  // 對手第一下沒接好：算攻擊的人得分
+  if (last && attack?.team === team && m.rally.touches <= 1 && last.kind !== 'serve' && last.kind !== 'spike') return { id: attack.id, tag: tag[attack.kind] ?? 'point' };
+  return { id: last?.id ?? serverId, tag: 'error' };
+}
 
-/** @returns {{title, sub, team, kind}|null} */
-export function announce(e, m) {
-  if (e.type === 'point') return { kind: 'point', team: e.team, title: `${TEAM_STYLE[e.team].name} 得分`, sub: REASON[e.reason] ?? '' };
-  if (e.type === 'set-end') {
-    const n = m.score.history.length;
-    const [a, b] = m.score.history[n - 1];
-    return { kind: 'set', team: e.winner, title: `第 ${n} 局結束`, sub: `${TEAM_STYLE[0].name} ${a} – ${b} ${TEAM_STYLE[1].name}　局數 ${m.score.sets[0]} : ${m.score.sets[1]}` };
-  }
-  if (e.type === 'match-end') return { kind: 'match', team: e.winner, title: `${TEAM_STYLE[e.winner].full} 獲勝`, sub: `局數 ${m.score.sets[0]} : ${m.score.sets[1]}` };
-  return null;
+/** 球是不是壓在線上（界內但碰到邊線或底線） */
+export function onLine(x, z) {
+  const dx = Math.abs(Math.abs(x) - COURT_HALF_LEN), dz = Math.abs(Math.abs(z) - COURT_HALF_WID);
+  return Math.abs(x) <= COURT_HALF_LEN + BALL_RADIUS && Math.abs(z) <= COURT_HALF_WID + BALL_RADIUS && Math.min(dx, dz) <= BALL_RADIUS;
 }
 
 /** 現在是不是局點或賽末點。@returns {{team, kind:'set'|'match'}|null} */
 export function scoreSituation(score) {
-  const std = score.format === 'standard';
-  const target = std && score.setIndex < 2 ? 25 : 15;
   const lead = score.points[0] > score.points[1] ? 0 : 1;
   const hi = score.points[lead], lo = score.points[1 - lead];
-  if (hi < target - 1 || hi - lo < 1) return null;
-  return { team: lead, kind: !std || score.sets[lead] === 1 ? 'match' : 'set' };
+  if (hi < setTarget(score) - 1 || hi - lo < 1) return null;
+  return { team: lead, kind: score.sets[lead] === setsToWin(score) - 1 ? 'match' : 'set' };
 }
+
+/** 犯規名稱（界內、界外另外標在落點上） */
+export const faultText = (reason) => (reason === 'in' || reason === 'out' ? null : reason);

@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { TEAM_STYLE } from '../data/roster.js';
 import { loadPlayerModel, cloneSkeleton, toned } from './player-model.js';
 import { createAnimator } from './animator.js';
-import { toonTextured, toonPalette, toonHair, outlineMaterial } from './toon.js';
+import { toonTextured, toonPalette, toonHair, outlineMaterial, touchMaterial } from './toon.js';
+import { HOME } from '../data/sides.js';
 import { createHeroBody } from './hero.js';
 import { createArtLook } from './hero-art.js';
 import { createDmonLook } from './hero-dmon.js';
@@ -45,6 +46,9 @@ export function createCharacter(model, { style, info, hero = null }) {
   const { outline, fine } = look;
   solid.push(...look.solid);
   outline.layers.set(DETAIL_LAYER);
+  const halo = add(outline.geometry, touchMaterial(HOME.color)); // 最後碰到球的人才亮
+  halo.layers.set(DETAIL_LAYER);
+  halo.visible = false;
   let near = false;
   // 影子用低面數替身，只有燈光的攝影機看得到
   const shadow = add(look.shadow, SHADOW_MATERIAL);
@@ -70,6 +74,9 @@ export function createCharacter(model, { style, info, hero = null }) {
       fine.visible = near;
       outline.visible = lined && !near;
     },
+    /** @param c 顏色，null 為不亮 */
+    setTouch(c) { halo.visible = !!c; if (c) halo.material = touchMaterial(c); },
+    halo,
     /** 遠處的人不必畫進地板倒影 */
     setReflected(on) { for (const m of solid) { m.visible = on || !near; m.layers.set(on ? (near ? REFLECT_LAYER : 0) : DETAIL_LAYER); } },
     /**

@@ -4,7 +4,8 @@ import { CAMERA_MODES, FOV, lerp, clamp, matchShot } from './shots.js';
 
 export { CAMERA_MODES, CAMERA_NAMES } from './shots.js';
 
-export function createDirector(camera) {
+/** @param options {fov, shake} 使用者設定，會即時生效 */
+export function createDirector(camera, options = { fov: FOV, shake: true }) {
   const pos = new THREE.Vector3(), look = new THREE.Vector3();
   let fov = FOV, first = true, shake = 0, t = 0;
   let mode = 'dynamic', zoom = 1;
@@ -26,7 +27,7 @@ export function createDirector(camera) {
 
   return {
     cut() { first = true; },
-    shake(v) { shake = Math.max(shake, v); },
+    shake(v) { if (options.shake) shake = Math.max(shake, v); },
     get mode() { return mode; },
     set mode(m) { mode = CAMERA_MODES.includes(m) ? m : 'dynamic'; first = true; },
     cycle() { this.mode = CAMERA_MODES[(CAMERA_MODES.indexOf(mode) + 1) % CAMERA_MODES.length]; return mode; },
@@ -36,7 +37,9 @@ export function createDirector(camera) {
       t += dt;
       shake *= Math.exp(-dt * 9);
       const jumping = ctx.target.y > 0.02;
-      apply(matchShot(mode, { ...ctx, zoom }), 1 - Math.exp(-dt * (mode === 'action' ? 12 : 6)), 1 - Math.exp(-dt * (jumping || mode === 'action' ? 9 : 3)), 1 - Math.exp(-dt * (mode === 'action' ? 14 : 6)));
+      const shot = matchShot(mode, { ...ctx, zoom });
+      shot.fov += options.fov - FOV;
+      apply(shot, 1 - Math.exp(-dt * (mode === 'action' ? 12 : 6)), 1 - Math.exp(-dt * (jumping || mode === 'action' ? 9 : 3)), 1 - Math.exp(-dt * (mode === 'action' ? 14 : 6)));
     },
     /** 選單背景：在幾個機位之間慢慢移動 */
     cinematic(dt, ball) {
