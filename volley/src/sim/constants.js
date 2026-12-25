@@ -32,7 +32,9 @@ export const PLAYER_GRAVITY = 9.2; // 量測：逐格算腳的高度，上下對
 export const RUN_SPEED = 3.3; // 量測
 export const SPRINT_SPEED = 4.9; // 量測：衝刺起跳後的水平速度
 export const ACCEL = 36; // 量測：逐格擬合六次起跑，落在 18～67，取中間
-export const REACH = 1.0; // 估計：球心離身體多近碰得到
+export const REACH = 1.0; // 半估計：四次撲救量到 0.54～0.81、發球約 0.6～0.7（沒算水平偏移），只知道不會更小；沒有「差一點沒碰到」的樣本可以定上限
+export const DIVE_FALL = 0.12; // 量測：撲出去到身體躺平，三次約 0.08、0.10、0.13 秒
+export const DIVE_LIE = 0.3; // 撲出去時身體躺平的高度；從腳往前伸一個身長（量測：正面撲救時球離腳 1.6、1.7）
 
 // 跳躍：按住蓄力、放開起跳
 export const JUMP_CHARGE_TIME = 0.74; // 量測
@@ -60,10 +62,11 @@ export const DOWN_TIME = 0.62;
 export const ROLL_RANGE = 2.3, ROLL_SIDE = 0.7; // 量測：往身體側邊撲、球又不遠就是翻滾；往正面撲一定是撲倒
 export const ROLL_TIME = 0.35, ROLL_UP = 0.25; // 量測：翻滾一圈站起來共 0.6 秒
 export const GROGGY_TIME = STAMINA_LOW / GROGGY_REGEN + 0.05; // 量測：體力不夠還硬撲，約 4 秒起不來
-export const CONCUSS_TIME = 1.2; // 量測（一筆）：被撞倒 1.0 秒後開始起身，1.3 秒站穩；高速撞網用同一個值
+export const CONCUSS_TIME = 1.2; // 量測（一筆）：被撞倒 1.0 秒後開始起身，1.3 秒站穩；撲進網子撞暈用同一個值
 export const KNOCK_SLIDE = 2.5, KNOCK_DRAG = 3; // 量測（粗略）：被撞倒的人會往後滑約 0.8 公尺
-export const KNOCK_RADIUS = 0.55; // 估計：撲過去多近會撞倒隊友
-export const CONCUSS_SPEED = 3; // 估計：往網的速度超過這個值就會撞暈
+export const KNOCK_RADIUS = 0.95; // 量測（粗略，兩筆）：撞飛前一格相距約 1.0，另一筆約 1.05～1.2，誤差約 0.15
+export const CONCUSS_SPEED = 2; // 估計：撲到網前還有這麼快就會撞暈。量到約 10 會暈、滑到快停不會，中間沒有樣本；跳起來撞網不會暈（量測）
+export const DIVE_NET = 0.5; // 量測（一筆）：正面撲進網子時頭先撞到，腳離中線約 0.5
 export const BODY_RADIUS = 0.27;
 
 // ── 擊球 ──
@@ -77,7 +80,6 @@ export const HIT_CHARGE_TIME = 0.4; // 量測
 export const HIT_SPEED = [7, 21]; // 扣球／發球水平速度：輕點 ~ 蓄滿
 export const RUN_POWER = 0.16; // 全速助跑加成；滿力＋助跑＋前壓＝28（量測）
 export const TOPSPIN_POWER = 1.15; // 量測（粗略）：前壓三球平均 14.6，沒壓的一球 12.7
-export const SLOW_POWER = 0.45; // 估計：扣球後拉放慢
 export const FLOAT_SPEED = [8.5, 13]; // 量測：飄球輕點 ~ 蓄滿
 export const FLOAT_WOBBLE = 0.27; // 量測：飄球左右晃的幅度
 export const FLOAT_PERIOD = 1.1; // 量測

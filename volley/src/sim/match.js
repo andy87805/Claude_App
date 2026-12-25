@@ -234,7 +234,7 @@ const runUp = (p, aim) => {
 function tryContacts(m, cmds, dt) {
   const ball = m.ball;
   for (const p of m.players) {
-    if (p.state === 'down' || !inReach(p, ball.pos, p.state === 'dive' ? 0.1 : 0)) continue;
+    if (p.state === 'down' || !inReach(p, ball.pos)) continue;
     if (ball.pos.x * sideSign(p.team) < -0.15) continue; // 只能碰自己這一側的球
     const c = cmds[p.id];
     if (m.phase === 'toss') {

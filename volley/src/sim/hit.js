@@ -1,7 +1,7 @@
 // 擊球：碰不碰得到球、各種擊球的球路。球路完全由操作決定，沒有隨機誤差
 import {
-  GRAVITY, BALL_RADIUS, NET_HEIGHT, REACH, HEAD_TOP, COURT_HALF_LEN,
-  RECEIVE_APEX, DIVE_APEX, SET_POINT, SET_TIME, HIT_SPEED, RUN_POWER, TOPSPIN_POWER, SLOW_POWER, SPRINT_SPEED,
+  GRAVITY, BALL_RADIUS, NET_HEIGHT, REACH, DIVE_LIE, DIVE_FALL, HEAD_TOP, COURT_HALF_LEN,
+  RECEIVE_APEX, DIVE_APEX, SET_POINT, SET_TIME, HIT_SPEED, RUN_POWER, TOPSPIN_POWER, SPRINT_SPEED,
   FLOAT_SPEED, CURVE, CURVE_TIGHT, TOSS_SPEED, TOSS_RUN, TOSS_UP, SERVE_ZONE,
 } from './constants.js';
 
@@ -9,13 +9,21 @@ const lerp = (a, b, t) => a + (b - a) * t;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const CLEAR = BALL_RADIUS + 0.08; // 球心過網時至少高出網子多少
 
-/** 球心到身體（腳上 0.2 到頭頂的直線）的距離 */
+/** 球心到身體的距離：腳上 0.2 到頭頂的直線；撲出去時再加上往前倒平的身體，所以正前方碰得比較遠 */
 export function bodyDistance(player, pos) {
   const lo = player.pos.y + 0.2, hi = player.pos.y + HEAD_TOP;
-  const dy = pos.y > hi ? pos.y - hi : pos.y < lo ? lo - pos.y : 0;
-  return Math.hypot(pos.x - player.pos.x, dy, pos.z - player.pos.z);
+  const up = pos.y > hi ? pos.y - hi : pos.y < lo ? lo - pos.y : 0;
+  const upright = Math.hypot(pos.x - player.pos.x, up, pos.z - player.pos.z);
+  if (player.state === 'dive') {
+    const tilt = Math.min(1, player.stateTime / DIVE_FALL) * Math.PI / 2;
+    const ax = Math.cos(player.facing) * Math.sin(tilt), ay = Math.cos(tilt), az = Math.sin(player.facing) * Math.sin(tilt);
+    const dx = pos.x - player.pos.x, dy = pos.y - player.pos.y - DIVE_LIE, dz = pos.z - player.pos.z;
+    const a = Math.min(HEAD_TOP, Math.max(0, dx * ax + dy * ay + dz * az));
+    return Math.min(upright, Math.hypot(dx - a * ax, dy - a * ay, dz - a * az));
+  }
+  return upright;
 }
-export const inReach = (player, pos, extra = 0) => bodyDistance(player, pos) <= REACH + extra;
+export const inReach = (player, pos) => bodyDistance(player, pos) <= REACH;
 
 /** 下一步球就會離開可觸範圍（或太低）：再不出手就來不及 */
 export function aboutToLeave(player, ball, dt) {
@@ -113,7 +121,7 @@ export function tiltOf(move, from, aim) {
 
 /**
  * 扣球與跳發。charge 蓄力 0~1、run 往擊球方向的助跑速度、move 出手時按著的方向
- * 前壓＝更低更快、後拉＝放慢（發球變飄球）、左右＝彎球
+ * 前壓＝更低更快、後拉＝發球變飄球（扣球沒有差別）、左右＝彎球
  * @returns {{vel, spin, wobble, power}} power 0~1：給特效與定格用
  */
 export function attackHit(from, aim, { charge, run = 0, move = { x: 0, z: 0 }, serve = false, phase = 0 }) {
@@ -125,7 +133,6 @@ export function attackHit(from, aim, { charge, run = 0, move = { x: 0, z: 0 }, s
   }
   let speed = lerp(HIT_SPEED[0], HIT_SPEED[1], charge) * (1 + RUN_POWER * clamp(run / SPRINT_SPEED, 0, 1));
   if (tilt.forward > 0) speed *= TOPSPIN_POWER;
-  if (tilt.forward < 0) speed = Math.max(HIT_SPEED[0], speed * SLOW_POWER);
   const vel = driveOverNet(from, to, speed, tilt.forward > 0 ? BALL_RADIUS + 0.03 : CLEAR);
   const a = tilt.forward > 0 ? CURVE_TIGHT : CURVE;
   const spin = tilt.right && charge > 0.2 ? { x: side.x * tilt.right * a, z: side.z * tilt.right * a } : null;

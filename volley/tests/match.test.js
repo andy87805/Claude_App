@@ -158,19 +158,23 @@ test('走到網前停下再原地起跳攔網，不會撞暈', () => {
   assert.ok(!ev.some((e) => e.type === 'concussed'), JSON.stringify(ev));
 });
 
-test('衝刺起跳撞上網子：不算失分，但會撞暈倒地', () => {
-  const m = rallyState((mm) => {
-    mm.ball.pos = { x: 6, y: 6, z: 3 };
-    mm.ball.vel = { x: 0, y: 3, z: 0 };
-    mm.rally.possession = 1;
-  });
-  const p = m.players.find((q) => q.id === 't0p0');
-  p.pos = { x: -1.2, y: 0, z: 0 };
-  p.vel = { x: 4.5, y: 0, z: 0 };
-  const ev = [];
-  for (let i = 0; i < 50; i++) { stepMatch(m, { t0p0: cmd({ move: { x: 1, z: 0 }, sprint: true, jump: i === 0 }) }, FIXED_DT); ev.push(...takeEvents(m)); }
-  assert.ok(ev.some((e) => e.type === 'concussed' && e.playerId === 't0p0'), JSON.stringify(ev));
-  assert.ok(!ev.some((e) => e.type === 'point'));
+test('撲進網子：不算失分，但會撞暈倒地；衝刺起跳撞上去不會暈', () => {
+  const crash = (input) => {
+    const m = rallyState((mm) => {
+      mm.ball.pos = { x: 6, y: 6, z: 3 };
+      mm.ball.vel = { x: 0, y: 3, z: 0 };
+      mm.rally.possession = 1;
+    });
+    const p = m.players.find((q) => q.id === 't0p0');
+    p.pos = { x: -0.7, y: 0, z: 0 };
+    p.vel = { x: 4.5, y: 0, z: 0 };
+    const ev = [];
+    for (let i = 0; i < 50; i++) { stepMatch(m, { t0p0: cmd({ move: { x: 1, z: 0 }, sprint: true, ...(i === 0 ? input : {}) }) }, FIXED_DT); ev.push(...takeEvents(m)); }
+    assert.ok(!ev.some((e) => e.type === 'point'));
+    return ev.some((e) => e.type === 'concussed' && e.playerId === 't0p0');
+  };
+  assert.equal(crash({ dive: true }), true);
+  assert.equal(crash({ jump: true }), false);
 });
 
 test('己方持球時在網前空中擊球是扣球，不會被當成攔網忽略', () => {

@@ -1,7 +1,7 @@
 // 球員移動：跑、衝刺、側身移動、蓄力跳、魚躍、體力
 import {
   PLAYER_GRAVITY, RUN_SPEED, SPRINT_SPEED, ACCEL, STAMINA_MAX, SPRINT_COST, STAMINA_REGEN, SPRINT_RECOVER,
-  JUMP_CHARGE_TIME, JUMP_FULL_TIME, JUMP_HEIGHT, BAM_HEIGHT, BAM_WINDOW, BAM_STAMINA, JUMP_DRAIN, SPRINT_LATE,
+  JUMP_CHARGE_TIME, JUMP_FULL_TIME, JUMP_HEIGHT, BAM_HEIGHT, BAM_WINDOW, BAM_STAMINA, JUMP_DRAIN, SPRINT_LATE, DIVE_NET,
   DIVE_COST, DIVE_SPEED, DIVE_TIME, DOWN_TIME, GROGGY_TIME, GROGGY_REGEN, ROLL_RANGE, ROLL_SIDE, ROLL_TIME, ROLL_UP, CONCUSS_TIME, KNOCK_SLIDE, KNOCK_DRAG, CONCUSS_SPEED, ARENA,
 } from './constants.js';
 import { clone } from './vec.js';
@@ -145,11 +145,15 @@ export function stepPlayer(p, cmd, dt, diveTarget = null) {
     if (p.state === 'jump') setState(p, 'idle');
   }
 
-  // 不能過網；在空中高速撞上去會撞暈
+  // 不能過網；魚躍撲進網子會撞暈，跳起來碰到不會
   p.concussed = false;
   const s = p.team === 0 ? 1 : -1; // 往網的方向
+  const toNet = p.vel.x * s;
+  if (p.state === 'dive' && toNet > CONCUSS_SPEED && p.pos.x * s > -0.2 - (DIVE_NET - 0.2) * toNet / Math.hypot(p.vel.x, p.vel.z)) {
+    p.concussed = true; // 頭先撞到，所以越正面撲、停得離網越遠
+    p.vel.x = 0;
+  }
   if (p.pos.x * s > -0.2) {
-    if (p.vel.x * s > CONCUSS_SPEED && !p.onGround) p.concussed = true;
     p.pos.x = -0.2 * s;
     if (p.vel.x * s > 0) p.vel.x = 0;
   }
@@ -159,7 +163,7 @@ export function stepPlayer(p, cmd, dt, diveTarget = null) {
   p.stamina = clamp(p.stamina, 0, STAMINA_MAX);
 }
 
-/** 被隊友撞倒或撞網：要花時間起身。by 是撞他的人，會往反方向滑一小段 */
+/** 被隊友撞倒或撲進網子：要花時間起身。by 是撞他的人，會往反方向滑一小段 */
 export function knockDown(p, by = null) {
   const dx = by ? p.pos.x - by.pos.x : 0, dz = by ? p.pos.z - by.pos.z : 0, d = Math.hypot(dx, dz) || 1;
   p.vel.x = (dx / d) * KNOCK_SLIDE; p.vel.z = (dz / d) * KNOCK_SLIDE;

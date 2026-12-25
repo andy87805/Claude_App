@@ -4,7 +4,7 @@ import {
   solveArc, solveArcOverNet, solveDrive, inReach, receiveVelocity, setVelocity, setTime, dumpVelocity, attackHit, underhandServe, tossVelocity, blockHit, heightAtNet,
 } from '../src/sim/hit.js';
 import { createBall, stepBall } from '../src/sim/ball.js';
-import { BALL_RADIUS, NET_HEIGHT, REACH, RECEIVE_APEX, DIVE_APEX, SET_POINT, SPRINT_SPEED, FLOAT_SPEED, TOSS_RUN } from '../src/sim/constants.js';
+import { BALL_RADIUS, NET_HEIGHT, REACH, HEAD_TOP, RECEIVE_APEX, DIVE_APEX, SET_POINT, SPRINT_SPEED, FLOAT_SPEED, TOSS_RUN } from '../src/sim/constants.js';
 
 // 用比賽真正的球物理飛一趟：落點、最高點、有沒有掛網
 function fly(from, hit) {
@@ -41,6 +41,14 @@ test('碰得到球的範圍：身體周圍，包含頭頂上方', () => {
   assert.equal(inReach(p, { x: 0, y: 2.4, z: 0 }), false);
 });
 
+test('撲出去時身體往前躺平：正前方碰得比較遠，背後不變', () => {
+  const p = { pos: { x: 0, y: 0, z: 0 }, facing: 0, state: 'dive', stateTime: 0.3 };
+  assert.equal(inReach(p, { x: 1.7, y: 0.6, z: 0 }), true);
+  assert.equal(inReach(p, { x: HEAD_TOP + REACH + 0.05, y: 0.3, z: 0 }), false);
+  assert.equal(inReach(p, { x: -1.7, y: 0.6, z: 0 }), false);
+  assert.equal(inReach({ ...p, stateTime: 0 }, { x: 1.7, y: 0.6, z: 0 }), false, '剛撲出去身體還是直的');
+});
+
 test('接球：落在游標的位置，高度固定；魚躍的弧線比較低', () => {
   const from = { x: -6, y: 1, z: 1 }, aim = { x: -1.5, z: 0.5 };
   const a = fly(from, receiveVelocity(from, aim)), b = fly(from, receiveVelocity(from, aim, true));
@@ -68,14 +76,14 @@ test('二次進攻很快落到對面，瞄自己這邊也會送過網', () => {
   assert.ok(fly(from, dumpVelocity(from, { x: -3, z: 1 }, 0)).x > 0);
 });
 
-test('扣球：蓄力、助跑、前壓都會更快，後拉會放慢；都打得到瞄準的地方', () => {
+test('扣球：蓄力、助跑、前壓都會更快，後拉沒有差別；都打得到瞄準的地方', () => {
   const aim = { x: 7, z: 1 };
   const v = (o) => speed(attackHit(HIGH, aim, { charge: 1, ...o }));
   const base = v({});
   assert.ok(v({ charge: 0 }) < v({ charge: 0.5 }) && v({ charge: 0.5 }) < base);
   assert.ok(v({ run: SPRINT_SPEED }) > base);
   assert.ok(v({ move: { x: 1, z: 0 } }) > base);
-  assert.ok(v({ move: { x: -1, z: 0 } }) < base * 0.6);
+  assert.ok(Math.abs(v({ move: { x: -1, z: 0 } }) - base) < 1e-9);
   for (const o of [{ charge: 0 }, { charge: 1 }, { charge: 1, move: { x: 1, z: 0 } }]) {
     const r = fly(HIGH, attackHit(HIGH, aim, o));
     near(r, aim); assert.equal(r.net, false);
@@ -104,7 +112,7 @@ test('飄球：後拉發球蓄越滿越快、左右晃，落點仍在附近', ()
   assert.ok(Math.abs(speed(soft) - FLOAT_SPEED[0]) < 0.5, `輕點 ${speed(soft)}`);
   assert.ok(h.wobble && !h.spin);
   near(fly(from, h), aim, 0.8);
-  assert.equal(attackHit(from, aim, { charge: 1, move: { x: -1, z: 0 } }).wobble, null, '扣球後拉只會放慢');
+  assert.equal(attackHit(from, aim, { charge: 1, move: { x: -1, z: 0 } }).wobble, null, '扣球後拉就是普通扣球');
 });
 
 test('低手發球與底線跳發都過得了網', () => {

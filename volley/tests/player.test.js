@@ -128,17 +128,18 @@ test('按住 Shift 側移時面向準星，不按就面向移動方向', () => {
   assert.ok(Math.abs(p.facing - Math.PI / 2) < 0.01);
 });
 
-test('衝刺起跳撞上網子會撞暈，走到網前原地跳不會', () => {
-  const hit = (vx) => {
-    const p = make({ pos: { x: -0.8, y: 0, z: 0 } });
-    p.vel.x = vx;
-    stepPlayer(p, cmd({ move: { x: 1, z: 0 }, jump: true, sprint: vx > 4 }), FIXED_DT);
+test('撲進網子會撞暈；衝刺起跳撞上去、滑到網前就停下來都不會', () => {
+  const hit = (x, input) => {
+    const p = make({ pos: { x, y: 0, z: 0 } });
+    p.vel.x = 4.8;
+    stepPlayer(p, cmd({ move: { x: 1, z: 0 }, sprint: true, ...input }), FIXED_DT);
     let c = false;
     for (let i = 0; i < 40; i++) { stepPlayer(p, cmd(), FIXED_DT); c ||= p.concussed; }
     return c;
   };
-  assert.equal(hit(4.8), true);
-  assert.equal(hit(0), false);
+  assert.equal(hit(-0.7, { dive: true }), true);
+  assert.equal(hit(-0.7, { jump: true }), false);
+  assert.equal(hit(-2.2, { dive: true }), false);
 });
 
 test('跳躍的滯空時間與原作一致：滿跳約 1.1 秒、輕點短一些，而且空中不回體力', () => {
