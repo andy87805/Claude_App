@@ -5,7 +5,7 @@ import {
 } from './constants.js';
 import { createRng } from './rng.js';
 import { createBall, stepBall, bounceBall, copyBall } from './ball.js';
-import { createPlayer, stepPlayer, emptyCommand, knockDown, freshAction } from './player.js';
+import { createPlayer, stepPlayer, diveSlide, emptyCommand, knockDown, freshAction } from './player.js';
 import {
   inReach, aboutToLeave, contactQuality, receiveVelocity, setVelocity, dumpVelocity, attackHit, underhandServe, tossVelocity, inServeZone, blockHit,
 } from './hit.js';
@@ -324,7 +324,7 @@ export function diveTarget(p, ball) {
     if (b.pos.x * sideSign(p.team) > 0 && b.pos.y < 1.3) {
       const d = distXZ(p.pos, b.pos);
       best = { x: b.pos.x, z: b.pos.z };
-      if (d - 0.9 < 5.5 * t) return best;
+      if (d - 0.9 < diveSlide(t)) return best;
     }
     if (r.landed) break;
   }

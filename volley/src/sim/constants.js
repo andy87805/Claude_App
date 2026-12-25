@@ -56,9 +56,11 @@ export const SPRINT_RECOVER = 15;
 export const DIVE_COST = 50; // 官方公告：魚躍用掉一半體力
 
 // 魚躍與倒地
-export const DIVE_SPEED = [2.4, 6.2]; // 依球的遠近
-export const DIVE_TIME = 0.42; // 量測：滑行加起身共約 1.05 秒
-export const DOWN_TIME = 0.62;
+// 量測：四次撲倒的軌跡一起擬合（初速 11.9～13.2、衰減 3.5～4.2、0.49～0.53 秒停住、滑 2.7～3.1 公尺）；不管球遠近都一樣用力
+export const DIVE_SPEED = 12, DIVE_DRAG = 3.7;
+export const DIVE_TIME = 0.5; // 量測：滑行加起身共約 1.05 秒
+export const DOWN_TIME = 0.55;
+export const ROLL_SPEED = [2.4, 6.2], ROLL_DRAG = 1.6; // 估計：翻滾依球的遠近，沒有量過移動速度
 export const ROLL_RANGE = 2.3, ROLL_SIDE = 0.7; // 量測：往身體側邊撲、球又不遠就是翻滾；往正面撲一定是撲倒
 export const ROLL_TIME = 0.35, ROLL_UP = 0.25; // 量測：翻滾一圈站起來共 0.6 秒
 export const GROGGY_TIME = STAMINA_LOW / GROGGY_REGEN + 0.05; // 量測：體力不夠還硬撲，約 4 秒起不來

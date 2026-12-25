@@ -29,7 +29,7 @@ export function locomotionWeights(forward, right) {
 export function chooseAction(p, time, extra = {}) {
   if (extra.clip) return { clip: extra.clip, loop: true };
   if (p.roll && (p.state === 'dive' || p.state === 'down')) return { clip: 'ready', loop: true }; // 翻滾：縮著身體，轉的那一圈由 animator 加上
-  if (p.state === 'dive') return { clip: 'dive', at: p.stateTime };
+  if (p.state === 'dive') return { clip: 'dive', at: Math.min(p.stateTime, 0.45) }; // 之後趴著滑到停
   if (p.state === 'down') {
     const at = floorTime(p.stateTime, p.downTime ?? GET_UP);
     return p.knocked ? { clip: 'knocked', at } : { clip: 'dive', at: 0.45 + at };

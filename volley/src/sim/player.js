@@ -2,7 +2,7 @@
 import {
   PLAYER_GRAVITY, RUN_SPEED, SPRINT_SPEED, ACCEL, STAMINA_MAX, SPRINT_COST, STAMINA_REGEN, SPRINT_RECOVER,
   JUMP_CHARGE_TIME, JUMP_FULL_TIME, JUMP_HEIGHT, BAM_HEIGHT, BAM_WINDOW, BAM_STAMINA, JUMP_DRAIN, SPRINT_LATE, DIVE_NET,
-  DIVE_COST, DIVE_SPEED, DIVE_TIME, DOWN_TIME, GROGGY_TIME, GROGGY_REGEN, ROLL_RANGE, ROLL_SIDE, ROLL_TIME, ROLL_UP, CONCUSS_TIME, KNOCK_SLIDE, KNOCK_DRAG, CONCUSS_SPEED, ARENA,
+  DIVE_COST, DIVE_SPEED, DIVE_DRAG, DIVE_TIME, ROLL_SPEED, ROLL_DRAG, DOWN_TIME, GROGGY_TIME, GROGGY_REGEN, ROLL_RANGE, ROLL_SIDE, ROLL_TIME, ROLL_UP, CONCUSS_TIME, KNOCK_SLIDE, KNOCK_DRAG, CONCUSS_SPEED, ARENA,
 } from './constants.js';
 import { clone } from './vec.js';
 
@@ -67,7 +67,10 @@ function takeOff(p) {
   setState(p, 'jump');
 }
 
-/** 魚躍：往 target 撲過去；球在身體側邊不遠處是翻滾，在正面是撲倒。體力不夠也撲得出去，但撲得近而且會累倒 */
+/** 撲倒 t 秒後滑了多遠 */
+export const diveSlide = (t) => DIVE_SPEED / DIVE_DRAG * (1 - Math.exp(-DIVE_DRAG * Math.min(t, DIVE_TIME)));
+
+/** 魚躍：往 target 撲過去；球在身體側邊不遠處是翻滾，在正面是撲倒，撲倒一律用全力。體力不夠也撲得出去，但撲得近而且會累倒 */
 function startDive(p, target, cmd) {
   const enough = p.stamina >= DIVE_COST;
   const strength = 0.55 + 0.45 * Math.min(1, p.stamina / DIVE_COST);
@@ -79,7 +82,7 @@ function startDive(p, target, cmd) {
   const side = Math.abs(Math.sin(Math.atan2(dz, dx) - p.facing));
   p.roll = enough && !!target && dist < ROLL_RANGE && side > ROLL_SIDE;
   p.downTime = !enough ? GROGGY_TIME : p.roll ? ROLL_UP : DOWN_TIME;
-  const sp = clamp((dist - 0.3) / 0.3, DIVE_SPEED[0], DIVE_SPEED[1]) * strength;
+  const sp = (p.roll ? clamp((dist - 0.3) / 0.3, ROLL_SPEED[0], ROLL_SPEED[1]) : DIVE_SPEED) * strength;
   p.vel.x = (dx / l) * sp; p.vel.z = (dz / l) * sp;
   if (dist > 0.05) p.facing = Math.atan2(dz, dx);
   p.jumpHold = 0;
@@ -95,7 +98,8 @@ export function stepPlayer(p, cmd, dt, diveTarget = null) {
   p.wasStrafe = cmd.strafe;
 
   if (p.state === 'dive') {
-    p.vel.x *= 1 - 1.6 * dt; p.vel.z *= 1 - 1.6 * dt;
+    const keep = Math.exp(-(p.roll ? ROLL_DRAG : DIVE_DRAG) * dt);
+    p.vel.x *= keep; p.vel.z *= keep;
     if (p.stateTime >= (p.roll ? ROLL_TIME : DIVE_TIME)) { setState(p, 'down'); p.vel.x = 0; p.vel.z = 0; }
   } else if (p.state === 'down') {
     p.vel.x *= 1 - KNOCK_DRAG * dt; p.vel.z *= 1 - KNOCK_DRAG * dt;

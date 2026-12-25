@@ -81,6 +81,19 @@ test('魚躍 → 倒地 → 恢復', () => {
   assert.notEqual(p.state, 'down');
 });
 
+test('撲倒跟原作一樣：前 0.13 秒平均約 9.8 m/s，0.5 秒停住，共滑約 2.8 公尺，球遠球近都一樣', () => {
+  const slide = (target) => {
+    const p = make({ pos: { x: -8, y: 0, z: 0 } }), d = [];
+    stepPlayer(p, cmd({ dive: true, move: { x: 1, z: 0 } }), FIXED_DT, target);
+    for (d.push(p.pos.x + 8); p.state === 'dive' || p.state === 'down'; d.push(p.pos.x + 8)) stepPlayer(p, cmd(), FIXED_DT);
+    return { early: d[7] / (8 * FIXED_DT), total: d.at(-1), stop: d.findIndex((x) => x > d.at(-1) - 0.001) * FIXED_DT, up: d.length * FIXED_DT };
+  };
+  for (const target of [null, { x: -7, z: 0 }, { x: -4, z: 0 }]) {
+    const s = slide(target);
+    assert.ok(Math.abs(s.early - 9.8) < 0.6 && Math.abs(s.total - 2.8) < 0.15 && Math.abs(s.stop - 0.5) < 0.05 && Math.abs(s.up - 1.05) < 0.06, JSON.stringify(s));
+  }
+});
+
 test('不能跑過網子', () => {
   const p = make({ pos: { x: -1, y: 0, z: 0 } });
   run(p, cmd({ move: { x: 1, z: 0 }, sprint: true }), 2);
@@ -133,13 +146,14 @@ test('撲進網子會撞暈；衝刺起跳撞上去、滑到網前就停下來�
     const p = make({ pos: { x, y: 0, z: 0 } });
     p.vel.x = 4.8;
     stepPlayer(p, cmd({ move: { x: 1, z: 0 }, sprint: true, ...input }), FIXED_DT);
-    let c = false;
+    let c = p.concussed;
     for (let i = 0; i < 40; i++) { stepPlayer(p, cmd(), FIXED_DT); c ||= p.concussed; }
     return c;
   };
   assert.equal(hit(-0.7, { dive: true }), true);
   assert.equal(hit(-0.7, { jump: true }), false);
-  assert.equal(hit(-2.2, { dive: true }), false);
+  assert.equal(hit(-2.2, { dive: true }), true);
+  assert.equal(hit(-3.6, { dive: true }), false);
 });
 
 test('跳躍的滯空時間與原作一致：滿跳約 1.1 秒、輕點短一些，而且空中不回體力', () => {
