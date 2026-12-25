@@ -156,8 +156,8 @@ button.who { width: 100%; height: 100%; }
 .details dd small { display: block; font-size: 14px; font-weight: 700; }
 .snap { display: block; flex: none; overflow: hidden; padding: 3px; border-radius: 11px; background: #fff; box-shadow: 0 2px 6px rgb(20 22 29 / .3); }
 .snap img { display: block; width: 100%; height: 100%; border-radius: 8px; object-fit: cover; }
-.photo { margin: 0; }
-.photo img { display: block; width: 100%; max-height: 280px; border: 5px solid #fff; border-radius: 16px; object-fit: cover; }
+.place-photo { margin: 0; }
+.place-photo img { display: block; width: 100%; max-height: 280px; border: 5px solid #fff; border-radius: 16px; object-fit: cover; }
 .finds { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; min-height: 0; overflow-y: auto; }
 .finds button { display: grid; gap: 4px; width: 100%; padding: 6px; border-radius: 16px; background: var(--tile); font-size: 14px; font-weight: 700; text-align: left; }
 .finds img { width: 100%; aspect-ratio: 4 / 3; border-radius: 11px; object-fit: cover; }

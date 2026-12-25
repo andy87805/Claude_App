@@ -31,7 +31,7 @@ export function PhotoBox({ stop }: { stop: Stop }) {
   return (
     <>
       {photo && (
-        <figure className="photo">
+        <figure className="place-photo">
           {broken === photo.src ? <p className="note">照片現在載不到。</p> : <img src={photo.src} alt={`${stop.name}的照片`} referrerPolicy="no-referrer" onError={() => setBroken(photo.src)} />}
         </figure>
       )}

@@ -195,3 +195,16 @@ for (const width of [360, 390, 1280])
     await expect(a.getByRole('checkbox')).toHaveCount(8)
     await expectNoSideScroll(a)
   })
+
+test('大頭貼的圖填滿原本的大小，外面沒有多出來的框', async ({ phone }) => {
+  const a = await phone()
+  const password = makeFamily(['甲', '乙'])
+  sql(`update public.people set avatar_rev = 1, avatar = 'data:image/png;base64,${PNG.toString('base64')}'
+    where family_id = (select id from public.families where password_hash = private.password_hash(${quote(password)}))`)
+  await a.goto('/')
+  await a.getByLabel('家庭密碼', { exact: true }).fill(password)
+  await a.getByRole('button', { name: '進入', exact: true }).click()
+  const face = a.getByRole('list', { name: '家人' }).locator('.avatar img').first()
+  await expect(face).toBeVisible()
+  expect(await face.evaluate((i) => getComputedStyle(i).borderTopWidth)).toBe('0px')
+})
