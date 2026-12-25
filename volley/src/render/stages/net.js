@@ -3,13 +3,11 @@ import * as THREE from 'three';
 import { abs, float, positionLocal, smoothstep, texture, uniform, vec3, vec4 } from 'three/tsl';
 import { canvasTexture, Solid } from './kit.js';
 import { outlineMaterial } from '../toon.js';
-import { COURT_HALF_WID, NET_HEIGHT, NET_BOTTOM } from '../../sim/constants.js';
+import { NET_HEIGHT, NET_BOTTOM } from '../../sim/constants.js';
 
-const POST_Z = COURT_HALF_WID + 0.42;
-
-/** @param c {post, postTop, tape, cord} */
-export function buildNet({ post, postTop = '#dfe9f2', tape = '#ffffff', cord = '#0e0f12' }) {
-  const g = new THREE.Group();
+/** @param c {post, postTop, tape, cord}  @param wid 場地的半寬 */
+export function buildNet({ post, postTop = '#dfe9f2', tape = '#ffffff', cord = '#0e0f12' }, wid) {
+  const g = new THREE.Group(), POST_Z = wid + 0.2; // 量測：柱子在邊線外 0.1～0.2
   const width = POST_Z * 2, deep = NET_HEIGHT - NET_BOTTOM, mid = (NET_HEIGHT + NET_BOTTOM) / 2;
   const mesh = canvasTexture(64, 64, (c) => { c.clearRect(0, 0, 64, 64); c.strokeStyle = cord; c.lineWidth = 11; c.strokeRect(0, 0, 64, 64); }, true);
   mesh.repeat.set(Math.round(width / 0.13), Math.round(deep / 0.13));
@@ -29,10 +27,10 @@ export function buildNet({ post, postTop = '#dfe9f2', tape = '#ffffff', cord = '
   bar(new THREE.BoxGeometry(0.03, 0.075, width), tape, [0, NET_HEIGHT - 0.037, 0]);
   bar(new THREE.BoxGeometry(0.026, 0.04, width), tape, [0, NET_BOTTOM, 0]);
   for (const z of [-1, 1]) {
-    bar(new THREE.BoxGeometry(0.028, deep, 0.05), tape, [0, mid, z * COURT_HALF_WID]);
+    bar(new THREE.BoxGeometry(0.028, deep, 0.05), tape, [0, mid, z * wid]);
     bar(new THREE.CylinderGeometry(0.062, 0.062, NET_BOTTOM + 0.1, 10), post, [0, (NET_BOTTOM + 0.1) / 2, z * POST_Z]);
     bar(new THREE.CylinderGeometry(0.045, 0.045, NET_HEIGHT - NET_BOTTOM + 0.08, 10), postTop, [0, (NET_HEIGHT + NET_BOTTOM + 0.1) / 2 + 0.04, z * POST_Z]);
-    for (let i = 0; i < 9; i++) s.add(new THREE.CylinderGeometry(0.013, 0.013, 0.15, 6), i % 2 ? '#ffffff' : '#d8342c', { at: [0, NET_BOTTOM + 0.075 + i * 0.15, z * (COURT_HALF_WID + 0.03)] });
+    for (let i = 0; i < 9; i++) s.add(new THREE.CylinderGeometry(0.013, 0.013, 0.15, 6), i % 2 ? '#ffffff' : '#d8342c', { at: [0, NET_BOTTOM + 0.075 + i * 0.15, z * (wid + 0.03)] });
   }
   const solid = s.mesh();
   solid.castShadow = true;

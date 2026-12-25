@@ -148,6 +148,7 @@ async function start() {
     for (const c of cast.all) { c.root.visible = actors.some((a) => a.c === c); c.setTouch(null); c.setTint('#fff', 0); }
     cast.setScale(CHAR_SCALE);
     ball3D.setTint(sideOf(match.servingTeam, home).color);
+    stage.setCourt(match.court);
     stage.setFestive(!config.free);
     audio.setRoom(stage.room);
     if (human) director.mode = settings.camera;
@@ -416,7 +417,7 @@ async function start() {
         m.rally.lastTeam = team;
         // 貼著地面放在對方場內離對手最遠的點，下一步就落地，保證這球直接得分
         const sx = team === 0 ? 1 : -1;
-        const spots = [[2, -3.5], [2, 3.5], [7.5, -3.5], [7.5, 3.5]].map(([x, z]) => ({ x: sx * x, z }));
+        const spots = [[2, -3.5], [2, 3.5], [7.5, -3.5], [7.5, 3.5]].map(([x, z]) => ({ x: sx * x * m.court.k, z: z * m.court.k }));
         const opp = m.players.filter((p) => p.team !== team);
         const far = (q) => Math.min(...opp.map((p) => Math.hypot(p.pos.x - q.x, p.pos.z - q.z)));
         const spot = spots.reduce((a, b) => (far(a) >= far(b) ? a : b));

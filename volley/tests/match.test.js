@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createMatch, stepMatch, takeEvents, advanceFixed } from '../src/sim/match.js';
-import { FIXED_DT, SERVE_ZONE, COURT_HALF_LEN, HIT_STOP, BLOCK_STOP } from '../src/sim/constants.js';
+import { FIXED_DT, SERVE_ZONE, HIT_STOP, BLOCK_STOP } from '../src/sim/constants.js';
+import { inServeZone } from '../src/sim/hit.js';
 import { cmd, underhand } from './helpers.js';
 
 const cfg = (over = {}) => ({ mode: '1v1', difficulty: 'normal', format: 'quick', humanTeam: null, seed: 7, ...over });
@@ -25,7 +26,7 @@ test('沒人碰的發球落在對面界內，發球隊得分', () => {
   const m = createMatch(cfg());
   const server = m.serverId;
   const team = m.players.find((p) => p.id === server).team;
-  const ev = playServe(m, { x: team === 0 ? 6 : -6, z: 0 });
+  const ev = playServe(m, { x: team === 0 ? 4 : -4, z: 0 });
   const point = ev.find((e) => e.type === 'point');
   assert.equal(point.team, team);
   assert.equal(point.reason, 'in');
@@ -63,6 +64,37 @@ test('advanceFixed 每幀最多跑 5 步', () => {
   assert.ok(acc < FIXED_DT);
 });
 
+test('場地大小跟著模式：人越少越小、都是 2:1，站位、界線、標誌桿、發球區都用自己那一塊', () => {
+  const wide = { '1v1': 5.2, '2v2': 6.4, '3v3': 7.2 };
+  for (const [mode, w] of Object.entries(wide)) {
+    const m = createMatch(cfg({ mode })), { len, wid } = m.court;
+    assert.ok(Math.abs(wid * 2 - w) < 1e-9 && Math.abs(len - w) < 1e-9, mode);
+    const s = m.players.find((p) => p.id === m.serverId);
+    for (const p of m.players) assert.ok(Math.abs(p.pos.z) < wid && (p === s || Math.abs(p.pos.x) < len), `${mode} ${p.id} 站在場外`);
+    assert.ok(inServeZone(s, m.court) && Math.abs(s.pos.x) > len);
+    // 落在界線內外一點點
+    const drop = (x, z) => {
+      const r = createMatch(cfg({ mode }));
+      r.phase = 'rally';
+      for (const p of r.players) Object.assign(p.pos, { x: Math.sign(p.pos.x) * 20, z: 0 });
+      Object.assign(r.rally, { possession: 1, touches: 0, lastToucherId: null, lastTeam: 0 });
+      Object.assign(r.ball, { pos: { x, y: 0.3, z }, vel: { x: 0, y: -2, z: 0 } });
+      for (let i = 0; i < 30 && r.phase === 'rally'; i++) stepMatch(r, {}, FIXED_DT);
+      return takeEvents(r).find((e) => e.type === 'landed').in;
+    };
+    assert.deepEqual([drop(len + 0.1, 0), drop(len + 0.4, 0), drop(2, wid + 0.1), drop(2, wid + 0.4)], [true, false, true, false], mode);
+    // 從標誌桿外面過網
+    const out = createMatch(cfg({ mode }));
+    out.phase = 'rally';
+    for (const p of out.players) Object.assign(p.pos, { x: Math.sign(p.pos.x) * 20, z: 0 });
+    Object.assign(out.rally, { possession: 0, touches: 1, lastToucherId: null, lastTeam: 0 });
+    Object.assign(out.ball, { pos: { x: -0.1, y: 3, z: wid + 0.2 }, vel: { x: 8, y: 0, z: 0 } });
+    stepMatch(out, {}, FIXED_DT); stepMatch(out, {}, FIXED_DT);
+    assert.equal(takeEvents(out).find((e) => e.type === 'point')?.reason, 'antenna', mode);
+  }
+  assert.equal(createMatch(cfg({ free: true, humanTeam: 0 })).court.wid, 4.5); // 練習場用最大的
+});
+
 test('換發球時，發球員依順序輪替', () => {
   const m = createMatch(cfg({ mode: '2v2' }));
   const servers = [m.serverId];
@@ -80,13 +112,13 @@ test('只有站在發球區裡才能拋球', () => {
   while (m.phase !== 'serving') stepMatch(m, {}, FIXED_DT);
   const s = m.players.find((p) => p.id === m.serverId);
   const toss = () => { for (let i = 0; i < 30; i++) stepMatch(m, { [s.id]: cmd({ hitHeld: i < 20, aim: { x: 5, z: 0 } }) }, FIXED_DT); };
-  s.pos.x = -(COURT_HALF_LEN + SERVE_ZONE.x + 0.3);
+  s.pos.x = -(m.court.len + SERVE_ZONE.x + 0.3);
   toss();
   assert.equal(m.phase, 'serving', '太後面');
-  s.pos.x = -8.5;
+  s.pos.x = -(m.court.len - 0.5);
   toss();
   assert.equal(m.phase, 'serving', '踩進場內');
-  s.pos.x = -10; s.pos.z = 3;
+  s.pos.x = -(m.court.len + 1); s.pos.z = 3;
   stepMatch(m, {}, FIXED_DT);
   assert.ok(Math.abs(m.ball.pos.z - 3) < 0.2, '球要跟著發球員');
   toss();
@@ -101,8 +133,8 @@ test('發球：拋了沒打到、從場內起跳都算失分', () => {
 
   const f = createMatch(cfg());
   while (f.phase !== 'toss') stepMatch(f, underhand(f, { x: 5, z: 0 }), FIXED_DT);
-  Object.assign(f.players[0], { pos: { x: -8.6, y: 1, z: 0 }, vel: { x: 1, y: 0, z: 0 }, onGround: false, state: 'jump', takeoff: { x: -8.8, z: 0 }, spikeReady: { charge: 0.8, left: 0.2 } });
-  Object.assign(f.ball, { pos: { x: -8.4, y: 2.8, z: 0 }, vel: { x: 0, y: -1, z: 0 } });
+  Object.assign(f.players[0], { pos: { x: 0.4 - f.court.len, y: 1, z: 0 }, vel: { x: 1, y: 0, z: 0 }, onGround: false, state: 'jump', takeoff: { x: 0.2 - f.court.len, z: 0 }, spikeReady: { charge: 0.8, left: 0.2 } });
+  Object.assign(f.ball, { pos: { x: 0.6 - f.court.len, y: 2.8, z: 0 }, vel: { x: 0, y: -1, z: 0 } });
   takeEvents(f); stepMatch(f, { t0p0: cmd({ aim: { x: 5, z: 0 } }) }, FIXED_DT);
   assert.equal(takeEvents(f).find((e) => e.type === 'point').reason, 'foot-fault');
 });
@@ -122,11 +154,11 @@ test('跳發：在空中蓄力放開打到拋出去的球，球速比低手快�
 test('上一球最後亂按的擊球不會留到下一球（發球後不會被判連擊）', () => {
   const m = createMatch(cfg());
   // 發球飛行中一路狂按擊球（球在對面 → 全部忽略），直到落地得分
-  const ev1 = playServe(m, { x: 6, z: 0 }, (mm) => (mm.phase === 'rally' && mm.ball.pos.x > 0 ? { t0p0: cmd({ hit: true }) } : {}));
+  const ev1 = playServe(m, { x: 4, z: 0 }, (mm) => (mm.phase === 'rally' && mm.ball.pos.x > 0 ? { t0p0: cmd({ hit: true }) } : {}));
   assert.equal(ev1.find((e) => e.type === 'point').team, 0);
   // 下一球還是 t0p0 發球，這次什麼都不按
   assert.equal(m.serverId, 't0p0');
-  const ev2 = playServe(m, { x: 6, z: 0 });
+  const ev2 = playServe(m, { x: 4, z: 0 });
   const point = ev2.find((e) => e.type === 'point');
   assert.equal(point.reason, 'in', `得分原因：${point.reason}`);
   assert.equal(ev2.filter((e) => e.type === 'hit').length, 1);

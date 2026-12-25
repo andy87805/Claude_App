@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { attribute, instancedDynamicBufferAttribute, texture, uniform, uv, vec2, vec3, vec4, float, smoothstep, floor, abs, max, dot, select, positionWorld, distance } from 'three/tsl';
 import { predictLanding, stepBall, createBall, outside } from '../sim/ball.js';
 import { bodyDistance, inServeZone, tossVelocity } from '../sim/hit.js';
-import { REACH, SERVE_ZONE, COURT_HALF_LEN, STAMINA_MAX, FIXED_DT, BALL_RADIUS, ARENA } from '../sim/constants.js';
+import { REACH, SERVE_ZONE, STAMINA_MAX, FIXED_DT, BALL_RADIUS, ARENA } from '../sim/constants.js';
 import { sideOf, homeTeam } from '../data/sides.js';
 import { aimZone, ZONE_COLOR } from './aim-zone.js';
 import { createMarks } from './marks.js';
@@ -239,11 +239,12 @@ export function createEffects(scene, quality, settings) {
         marks.placeFoot(pos, p.facing, Math.atan2(-f[10], -f[8]), p.stamina / STAMINA_MAX);
         if (human.aim) {
           marks.aim.position.x = human.aim.x; marks.aim.position.z = human.aim.z;
-          marks.aimColor = ZONE_COLOR[aimZone(human.aim, p.team)];
+          marks.aimColor = ZONE_COLOR[aimZone(human.aim, p.team, m.court)];
         }
         if (marks.zone.visible) {
-          marks.zone.position.x = (p.team === 0 ? -1 : 1) * (COURT_HALF_LEN + SERVE_ZONE.x / 2);
-          marks.zoneBad = !inServeZone(p);
+          marks.zone.position.x = (p.team === 0 ? -1 : 1) * (m.court.len + SERVE_ZONE.x / 2);
+          marks.zoneWide = (m.court.wid + SERVE_ZONE.side) * 2;
+          marks.zoneBad = !inServeZone(p, m.court);
         }
         const gap = bodyDistance({ pos }, ball) - REACH;
         if (settings.reach && flying && gap < 1.1 && (ball.x < 0 ? 0 : 1) === p.team && m.rally.lastToucherId !== p.id) {

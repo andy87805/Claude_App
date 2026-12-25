@@ -1,5 +1,6 @@
 // 排球規則：觸球次數、犯規、落地判定、計分
 import { isIn } from './ball.js';
+import { FULL_COURT } from './constants.js';
 
 export function createRally(servingTeam) {
   return { possession: servingTeam, touches: 0, lastToucherId: null, lastTeam: servingTeam, serveInFlight: false };
@@ -30,9 +31,9 @@ export function registerTouch(rally, player, kind) {
 }
 
 // 球過網：從標誌桿外過去算犯規；否則換對面持球、次數歸零
-export function registerNetCross(rally, z, toTeam) {
+export function registerNetCross(rally, z, toTeam, court = FULL_COURT) {
   rally.serveInFlight = false;
-  if (Math.abs(z) > 4.5) return { fault: 'antenna' };
+  if (Math.abs(z) > court.wid) return { fault: 'antenna' };
   rally.possession = toTeam;
   rally.touches = 0;
   rally.lastToucherId = null;
@@ -40,8 +41,8 @@ export function registerNetCross(rally, z, toTeam) {
 }
 
 // 球落地：界內 → 落在哪一邊、對面得分；界外 → 最後觸球隊伍的對手得分
-export function judgeLanding(rally, x, z) {
-  if (isIn(x, z)) return { winner: x < 0 ? 1 : 0, reason: 'in' };
+export function judgeLanding(rally, x, z, court = FULL_COURT) {
+  if (isIn(x, z, court)) return { winner: x < 0 ? 1 : 0, reason: 'in' };
   return { winner: 1 - rally.lastTeam, reason: 'out' };
 }
 

@@ -2,6 +2,8 @@
 import * as THREE from 'three';
 import { validStage } from '../../data/stages.js';
 import { buildNet } from './net.js';
+import { setCourtLines } from './kit.js';
+import { FULL_COURT } from '../../sim/constants.js';
 import { buildArenaStage } from './arena.js';
 import { buildGymStage } from './gym.js';
 import { buildParkStage, buildBeachStage } from './outdoor.js';
@@ -13,15 +15,16 @@ const BUILD = {
 };
 
 export function createStage(scene, quality) {
-  let now = null, id = null, net = null, festive = true;
-  const clear = () => {
-    now?.root.removeFromParent();
-    now?.root.traverse((o) => {
+  let now = null, id = null, net = null, festive = true, court = FULL_COURT;
+  const discard = (root) => {
+    root?.removeFromParent();
+    root?.traverse((o) => {
       o.geometry?.dispose();
       if (o.isMesh && o.name !== 'outline') o.material.dispose(); // 描邊材質是共用的
       if (o.isInstancedMesh) o.dispose();
     });
   };
+  const putNet = () => { net = buildNet(now.net, court.wid); now.root.add(net.group); };
   return {
     get id() { return id; },
     /** 給音效用：有沒有觀眾、是不是室內 */
@@ -32,15 +35,22 @@ export function createStage(scene, quality) {
     set(next) {
       next = validStage(next);
       if (next === id) return false;
-      clear();
+      discard(now?.root);
       id = next;
       now = BUILD[id](quality);
-      net = buildNet(now.net);
-      now.root.add(net.group);
+      putNet();
       scene.background = new THREE.Color(now.background);
       scene.add(now.root);
       this.setFestive(festive);
       return true;
+    },
+    /** 換成這種模式的場地大小：地上的線和球網 */
+    setCourt(next) {
+      if (next.wid === court.wid) return;
+      court = next;
+      setCourtLines(court);
+      discard(net.group);
+      putNet();
     },
     /** 比賽才有滿場觀眾和彩帶；自由練習時空蕩蕩的 */
     setFestive(on) { festive = on; for (const o of now.festive) o.visible = on; },

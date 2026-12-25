@@ -69,9 +69,9 @@ test('困難 AI 2v2 很少失誤送分', () => {
     const commands = {};
     for (const [id, b] of Object.entries(brains)) commands[id] = brainCommand(b, m);
     stepMatch(m, commands, FIXED_DT);
-    for (const e of takeEvents(m)) if (e.type === 'point') points.push(e.reason);
+    for (const e of takeEvents(m)) if (e.type === 'point') points.push(m.lastHit.kind === 'block' ? 'block' : e.reason); // 打手出界不算失誤
   }
-  const bad = points.filter((r) => r !== 'in').length;
+  const bad = points.filter((r) => r !== 'in' && r !== 'block').length;
   assert.ok(bad <= points.length * 0.35, `${points.length} 分中有 ${bad} 分是失誤：${points.join(',')}`);
 });
 

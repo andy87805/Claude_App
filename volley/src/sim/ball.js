@@ -1,19 +1,19 @@
 // 球的物理：重力、旋轉（彎球與飄球）、網子、落地
 import {
-  GRAVITY, BALL_RADIUS, NET_BOUNCE, NET_HEIGHT, NET_BOTTOM, TAPE, TAPE_ROLL, FLOOR_BOUNCE, COURT_HALF_LEN, COURT_HALF_WID, FLOAT_WOBBLE, FLOAT_PERIOD, ARENA, ARENA_BOUNCE,
+  GRAVITY, BALL_RADIUS, NET_BOUNCE, NET_HEIGHT, NET_BOTTOM, TAPE, TAPE_ROLL, FLOOR_BOUNCE, FULL_COURT, FLOAT_WOBBLE, FLOAT_PERIOD, ARENA, ARENA_BOUNCE,
 } from './constants.js';
 import { clone } from './vec.js';
 
-/** spin：{x, z} 固定的側向加速度（彎球）；wobble：{x, z, phase, t} 左右晃（飄球）。碰到任何東西就清掉 */
-export function createBall(pos) {
-  return { pos: clone(pos), vel: { x: 0, y: 0, z: 0 }, spin: null, wobble: null };
+/** spin：{x, z} 固定的側向加速度（彎球）；wobble：{x, z, phase, t} 左右晃（飄球）。碰到任何東西就清掉；court：在哪個場地上（網子有多寬） */
+export function createBall(pos, court = FULL_COURT) {
+  return { pos: clone(pos), vel: { x: 0, y: 0, z: 0 }, spin: null, wobble: null, court };
 }
 
-export const copyBall = (b) => ({ pos: clone(b.pos), vel: clone(b.vel), spin: b.spin, wobble: b.wobble && { ...b.wobble } });
+export const copyBall = (b) => ({ pos: clone(b.pos), vel: clone(b.vel), spin: b.spin, wobble: b.wobble && { ...b.wobble }, court: b.court });
 
 // 壓線算界內
-export function isIn(x, z) {
-  return Math.abs(x) <= COURT_HALF_LEN + BALL_RADIUS && Math.abs(z) <= COURT_HALF_WID + BALL_RADIUS;
+export function isIn(x, z, court = FULL_COURT) {
+  return Math.abs(x) <= court.len + BALL_RADIUS && Math.abs(z) <= court.wid + BALL_RADIUS;
 }
 
 // 前進一步（就地修改 ball）。回傳這一步發生的事。
@@ -40,7 +40,7 @@ export function stepBall(ball, dt) {
     const y = prev.y + (pos.y - prev.y) * f;
     const z = prev.z + (pos.z - prev.z) * f;
     const side = Math.sign(prev.x);
-    if (Math.abs(z) > COURT_HALF_WID || y - BALL_RADIUS * 0.8 >= NET_HEIGHT) {
+    if (Math.abs(z) > ball.court.wid || y - BALL_RADIUS * 0.8 >= NET_HEIGHT) {
       result.crossedNet = { z, toTeam: pos.x > 0 ? 1 : 0 };
     } else if (y + BALL_RADIUS < NET_BOTTOM) {
       result.under = true;

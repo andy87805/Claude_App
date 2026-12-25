@@ -1,18 +1,18 @@
 // 電腦球員：決定移動、擊球、瞄準。跟真人一樣只送操作，沒有特權
-import { emptyCommand, jumpSpeed } from '../sim/player.js';
+import { emptyCommand, jumpSpeed, diveSlide } from '../sim/player.js';
 import { stepBall, copyBall } from '../sim/ball.js';
 import { inReach, aboutToLeave, attackHit } from '../sim/hit.js';
-import { homePosition, sideSign } from '../sim/match.js';
+import { homePosition, sideSign, diveTarget } from '../sim/match.js';
 import {
-  RUN_SPEED, SPRINT_SPEED, DIVE_COST, COURT_HALF_LEN, COURT_HALF_WID, FIXED_DT, JUMP_HEIGHT, PLAYER_GRAVITY, JUMP_CHARGE_TIME, JUMP_FULL_TIME, BAM_WINDOW, BAM_STAMINA, HIT_CHARGE_TIME, SET_TIME, SERVE_SPOT,
+  RUN_SPEED, SPRINT_SPEED, DIVE_COST, DIVE_TIME, DIVE_NET, FIXED_DT, JUMP_HEIGHT, PLAYER_GRAVITY, JUMP_CHARGE_TIME, JUMP_FULL_TIME, BAM_WINDOW, BAM_STAMINA, HIT_CHARGE_TIME, SET_TIME, SERVE_SPOT,
 } from '../sim/constants.js';
 import { distXZ } from '../sim/vec.js';
 
 export const DIFFICULTY = {
-  // reaction 反應時間、aimError 瞄準誤差、perfectChance 站位剛好的機率、power 扣球蓄力、bam 跳出 BAM 的機率、trick 用前壓或彎球的機率、jumpServe 跳發的機率、dive 跑不到時會去撲的機率（撲救很有力，太常撲來回會長到不合理）
-  easy: { reaction: 0.52, aimError: 1.5, perfectChance: 0.15, power: 0.45, bam: 0, trick: 0, jumpServe: 0.2, block: 0.3, dive: 0.3 },
-  normal: { reaction: 0.4, aimError: 0.8, perfectChance: 0.35, power: 0.7, bam: 0.08, trick: 0.25, jumpServe: 0.7, block: 0.65, dive: 0.4 },
-  hard: { reaction: 0.32, aimError: 0.3, perfectChance: 0.6, power: 0.95, bam: 0.25, trick: 0.5, jumpServe: 1, block: 0.95, dive: 0.3 },
+  // reaction 反應時間、aimError 瞄準誤差（最大場地的值，跟著場地縮）、perfectChance 站位剛好的機率、power 扣球蓄力、bam 跳出 BAM 的機率、soloServe 一對一時發球收多少力（一個人守全場，用力發幾乎都直接得分）、trick 用前壓或彎球的機率、jumpServe 跳發的機率、dive 跑不到時會去撲的機率（撲救很有力，太常撲來回會長到不合理）
+  easy: { reaction: 0.52, aimError: 1.5, perfectChance: 0.15, power: 0.45, bam: 0, trick: 0, jumpServe: 0.2, block: 0.3, dive: 0.3, soloServe: 0.2 },
+  normal: { reaction: 0.4, aimError: 0.8, perfectChance: 0.35, power: 0.7, bam: 0.08, trick: 0.25, jumpServe: 0.7, block: 0.65, dive: 0.3, soloServe: 0.2 },
+  hard: { reaction: 0.37, aimError: 0.3, perfectChance: 0.6, power: 0.95, bam: 0.25, trick: 0.5, jumpServe: 1, block: 0.95, dive: 0.15, soloServe: 0 },
 };
 
 const V0 = jumpSpeed(JUMP_HEIGHT[1]);
@@ -153,21 +153,21 @@ function attack(brain, cmd, me, ball, at, s, dt, serving = false) {
 }
 
 // 對方場上離對手遠的點（帶一點隨機，不會每次都打同一處），再加上隨難度的誤差。
-// minDepth：離網至少多遠。從地面高弧線打過去時誤差大，瞄太淺會掛網
+// minDepth：離網至少多遠（最大場地的值）。從地面高弧線打過去時誤差大，瞄太淺會掛網
 export function chooseAttackSpot(m, team, level, minDepth = 1.5) {
-  const s = sideSign(1 - team);
+  const s = sideSign(1 - team), { k } = m.court;
   const opps = teamOf(m, 1 - team);
   let best = null;
   // 用整數索引走格點：浮點累加會讓 z = 3.4 那一排掉出迴圈，兩隊目標不對稱
   for (let i = 0; i <= 5; i++) {
     for (let j = 0; j <= 8; j++) {
-      const p = { x: s * (minDepth + ((8 - minDepth) / 5) * i), z: -3.4 + 0.85 * j };
-      const score = Math.min(...opps.map((o) => distXZ(o.pos, p))) + m.rng() * 1.0;
+      const p = { x: s * k * (minDepth + ((8 - minDepth) / 5) * i), z: k * (-3.4 + 0.85 * j) };
+      const score = Math.min(...opps.map((o) => distXZ(o.pos, p))) + m.rng() * k;
       if (!best || score > best.score) best = { ...p, score };
     }
   }
   const a = m.rng() * Math.PI * 2;
-  const r = level.aimError * Math.sqrt(m.rng());
+  const r = level.aimError * k * Math.sqrt(m.rng());
   return { x: best.x + Math.cos(a) * r, z: best.z + Math.sin(a) * r };
 }
 
@@ -208,7 +208,8 @@ export function brainCommand(brain, m) {
   const cmd = emptyCommand();
   const s = sideSign(me.team);
   const level = brain.level;
-  const home = homePosition(me.team, m.serveOrder[me.team].indexOf(me.id), m.size);
+  const { k, len } = m.court;
+  const home = homePosition(me.team, m.serveOrder[me.team].indexOf(me.id), m.size, m.court);
   cmd.aim = brain.aim ?? { x: -s * 5, z: 0 };
   // 對方發球：全隊退後排開等接
   const awaiting = m.phase === 'serving' || m.phase === 'toss' || (m.phase === 'rally' && m.rally.serveInFlight);
@@ -224,24 +225,25 @@ export function brainCommand(brain, m) {
         brain.wait = 0.4 + 0.8 * m.rng();
         rollStyle(brain, m, s);
         brain.charge = 0.3 + 0.45 * level.power * m.rng(); // 發球不會每次都全力
+        if (m.size === 1) brain.charge *= level.soloServe;
         if (level.trick > 0 && m.rng() < 0.2) brain.tilt = { x: s, z: 0 }; // 飄球
       }
-      cmd.aim = brain.jumpServe ? brain.aim : { x: s * COURT_HALF_LEN, z: me.pos.z }; // 低手發球：往自己面前拋
+      cmd.aim = brain.jumpServe ? brain.aim : { x: s * len, z: me.pos.z }; // 低手發球：往自己面前拋
       // 跳發站得比較後面，才有助跑的距離
-      const d = moveToward(cmd, me, { x: s * (COURT_HALF_LEN + (brain.jumpServe ? 2 : SERVE_SPOT.back)), z: -s * SERVE_SPOT.side });
+      const d = moveToward(cmd, me, { x: s * (len + (brain.jumpServe ? 2 : SERVE_SPOT.back)), z: -s * SERVE_SPOT.side * k });
       cmd.hitHeld = d < 0.2 && m.phaseTime > brain.wait && me.serveCharge < brain.chargeGoal;
       return cmd;
     }
     cmd.aim = brain.aim;
     if (!brain.jumpServe) {
       const at = predictAtHeight(m.ball, 1.6);
-      if (at) moveToward(cmd, me, { x: s * Math.max(COURT_HALF_LEN + 0.25, Math.abs(at.x)), z: at.z }, at.t);
+      if (at) moveToward(cmd, me, { x: s * Math.max(len + 0.25, Math.abs(at.x)), z: at.z }, at.t);
       cmd.hitHeld = m.ball.vel.y < 0 && m.ball.pos.y < 1.9;
       return cmd;
     }
     const at = predictAtHeight(m.ball, SPIKE_CONTACT);
     if (at) attack(brain, cmd, me, m.ball, { ...at, x: at.x + s * 0.4 }, s, FIXED_DT, true);
-    if (me.onGround && Math.abs(me.pos.x) < COURT_HALF_LEN + 0.12) {
+    if (me.onGround && Math.abs(me.pos.x) < len + 0.12) {
       // 快踩到底線：已經蓄力就直接跳，不然先停住
       cmd.jump = false;
       if (me.jumpHold === 0) { cmd.move = { x: s * 0.3, z: 0 }; cmd.sprint = false; }
@@ -273,7 +275,7 @@ export function brainCommand(brain, m) {
     // 對方持球：網前的人準備攔網，其他人回站位
     const front = teamOf(m, me.team).reduce((a, b) => (Math.abs(a.pos.x) < Math.abs(b.pos.x) ? a : b));
     const opp = teamOf(m, 1 - me.team);
-    const threat = m.size > 1 && front.id === me.id && brain.willBlock && m.rally.touches >= 2 && Math.abs(ball.pos.x) < 4.5;
+    const threat = m.size > 1 && front.id === me.id && brain.willBlock && m.rally.touches >= 2 && Math.abs(ball.pos.x) < 4.5 * k;
     if (!me.onGround) {
       brain.blocking = true;
       cmd.diveHeld = true;
@@ -282,10 +284,10 @@ export function brainCommand(brain, m) {
       return cmd;
     }
     if (threat && !m.rally.serveInFlight) {
-      const attacker = opp.find((p) => !p.onGround && Math.abs(p.pos.x) < 4);
+      const attacker = opp.find((p) => !p.onGround && Math.abs(p.pos.x) < 4 * k);
       const spot = { x: s * 0.4, z: 0 };
       // 猜對方打斜線還是直線，站在那條球路過網的位置
-      const from = Math.max(-4, Math.min(4, ball.pos.z)), to = (brain.guessCross ? -1 : 1) * (Math.sign(from) || 1) * 2.8;
+      const from = Math.max(-4 * k, Math.min(4 * k, ball.pos.z)), to = (brain.guessCross ? -1 : 1) * (Math.sign(from) || 1) * 2.8 * k;
       spot.z = from + (to - from) * 0.3;
       const d = moveToward(cmd, me, spot, 0.3);
       // 先把跳躍蓄好，對方跳起來快到最高點才放開
@@ -316,7 +318,7 @@ export function brainCommand(brain, m) {
   const who = responsible(m, me.team, n, last, land ?? ball.pos);
   if (!who || who.id !== me.id) {
     // 第二球時先退到助跑的位置，等舉球
-    moveToward(cmd, me, n === 2 && m.size > 1 ? { x: s * 4, z: home.z } : home);
+    moveToward(cmd, me, n === 2 && m.size > 1 ? { x: s * 4 * k, z: home.z } : home);
     // 要扣的人在隊友舉球之前就先按著蓄力（蓄滿要 0.74 秒，等舉出來才按會來不及）：舉球還要幾秒＋球飛過來的時間
     if (n === 2 && m.size > 1 && plans.get(m)?.touchNo === m.touchNo && plans.get(m).id === me.id) {
       const up = predictAtHeight(ball, SET_HEIGHT), hold = brain.bam && me.stamina >= BAM_STAMINA ? BAM_HOLD : JUMP_CHARGE_TIME + 0.35;
@@ -343,7 +345,7 @@ export function brainCommand(brain, m) {
       const call = shout && m.time - shout.time < 4 ? shout.shout : 0; // 6 快球、7 舉高
       brain.setLevel = call === 6 ? 0.55 : call === 7 ? 0 : 0.12 * m.rng();
       const e = level.aimError * 0.35;
-      brain.aim = { x: s * (1.7 + (m.rng() - 0.5) * e), z: Math.max(-3.4, Math.min(3.4, hitter.pos.z * 0.9 + (m.rng() - 0.5) * 2 * e)) };
+      brain.aim = { x: s * (1.7 + (m.rng() - 0.5) * e), z: Math.max(-3.4 * k, Math.min(3.4 * k, hitter.pos.z * 0.9 + (m.rng() - 0.5) * 2 * e)) };
     }
   }
   cmd.aim = brain.aim;
@@ -374,15 +376,19 @@ export function brainCommand(brain, m) {
   cmd.hitHeld = true;
   // 跑不到就魚躍
   const gap = d - 0.85 - SPRINT_SPEED * at.t;
-  if (brain.willDive && gap > 0 && at.t < 0.35 && d < 3 && me.stamina >= DIVE_COST) cmd.dive = true;
+  if (brain.willDive && gap > 0 && at.t < 0.35 && d < 3 && me.stamina >= DIVE_COST) {
+    // 撲完會停在離網多遠：會撞網就不撲
+    const to = diveTarget(me, ball) ?? at, toNet = (me.pos.x - to.x) * s / (distXZ(me.pos, to) || 1);
+    cmd.dive = Math.abs(me.pos.x) - diveSlide(DIVE_TIME) * Math.max(0, toNet) > DIVE_NET + 0.1;
+  }
   return cmd;
 }
 
 /** 接發球的站位：後場左右平均分開 */
 function receivePosition(m, me, s) {
   const order = teamOf(m, me.team).map((p) => p.id);
-  const gap = m.size === 2 ? 4.2 : 2.9;
-  return { x: s * 6.2, z: -s * (order.indexOf(me.id) - (m.size - 1) / 2) * gap };
+  const { k } = m.court, gap = (m.size === 2 ? 4.2 : 2.9) * k;
+  return { x: s * 6.2 * k, z: -s * (order.indexOf(me.id) - (m.size - 1) / 2) * gap };
 }
 
 /** 舉給誰：真人喊球優先，其次是離網前近、不是自己的人 */
@@ -392,5 +398,3 @@ function pickHitter(m, me) {
   const called = mates.find((p) => [3, 6, 7].includes(m.calls[p.id]?.shout) && m.time - m.calls[p.id].time < 4);
   return called ?? mates.reduce((a, b) => (Math.abs(b.pos.z) + m.rng() > Math.abs(a.pos.z) + m.rng() ? b : a));
 }
-
-export { COURT_HALF_LEN, COURT_HALF_WID };

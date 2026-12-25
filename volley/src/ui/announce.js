@@ -1,5 +1,5 @@
 // 比賽事件 → 畫面上要喊什麼（純函式）。回傳的是 text.js 的代號
-import { COURT_HALF_LEN, COURT_HALF_WID, BALL_RADIUS } from '../sim/constants.js';
+import { FULL_COURT, BALL_RADIUS } from '../sim/constants.js';
 import { setTarget, setsToWin } from '../sim/rules.js';
 
 /**
@@ -16,9 +16,9 @@ export function creditPoint(m, { team, serverId }) {
 }
 
 /** 球是不是壓在線上（界內但碰到邊線或底線） */
-export function onLine(x, z) {
-  const dx = Math.abs(Math.abs(x) - COURT_HALF_LEN), dz = Math.abs(Math.abs(z) - COURT_HALF_WID);
-  return Math.abs(x) <= COURT_HALF_LEN + BALL_RADIUS && Math.abs(z) <= COURT_HALF_WID + BALL_RADIUS && Math.min(dx, dz) <= BALL_RADIUS;
+export function onLine(x, z, court = FULL_COURT) {
+  const dx = Math.abs(Math.abs(x) - court.len), dz = Math.abs(Math.abs(z) - court.wid);
+  return Math.abs(x) <= court.len + BALL_RADIUS && Math.abs(z) <= court.wid + BALL_RADIUS && Math.min(dx, dz) <= BALL_RADIUS;
 }
 
 /** 現在是不是局點或賽末點。@returns {{team, kind:'set'|'match'}|null} */

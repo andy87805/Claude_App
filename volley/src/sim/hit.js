@@ -1,6 +1,6 @@
 // 擊球：碰不碰得到球、各種擊球的球路。球路完全由操作決定，沒有隨機誤差
 import {
-  GRAVITY, BALL_RADIUS, NET_HEIGHT, REACH, DIVE_LIE, DIVE_FALL, HEAD_TOP, COURT_HALF_LEN,
+  GRAVITY, BALL_RADIUS, NET_HEIGHT, REACH, DIVE_LIE, DIVE_FALL, HEAD_TOP, FULL_COURT,
   RECEIVE_APEX, DIVE_APEX, SET_POINT, SET_TIME, HIT_SPEED, RUN_POWER, TOPSPIN_POWER, SPRINT_SPEED,
   FLOAT_SPEED, CURVE, CURVE_TIGHT, TOSS_SPEED, TOSS_RUN, TOSS_UP, SERVE_ZONE,
 } from './constants.js';
@@ -152,7 +152,7 @@ export function tossVelocity(from, aim, charge) {
 }
 
 /** 發球區：底線後面 */
-export const inServeZone = ({ pos }) => Math.abs(pos.x) >= COURT_HALF_LEN && Math.abs(pos.x) <= COURT_HALF_LEN + SERVE_ZONE.x && Math.abs(pos.z) <= SERVE_ZONE.z;
+export const inServeZone = ({ pos }, court = FULL_COURT) => Math.abs(pos.x) >= court.len && Math.abs(pos.x) <= court.len + SERVE_ZONE.x && Math.abs(pos.z) <= court.wid + SERVE_ZONE.side;
 
 /**
  * 攔網結果。offset 球離雙手中心多遠（0~1）、aligned 雙手朝向與來球的吻合度（0~1）、fresh 舉手的時機（0~1）

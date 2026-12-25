@@ -119,7 +119,7 @@ export function createHud(root, settings) {
         hitDial(g.hit ? g.hit.level : null, g.hit?.kind ?? '', p.x + reach + (g.jump ? 62 : 0), p.y);
         if (cross) {
           place(cross, at.pointer);
-          set('cross', settings.color === 'auto' ? ZONE_COLOR[at.aim ? aimZone(at.aim, me.team) : 'out'] : settings.color, (c) => cross.style.setProperty('--c', c));
+          set('cross', settings.color === 'auto' ? ZONE_COLOR[at.aim ? aimZone(at.aim, me.team, m.court) : 'out'] : settings.color, (c) => cross.style.setProperty('--c', c));
         }
         if (settings.hints) {
           const rows = hintRows(m, me);
@@ -159,7 +159,7 @@ export function createHud(root, settings) {
         inout.textContent = t(e.in ? 'in' : 'out');
         inout.className = `inout ${e.in ? 'in' : 'out'}`;
         show('inout', 1.6);
-        if (e.in && onLine(e.x, e.z) && !m.config.free) headline(t('onTheLine'), sideOf(e.x < 0 ? 1 : 0, home).color);
+        if (e.in && onLine(e.x, e.z, m.court) && !m.config.free) headline(t('onTheLine'), sideOf(e.x < 0 ? 1 : 0, home).color);
       }
       if (e.type === 'serve-ready') {
         const s = scoreSituation(m.score);

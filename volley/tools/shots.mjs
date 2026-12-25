@@ -16,8 +16,8 @@ const SHOTS = {
   play: { query: 'quickstart', run: 2.2 },
   free: { query: 'free', run: 1.2 },
   ...Object.fromEntries(STAGES.map(({ id }) => [`stage-${id}`, { query: `demo&mode=3v3&stage=${id}`, run: 1, hold: { pos: { x: -10.5, y: 3.4, z: 1.5 }, look: { x: 0, y: 1, z: 0 }, fov: 62 } }])),
-  serve: { query: 'quickstart', run: 1.3, hold: { pos: { x: -8.8, y: 1.2, z: 2.3 }, look: { x: -10.5, y: 0.8, z: 0 }, fov: 42 } },
-  faces: { query: 'quickstart', run: 1, hold: { pos: { x: -8.2, y: 1.2, z: 0.9 }, look: { x: -10.6, y: 1.0, z: 0 }, fov: 30 } },
+  serve: { query: 'quickstart', run: 1.3, hold: { pos: { x: -5.4, y: 1.2, z: 3.2 }, look: { x: -7, y: 0.8, z: 1.2 }, fov: 42 } },
+  faces: { query: 'quickstart', run: 1, hold: { pos: { x: -4.6, y: 1.2, z: 2.1 }, look: { x: -6.9, y: 1.0, z: 1.2 }, fov: 30 } },
   spike: { query: 'demo&mode=3v3', until: 'spike', hold: null },
   // 直接擺出關鍵瞬間（真人球員 t0p0）
   jump: { query: 'quickstart', stage: { me: { x: -1.6, y: 1.2, z: 0.3 }, ball: { x: -1.4, y: 2.85, z: 0.35 }, possession: 0, hit: true }, frames: 6 },

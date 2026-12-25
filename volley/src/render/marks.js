@@ -1,7 +1,7 @@
 // 比賽中的標記：腳下圈與體力、球的正下方、準星、落點、球上的準星、發球區、拋球預覽
 import * as THREE from 'three';
 import { abs, atan, float, fract, length, max, min, mix, smoothstep, step, uniform, uv, vec2, vec3, vec4, positionLocal, time } from 'three/tsl';
-import { COURT_HALF_WID, SERVE_ZONE, STAMINA_LOW, STAMINA_MAX, BAM_STAMINA } from '../sim/constants.js';
+import { SERVE_ZONE, STAMINA_LOW, STAMINA_MAX, BAM_STAMINA } from '../sim/constants.js';
 import { rgb } from './stages/kit.js';
 
 /** 圖層疊加：每一層是 [顏色, 不透明度]，後面的蓋在前面上 */
@@ -108,12 +108,12 @@ export function createMarks(scene) {
   ), false);
 
   // ── 發球區 ──
-  const zoneBad = uniform(0), W = SERVE_ZONE.z * 2, D = SERVE_ZONE.x;
+  const zoneBad = uniform(0), W = uniform(12), D = SERVE_ZONE.x; // 寬度跟著場地
   const pz = uv().sub(0.5).mul(vec2(W, D)), rad = 0.55;
-  const edge = length(max(abs(pz).sub(vec2(W / 2 - rad - 0.05, D / 2 - rad - 0.05)), 0)).sub(rad);
+  const edge = length(max(abs(pz).sub(vec2(W.div(2).sub(rad + 0.05), D / 2 - rad - 0.05)), 0)).sub(rad);
   const zoneCol = mix(rgb('#7df58c'), rgb('#ff5a4e'), zoneBad);
   const glow = smoothstep(-0.55, 0, edge).mul(step(edge, 0)).mul(0.35).mul(time.mul(3).sin().mul(0.2).add(0.8));
-  const zone = mark(W, D, 0.011, layers([zoneCol, step(edge, 0).mul(0.14).add(glow)], [zoneCol, float(1).sub(smoothstep(0.03, 0.045, abs(edge)))]));
+  const zone = mark(1, D, 0.011, layers([zoneCol, step(edge, 0).mul(0.14).add(glow)], [zoneCol, float(1).sub(smoothstep(0.03, 0.045, abs(edge)))]));
   zone.rotation.y = Math.PI / 2;
 
   // ── 拋球預覽：橘紅圓點＋落點圈 ──
@@ -132,6 +132,7 @@ export function createMarks(scene) {
     foot, under, aim, land, drop, reticle, zone, dots, dotsLand,
     all: [foot, under, aim, land, drop, reticle, zone, dotsBack, dots, dotsLand],
     set aimColor(c) { aimColor.value.set(c); },
+    set zoneWide(w) { W.value = zone.scale.x = w; },
     set zoneBad(v) { zoneBad.value = v ? 1 : 0; },
     /** 腳下的圈。朝向以鏡頭的左右、上下表示 */
     placeFoot(pos, facing, camYaw, level) {

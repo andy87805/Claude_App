@@ -5,7 +5,7 @@ import {
   sin, smoothstep, step, texture, time, uniform, vec2, vec3, vec4, fract,
 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { COURT_HALF_LEN, COURT_HALF_WID, ATTACK_LINE } from '../../sim/constants.js';
+import { FULL_COURT } from '../../sim/constants.js';
 
 export const FONT = '"Arial Rounded MT Bold", "Noto Sans TC", "Microsoft JhengHei UI", sans-serif';
 export const rgb = (hex) => { const c = new THREE.Color(hex); return vec3(c.r, c.g, c.b); };
@@ -86,20 +86,24 @@ export function hazed(col, haze) {
   return mix(col, rgb(haze.color), smoothstep(haze.near, haze.far, d).mul(haze.max ?? 1));
 }
 
+// 場地大小：每種模式不同，換模式時只改這三個數字，不用重建地板
+const LEN = uniform(FULL_COURT.len), WID = uniform(FULL_COURT.wid), ATTACK = uniform(FULL_COURT.attack);
+export function setCourtLines({ len, wid, attack }) { LEN.value = len; WID.value = wid; ATTACK.value = attack; }
+
 /** 場地的線。@returns {inside, line} 節點；extend 為兩側與底線外的虛線 */
 export function courtLines(extend = true, half = 0.03) {
   const p = positionWorld.xz, ax = abs(p.x), az = abs(p.y);
   const near = (d, w = half) => float(1).sub(smoothstep(w, w + 0.014, abs(d)));
-  const inX = step(ax, COURT_HALF_LEN + half), inZ = step(az, COURT_HALF_WID + half);
-  const frame = max(near(ax.sub(COURT_HALF_LEN)).mul(inZ), near(az.sub(COURT_HALF_WID)).mul(inX));
-  const cross = max(near(p.x), near(ax.sub(ATTACK_LINE))).mul(inZ);
+  const inX = step(ax, LEN.add(half)), inZ = step(az, WID.add(half));
+  const frame = max(near(ax.sub(LEN)).mul(inZ), near(az.sub(WID)).mul(inX));
+  const cross = max(near(p.x), near(ax.sub(ATTACK))).mul(inZ);
   let line = max(frame, cross);
   if (extend) {
-    const dashZ = near(ax.sub(ATTACK_LINE)).mul(step(COURT_HALF_WID, az)).mul(step(az, COURT_HALF_WID + 2)).mul(step(0.42, fract(az.sub(COURT_HALF_WID).div(0.4))));
-    const dashX = near(az.sub(COURT_HALF_WID)).mul(step(COURT_HALF_LEN, ax)).mul(step(ax, COURT_HALF_LEN + 2.8)).mul(step(0.42, fract(ax.sub(COURT_HALF_LEN).div(0.4))));
+    const dashZ = near(ax.sub(ATTACK)).mul(step(WID, az)).mul(step(az, WID.add(2))).mul(step(0.42, fract(az.sub(WID).div(0.4))));
+    const dashX = near(az.sub(WID)).mul(step(LEN, ax)).mul(step(ax, LEN.add(2.8))).mul(step(0.42, fract(ax.sub(LEN).div(0.4))));
     line = max(line, max(dashZ, dashX));
   }
-  return { inside: step(ax, COURT_HALF_LEN).mul(step(az, COURT_HALF_WID)), line };
+  return { inside: step(ax, LEN).mul(step(az, WID)), line };
 }
 
 export function floorMesh(sizeX, sizeZ, colorNode) {
