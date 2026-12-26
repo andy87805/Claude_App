@@ -1,18 +1,19 @@
 // 鍵盤＋滑鼠 → Command
-// WASD 移動、Ctrl 或連按兩下衝刺、Shift 面向準星側移、空白鍵蓄力跳、
-// 左鍵接球／蓄力扣球、E 舉球、右鍵魚躍／攔網、R 重新拿球、C 換鏡頭、滾輪縮放、1–9 快速語音
+// 哪個鍵做什麼看 options.keys（bindings.js，玩家可以改）；滾輪固定是縮放
 import * as THREE from 'three';
 import { emptyCommand } from '../sim/player.js';
 import { moveAxes, isStrafe, createSprint, shoutOf } from './keys.js';
+import { DEFAULT_KEYS, has, isDown } from './bindings.js';
 
 const EDGES = () => ({ hit: false, set: false, dive: false, call: false, shout: 0 });
 
-/** @param onView {cycle(), zoom(step)} 鏡頭操作 */
-export function createInput(canvas, onView = {}, options = undefined) {
-  const codes = new Set();
+/** @param onView {cycle(), zoom(step)} 鏡頭操作 @param options 玩家設定（keys、doubleTap、sprintToggle） */
+export function createInput(canvas, onView = {}, options = {}) {
+  const codes = new Set(); // 正按著的鍵，滑鼠鍵也算
+  const keys = () => options.keys ?? DEFAULT_KEYS;
   const sprint = createSprint(undefined, options);
   let edges = EDGES();
-  let left = false, right = false;
+  let enabled = true; // 暫停時關掉，方向鍵與 Tab 才能操作設定面板
   const pointer = { x: innerWidth / 2, y: innerHeight * 0.4 };
   const ndc = new THREE.Vector2(0, 0.2);
   const ray = new THREE.Raycaster();
@@ -25,7 +26,6 @@ export function createInput(canvas, onView = {}, options = undefined) {
 
   const release = () => {
     codes.clear(); sprint.reset();
-    left = right = false;
     edges = EDGES();
   };
   const track = (e) => {
@@ -33,26 +33,32 @@ export function createInput(canvas, onView = {}, options = undefined) {
     pointer.x = e.clientX; pointer.y = e.clientY;
     ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
   };
+  /** 按下一個鍵（鍵盤或滑鼠都走這裡，所以滑鼠鍵也能衝刺、跳躍） */
+  const press = (code, time) => {
+    const k = keys();
+    sprint.press(code, time);
+    if (has(k, 'hit', code)) edges.hit = true;
+    if (has(k, 'dive', code)) edges.dive = true;
+    if (has(k, 'set', code)) edges.set = true;
+    if (has(k, 'reset', code)) edges.call = true;
+    if (has(k, 'camera', code)) onView.cycle?.();
+    edges.shout = shoutOf(code, k) || edges.shout;
+    codes.add(code);
+  };
   on(window, 'keydown', (e) => {
-    // 遊戲用到 Ctrl：擋掉 Ctrl+S、Ctrl+D 這類瀏覽器快速鍵（Ctrl+W 只有 exe 的全螢幕擋得住，所以另有連按衝刺）
-    if (e.code === 'Space' || e.code.startsWith('Arrow') || (e.ctrlKey && /^Key[ASDECR]$|^Digit/.test(e.code))) e.preventDefault();
-    if (!e.repeat) {
-      sprint.press(e.code, e.timeStamp / 1000);
-      if (e.code === 'KeyE') edges.set = true;
-      if (e.code === 'KeyR') edges.call = true;
-      if (e.code === 'KeyC') onView.cycle?.();
-      edges.shout = shoutOf(e.code) || edges.shout;
-    }
-    codes.add(e.code);
+    if (!enabled) return;
+    if (e.code !== 'F12') e.preventDefault(); // 比賽中按鍵都是遊戲的，不讓瀏覽器拿去當快速鍵
+    if (!e.repeat) press(e.code, e.timeStamp / 1000);
   });
   on(window, 'keyup', (e) => codes.delete(e.code));
   on(window, 'mousemove', track);
   on(canvas, 'mousedown', (e) => {
+    if (!enabled) return;
     track(e);
-    if (e.button === 0) { left = true; edges.hit = true; }
-    if (e.button === 2) { right = true; edges.dive = true; }
+    if (e.button) e.preventDefault(); // 中鍵的自動捲動、側鍵的上一頁
+    press(`Mouse${e.button}`, e.timeStamp / 1000);
   });
-  on(window, 'mouseup', (e) => { if (e.button === 0) left = false; if (e.button === 2) right = false; });
+  on(window, 'mouseup', (e) => { if (e.button > 2) e.preventDefault(); codes.delete(`Mouse${e.button}`); });
   on(canvas, 'contextmenu', (e) => e.preventDefault());
   on(canvas, 'wheel', (e) => { onView.zoom?.(Math.sign(e.deltaY)); e.preventDefault(); }, { passive: false });
   on(window, 'blur', release);
@@ -74,18 +80,19 @@ export function createInput(canvas, onView = {}, options = undefined) {
         lastAim.x = THREE.MathUtils.clamp(hitPoint.x, -14, 14);
         lastAim.z = THREE.MathUtils.clamp(hitPoint.z, -9, 9);
       }
-      const a = moveAxes(codes);
+      const k = keys(), a = moveAxes(codes, k);
       const mx = forward.x * a.forward - forward.z * a.right, mz = forward.z * a.forward + forward.x * a.right;
       const l = Math.hypot(mx, mz);
       if (l > 0) cmd.move = { x: mx / l, z: mz / l };
       Object.assign(cmd, edges, {
-        sprint: sprint.active(codes), strafe: isStrafe(codes), jump: codes.has('Space'),
-        hitHeld: left, setHeld: codes.has('KeyE'), diveHeld: right, aim: { ...lastAim },
+        sprint: sprint.active(codes), strafe: isStrafe(codes, k), jump: isDown(k, 'jump', codes),
+        hitHeld: isDown(k, 'hit', codes), setHeld: isDown(k, 'set', codes), diveHeld: isDown(k, 'dive', codes), aim: { ...lastAim },
       });
       edges = EDGES();
       return cmd;
     },
     release,
+    enable(on) { enabled = on; release(); },
     dispose() { off.abort(); },
   };
 }

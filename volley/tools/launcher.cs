@@ -1,4 +1,5 @@
-// AozoraVolley.exe：遊戲檔案全部包在裡面，用獨立視窗開啟，並強制使用獨立顯示卡。
+// AozoraVolley.exe：遊戲檔案全部包在裡面，用自己的視窗開啟（畫面由 Windows 內建的 WebView2 畫），並強制使用獨立顯示卡。
+// 視窗與按鍵的部分在 window.cs；沒有 WebView2 的電腦才退回用 Edge／Chrome 的視窗。
 // 用 Windows 內建的編譯器就能編：tools/build-exe.ps1（所以只用 C# 5 的語法）
 using System;
 using System.Collections.Generic;
@@ -14,7 +15,7 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("青空排球")]
 [assembly: AssemblyProduct("AOZORA VOLLEY")]
-[assembly: AssemblyVersion("2.1.0.0")]
+[assembly: AssemblyVersion("2.2.0.0")]
 
 static class Launcher {
   static readonly Dictionary<string, byte[]> Files = new Dictionary<string, byte[]>();
@@ -26,10 +27,20 @@ static class Launcher {
 
   [STAThread]
   static int Main(string[] args) {
+    AppDomain.CurrentDomain.AssemblyResolve += (o, e) => {
+      byte[] dll = Resource(new AssemblyName(e.Name).Name + ".dll");
+      return dll == null ? null : Assembly.Load(dll);
+    };
     bool first;
     using (new Mutex(true, "AozoraVolley", out first)) {
       if (!first) { Tell("遊戲已經開著了。"); return 1; }
       try { return Run(args); } catch (Exception e) { Tell("遊戲啟動失敗：\n" + e.Message); return 1; }
+    }
+  }
+  static byte[] Resource(string name) {
+    using (var from = Assembly.GetExecutingAssembly().GetManifestResourceStream(name)) {
+      if (from == null) return null;
+      using (var to = new MemoryStream()) { from.CopyTo(to); return to.ToArray(); }
     }
   }
   static void Tell(string text) { MessageBox.Show(text, "青空排球", MessageBoxButtons.OK, MessageBoxIcon.Information); }
@@ -51,15 +62,33 @@ static class Launcher {
     var loop = new Thread(() => Serve(server)) { IsBackground = true };
     loop.Start();
 
-    string exe = Find("msedge.exe") ?? Find("chrome.exe"), url = "http://localhost:" + port + "/?app";
-    if (exe == null) { Tell("需要 Microsoft Edge 或 Google Chrome 才能執行。"); return 1; }
-    string profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AozoraVolley");
+    string url = "http://localhost:" + port + "/?app", profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AozoraVolley");
+    if (GameWindow.Ready(profile, Resource("WebView2Loader.dll"))) {
+      string mine = Path.Combine(profile, "EBWebView");
+      KeepRecords(Path.Combine(profile, "Default"), Path.Combine(mine, "Default"));
+      DropOldShaders(mine);
+      int code = GameWindow.Play(url, profile, args);
+      server.Close();
+      return code;
+    }
+    string exe = Find("msedge.exe") ?? Find("chrome.exe");
+    if (exe == null) { Tell("需要 WebView2、Microsoft Edge 或 Google Chrome 才能執行。"); return 1; }
     DropOldShaders(profile);
     // 自己一份設定檔：平常開著的瀏覽器不受影響，下面的參數也才會生效
     browser = Process.Start(new ProcessStartInfo(exe, "--app=" + url + " --user-data-dir=\"" + profile + "\" --force_high_performance_gpu --start-maximized --no-first-run --no-default-browser-check --disable-background-mode --autoplay-policy=no-user-gesture-required " + string.Join(" ", args)) { UseShellExecute = false });
     browser.WaitForExit();
     server.Close();
     return 0;
+  }
+
+  // 舊版用 Edge 的視窗，紀錄與設定存在那邊；第一次改用自己的視窗時搬過來
+  static void KeepRecords(string old, string now) {
+    try {
+      string from = Path.Combine(old, "Local Storage", "leveldb"), to = Path.Combine(now, "Local Storage", "leveldb");
+      if (Directory.Exists(now) || !Directory.Exists(from)) return;
+      Directory.CreateDirectory(to);
+      foreach (var f in Directory.GetFiles(from)) if (Path.GetFileName(f) != "LOCK") File.Copy(f, Path.Combine(to, Path.GetFileName(f)), true);
+    } catch (IOException) { } catch (UnauthorizedAccessException) { } // 搬不過來就從頭記，不影響遊戲
   }
 
   // 瀏覽器一次只讀得進固定大小的著色器快取。舊版遊戲留下的會佔掉位置，新版的就每次開都要重新編譯（多等 7 秒），所以換版本時清掉
@@ -104,6 +133,7 @@ static class Launcher {
     res.Close();
   }
   static void Quit() {
+    if (browser == null) return;
     Thread.Sleep(150);
     browser.Refresh();
     if (!browser.CloseMainWindow() || !browser.WaitForExit(4000)) browser.Kill();

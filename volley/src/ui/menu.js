@@ -4,11 +4,13 @@ import { STAGES } from '../data/stages.js';
 import { sideOf, homeTeam } from '../data/sides.js';
 import { QUALITY } from '../render/quality.js';
 import { DEFAULTS } from '../settings.js';
+import { DEFAULT_KEYS, rebind, bindable, keyName, mainKey } from '../input/bindings.js';
+import { shoutText } from '../input/keys.js';
 import { loadStats } from '../stats.js';
 import { h, button, picture } from './dom.js';
 import { icon, crosshair, keycap } from './icons.js';
 import { OPTIONS, loadChoice, saveChoice, validCharacter } from './choice.js';
-import { t, LANGS } from './text.js';
+import { t, LANGS, getLang } from './text.js';
 
 function chips(items, current, onPick, cls = '') {
   const group = h('div', `chips ${cls}`);
@@ -40,6 +42,60 @@ function toggle(label, value, onChange) {
 }
 const percent = (v) => `${Math.round(v * 100)}%`;
 
+// 按鍵設定分成三組：[動作, 文字代號, 說明代號]
+const KEY_GROUPS = [
+  ['keysMove', [['forward', 'kForward', 'kForwardSub'], ['back', 'kBack', 'kBackSub'], ['left', 'kLeft', 'kCurveSub'], ['right', 'kRight', 'kCurveSub'], ['sprint', 'kSprint'], ['strafe', 'kStrafe', 'kStrafeSub'], ['jump', 'kJump', 'kJumpSub']]],
+  ['keysBall', [['hit', 'kHit', 'kHitSub'], ['set', 'kSet', 'kSetSub'], ['dive', 'kDiveBlock', 'kDiveBlockSub'], ['reset', 'kReset'], ['camera', 'kCamera']]],
+  ['keysTalk', Array.from({ length: 9 }, (_, i) => [`shout${i + 1}`])],
+];
+let stopCapture = null; // 正在等玩家按鍵的那一格；換頁或關掉面板時要取消
+
+/** 按鍵設定頁。點一格再按想要的鍵；Esc 取消、Backspace 清空 */
+function keysPage(app, redraw) {
+  const keys = () => app.settings.keys, note = h('p', 'key-note', t('keysHelp'));
+  function capture(cell, action, slot) {
+    stopCapture?.();
+    const off = new AbortController(), opt = { capture: true, signal: off.signal };
+    const stop = () => { off.abort(); stopCapture = null; cell.classList.remove('wait'); cell.replaceChildren(label(keys()[action][slot])); };
+    const eat = (e) => { e.preventDefault(); e.stopImmediatePropagation(); };
+    const pick = (code) => {
+      if (code !== null && !bindable(code)) { note.textContent = t('keysFixed'); note.classList.add('warn'); return; }
+      stop();
+      app.set('keys', rebind(keys(), action, slot, code));
+      redraw();
+    };
+    stopCapture = stop;
+    cell.classList.add('wait');
+    cell.textContent = t('keysPress');
+    window.addEventListener('keydown', (e) => { eat(e); if (e.repeat) return; if (e.code === 'Escape') stop(); else pick(e.code === 'Backspace' ? null : e.code); }, opt);
+    window.addEventListener('mousedown', (e) => {
+      eat(e);
+      // 這一下已經當成按鍵用掉了，後面跟著的 click、右鍵選單、上一頁都不要再發生
+      const quiet = new AbortController(), once = { capture: true, signal: quiet.signal };
+      window.addEventListener('mouseup', () => setTimeout(() => quiet.abort(), 60), once); // 要排在 eat 前面，不然輪不到它
+      for (const type of ['click', 'auxclick', 'contextmenu', 'mouseup']) window.addEventListener(type, eat, once);
+      pick(`Mouse${e.button}`);
+    }, opt);
+    window.addEventListener('blur', stop, { signal: off.signal });
+  }
+  const label = (code) => (code ? keyName(code, getLang()) : '—');
+  const cell = (action, slot) => {
+    const b = button('', 'key', () => capture(b, action, slot));
+    b.append(label(keys()[action][slot]));
+    b.classList.toggle('missing', !mainKey(keys(), action));
+    b.dataset.key = `${action}-${slot}`;
+    return b;
+  };
+  const line = ([action, name, sub]) => row(name ? t(name) : shoutText(Number(action.slice(5))), sub ? t(sub) : '', h('div', 'key-pair', cell(action, 0), cell(action, 1)));
+  const reset = button(t('keysReset'), 'pill dark', () => { app.click(); stopCapture?.(); app.set('keys', DEFAULT_KEYS); redraw(); });
+  return [
+    h('div', 'key-top', note, reset),
+    ...KEY_GROUPS.flatMap(([title, list]) => [h('h3', '', t(title)), ...list.map(line)]),
+    h('h3', '', t('keysFixedTitle')),
+    ...[['kPause', 'Esc'], ['kFull', 'F11'], ['fps', 'F3']].map(([k, key]) => row(t(k), '', h('div', 'caps', keycap(key)))), row(t('kZoom'), '', h('div', 'caps', t('wheel'))),
+  ];
+}
+
 /** 設定面板（選單與暫停共用）。@param close 有給就在底下放「返回」 */
 function settingsPanel(app, close, first = 'gameplay') {
   const s = app.settings, body = h('div', 'panel-body'), tabs = h('div', 'tabs');
@@ -59,9 +115,9 @@ function settingsPanel(app, close, first = 'gameplay') {
     cameras: () => [
       row(t('camera'), '', chips(['dynamic', 'action', 'broadcast', 'static'].map((k) => [k, t(k)]), s.camera, (v) => { app.click(); app.set('camera', v); })),
       row(t('fov'), '', slider(t('fov'), s.fov, [50, 90, 1], (v) => `${v}°`, (v) => app.set('fov', v))), row(t('shake'), t('shakeSub'), sw('shake'))],
-    controls: () => [...[['kMove', ['W', 'A', 'S', 'D']], ['kSprint', ['ctrl']], ['kStrafe', ['shift']], ['kJump', ['space']], ['kTouch', ['mouse-l']], ['kSpike', ['mouse-l']], ['kSet', ['E']], ['kDive', ['mouse-r']], ['kBlock', ['mouse-r']],
-      ['kToss', ['mouse-l']], ['kReset', ['R']], ['kTop', ['W', 'S']], ['kCurve', ['A', 'D']], ['kTalk', ['1-9']], ['kCamera', ['C']], ['kPause', ['Esc']]].map(([k, keys]) => row(t(k), '', h('div', 'caps', ...keys.map(keycap))))],
+    controls: () => keysPage(app, () => { const y = body.scrollTop; open('controls'); body.scrollTop = y; }),
     system: () => [
+      row(t('display'), t('displaySub'), chips(app.displayModes.map((k) => [k, t(`d_${k}`)]), app.displayModes.includes(s.display) ? s.display : 'fullscreen', (v) => { app.click(); app.set('display', v); })),
       row(t('quality'), '', chips(Object.keys(QUALITY).map((k) => [k, t(k)]), s.quality, (v) => app.setQuality(v))),
       row(t('fps'), t('fpsSub'), sw('fps')),
       row(t('volume'), '', slider(t('volume'), s.volume, [0, 1, 0.01], percent, (v) => app.set('volume', v))),
@@ -69,10 +125,11 @@ function settingsPanel(app, close, first = 'gameplay') {
   };
   const TITLE = { system: 'video' };
   let now = first;
-  const open = (k) => { now = k; for (const c of tabs.children) c.setAttribute('aria-pressed', String(c.dataset.k === k)); body.replaceChildren(...PAGES[k]()); body.scrollTop = 0; };
+  const open = (k) => { stopCapture?.(); now = k; for (const c of tabs.children) c.setAttribute('aria-pressed', String(c.dataset.k === k)); body.replaceChildren(...PAGES[k]()); body.scrollTop = 0; };
   for (const k of Object.keys(PAGES)) { const b = button(t(TITLE[k] ?? k), 'tab', () => { app.click(); open(k); }); b.dataset.k = k; tabs.append(b); }
   open(first);
-  const reset = button(t('resetAll'), 'pill red', () => { app.click(); const keep = { quality: s.quality, lang: s.lang, stage: s.stage }; for (const [k, v] of Object.entries({ ...DEFAULTS, ...keep })) app.set(k, v); open(now); });
+  app.refreshSettings = () => { if (body.isConnected) open(now); };
+  const reset = button(t('resetAll'), 'pill red', () => { app.click(); const keep = { quality: s.quality, lang: s.lang, stage: s.stage, display: s.display }; for (const [k, v] of Object.entries({ ...DEFAULTS, ...keep })) app.set(k, v); open(now); });
   return h('section', 'panel settings', h('header', '', icon('gear'), h('h2', '', t('settings')), reset), tabs, body, h('footer', '', close ? button(`‹ ${t('back')}`, 'back', close) : null));
 }
 
@@ -175,7 +232,7 @@ export function showResult(root, m, app) {
 /** 暫停畫面：回傳 'resume' 或 'menu'；再按一次 Esc 也是繼續 */
 export function showPause(root, app) {
   return new Promise((resolve) => {
-    const done = (v) => { window.removeEventListener('keydown', onKey); app.click(); panel.remove(); resolve(v); };
+    const done = (v) => { stopCapture?.(); window.removeEventListener('keydown', onKey); app.click(); panel.remove(); resolve(v); };
     const onKey = (e) => { if (e.code === 'Escape' && !e.repeat) done('resume'); };
     const panel = h('div', 'screen pause');
     const draw = () => panel.replaceChildren(settingsPanel(app, null), h('div', 'buttons', button(t('menu'), 'pill dark', () => done('menu')), button(t('resume'), 'pill yellow primary', () => done('resume'))));

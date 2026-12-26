@@ -14,6 +14,7 @@ import { createEffects } from './render/effects.js';
 import { createPads } from './render/pads.js';
 import { createAudio } from './audio/audio.js';
 import { createInput } from './input/keyboard-mouse.js';
+import { has } from './input/bindings.js';
 import { createHud } from './ui/hud.js';
 import { createWipe, WIPE } from './ui/wipe.js';
 import { createFps } from './ui/fps.js';
@@ -40,7 +41,7 @@ const params = new URLSearchParams(location.search);
 const settings = loadSettings({ quality: params.get('quality'), stage: params.get('stage'), lang: params.get('lang') });
 const gpu = gpuName();
 const quality = params.has('quality') ? QUALITY[settings.quality] : tuned(QUALITY[settings.quality], gpu); // 網址指定的就照畫（測試用）
-const appWindow = createAppWindow(params.has('app'));
+const appWindow = createAppWindow({ exe: params.has('app'), auto: !params.has('debug'), mode: () => settings.display });
 setLang(settings.lang);
 const progress = (v, text) => {
   boot.querySelector('.bar i').style.transform = `scaleX(${v})`;
@@ -85,12 +86,13 @@ async function start() {
   const app = {
     settings, portraits: {},
     slowGpu: isIntegrated(gpu),
-    quit: appWindow.on ? () => appWindow.quit() : null,
+    quit: appWindow.quit, displayModes: appWindow.modes,
     click: () => audio.play('click', { gain: 0.5 }),
     set(k, v) {
       settings[k] = v;
       if (k === 'volume') audio.volume = v;
       if (k === 'camera') director.mode = v;
+      if (k === 'display') appWindow.show();
       saveSettings(settings);
     },
     setQuality(q) {
@@ -246,7 +248,7 @@ async function start() {
       prev = curr;
     }
     function startCut(action) { cut = { t: 0, action }; wipe.run(); audio.play('slide', { gain: 0.45, rate: 0.75 }); }
-    const skip = (e) => { if (e.code === 'Space' && !e.repeat && playback && !cut) startCut(nextPoint); };
+    const skip = (e) => { if ((e.code === 'Space' || has(settings.keys, 'jump', e.code)) && !e.repeat && playback && !cut) startCut(nextPoint); };
     window.addEventListener('keydown', skip);
     function updateCut(dt) {
       if (cut) {
@@ -394,14 +396,24 @@ async function start() {
     const s = current;
     if (paused || !s.human || s.match.phase === 'match-over' || !toMenu) return;
     paused = true;
-    s.input.release();
+    s.input.enable(false);
+    appWindow.playing(false);
     const choice = await showPause(ui, app);
-    s.input.release();
+    s.input.enable(true);
     paused = false;
-    if (choice === 'menu') toMenu?.();
+    if (choice === 'menu') toMenu?.(); else appWindow.playing(true);
   }
+  appWindow.onPause(() => pause());
+  let full = settings.display === 'window' ? 'fullscreen' : settings.display; // F11 從視窗切回來時用哪一種
   window.addEventListener('keydown', (e) => {
     if (e.code === 'Escape' && !e.repeat) pause();
+    if (e.code === 'F11' || (e.altKey && e.code === 'Enter')) {
+      e.preventDefault();
+      if (e.repeat) return;
+      if (settings.display !== 'window') full = settings.display;
+      app.set('display', settings.display === 'window' ? full : 'window');
+      app.refreshSettings?.();
+    }
     if (e.code === 'F3') { e.preventDefault(); if (!e.repeat) app.set('fps', !settings.fps); }
   });
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
@@ -460,11 +472,13 @@ async function start() {
       hud.visible(true);
       const s = enter(createSession({ ...config, firstServe: config.humanTeam }));
       const left = new Promise((resolve) => { toMenu = () => resolve('menu'); });
+      appWindow.playing(!!s.human);
       const outcome = await Promise.race([s.ended, left]);
       toMenu = null;
-      if (outcome === 'menu') { config = null; continue; }
+      if (outcome === 'menu') { appWindow.playing(false); config = null; continue; }
       if (config.free) { config = { ...config, free: false, mode: outcome }; continue; } // 踩了 1v1、2v2… 的圓圈
       await wait(2.2);
+      appWindow.playing(false);
       hud.visible(false);
       if (await showResult(ui, s.match, app) === 'menu') config = null;
     }

@@ -4,6 +4,7 @@ import { sideOf, homeTeam, HOME, AWAY } from '../data/sides.js';
 import { setTarget, setsToWin } from '../sim/rules.js';
 import { aimZone, ZONE_COLOR } from '../render/aim-zone.js';
 import { shoutText } from '../input/keys.js';
+import { mainKey, keyName } from '../input/bindings.js';
 import { scoreSituation, creditPoint, onLine, faultText } from './announce.js';
 import { gauges, hintRows } from './gauges.js';
 import { crosshair, keycap } from './icons.js';
@@ -26,6 +27,14 @@ function donut(cls) {
     if (level !== null) el.style.transform = `translate(${x}px, ${y}px)`;
     return el;
   };
+}
+
+/** 按鍵提示上要畫哪個鍵 */
+function hintKey(keys, action) {
+  if (action === 'pause') return 'Esc';
+  if (action !== 'shout') return mainKey(keys, action);
+  const all = Array.from({ length: 9 }, (_, i) => mainKey(keys, `shout${i + 1}`));
+  return all.every((c, i) => c === `Digit${i + 1}`) ? '1-9' : all[0] && `${keyName(all[0])}…`;
 }
 
 /** 重新播放一次 CSS 動畫 */
@@ -123,9 +132,9 @@ export function createHud(root, settings) {
         }
         if (settings.hints) {
           const rows = hintRows(m, me);
-          set('hints', rows.map((r) => r[0]).join() + getLang(), () => {
+          set('hints', rows.map((r) => r[0]).join() + getLang() + JSON.stringify(settings.keys), () => {
             hintEls = {};
-            hint.replaceChildren(...rows.map(([k, key]) => (hintEls[k] = h('span', '', t(k), keycap(key)))));
+            hint.replaceChildren(...rows.map(([k, action]) => (hintEls[k] = h('span', '', t(k), keycap(hintKey(settings.keys, action))))));
           });
           for (const [k, , on] of rows) set(`h${k}${shown.hints}`, on, (v) => hintEls[k].classList.toggle('dim', !v));
         }

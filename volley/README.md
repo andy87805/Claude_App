@@ -11,7 +11,7 @@
 
 遊戲是純網頁檔案，但瀏覽器不允許直接用 `file://` 開 ES 模組，所以需要一個本機小伺服器：
 
-- **Windows，單一 exe（建議）**：雙擊 `AozoraVolley.exe`。遊戲檔案都包在裡面，用獨立視窗全螢幕開啟，並強制使用獨立顯示卡；要有 Edge 或 Chrome（Windows 11 內建 Edge）。exe 不放在專案裡，用這行產生（只用 Windows 內建的編譯器，約幾秒）：
+- **Windows，單一 exe（建議）**：雙擊 `AozoraVolley.exe`。遊戲檔案都包在裡面，用自己的視窗開啟，並強制使用獨立顯示卡；畫面由 Windows 11 內建的 WebView2 畫，沒有的電腦會退回用 Edge 或 Chrome。顯示方式和按鍵攔截見〈視窗與按鍵〉。exe 不放在專案裡，用這行產生（只用 Windows 內建的編譯器，約幾秒；會用到微軟的 WebView2 元件，先找 NuGet 快取，再找 Office／OneDrive 附的，都沒有時會說明去哪裡下載）：
   ```powershell
   powershell -ExecutionPolicy Bypass -File tools\build-exe.ps1
   ```
@@ -24,9 +24,22 @@
 
 建議用最新版 Chrome 或 Edge（支援 WebGPU）。只支援電腦（鍵盤＋滑鼠）。
 
+### 視窗與按鍵
+
+settings → system → display 可以選（F11 或 Alt+Enter 在視窗和全螢幕之間切換，會記住上次的選擇）：
+
+- **全螢幕**：蓋滿整個螢幕、在最上層，切到別的程式時縮到工作列。解析度用桌面的，不會切換螢幕模式。
+- **無邊框**：一樣蓋滿，但切走時留在原地，適合雙螢幕。
+- **視窗**：有標題列，可以拉大小。
+
+用 exe 玩時，按鍵只送給遊戲：Ctrl+W、Ctrl+R、F5 這類瀏覽器快速鍵都沒有作用。比賽中另外擋掉 Win 鍵、連按 Shift 的相黏鍵，滑鼠也不會跑出畫面；Ctrl+Esc 和第一次 Alt+F4 只會暫停。一暫停或切走就全部還原。Alt+Tab 照常可以切換。
+直接用瀏覽器玩時沒辦法全部擋住：進遊戲會自動全螢幕並鎖住快速鍵，沒全螢幕時按到 Ctrl+W 會先跳確認。
+
 ## 操作
 
 操作、球的物理與鏡頭看公開遊玩影片量測（見〈手感數值〉）。畫面右下角是按鍵表，現在能用的才會亮。
+
+下表是預設按鍵，在 settings → controls 都可以改（暫停中也行）：每個動作有兩格，鍵盤和滑鼠的左、中、右、側鍵都能用；按到別的動作在用的鍵會互換。Esc、F3、F11、Win 鍵是固定的。
 
 | 動作 | 按鍵 |
 |---|---|
@@ -129,7 +142,8 @@ blender --background --factory-startup --disable-autoexec D.Mon-1.1.3-Cloudrig.b
   - 臉：D.Mon 原模型的頭（`mione_head.blend`），擺成睜眼淺笑並存下眨眼、開心、專注、難過；`mione/head_shape.py` 把鼻子、嘴與下巴的比例改成立繪的樣子。眼睛整組換掉：`mione/eye_build.py` 切掉原本的眼眶，照她 Live2D 原始圖層的輪廓做眼眶、眼白、睫毛與雙眼皮線，四種表情的眼皮也重做；虹膜是原始圖層放大輸出的 `mione_iris.png`（`mione/eye.py` 排成貼圖），反光由遊戲的材質加上。
   - 頭髮與衣服：從立繪算出的雕刻（`mione_bust.glb`、`mione_body.npz`，來自 `角色模型` 分支的 `live2d-mione/model3d/`），補平坑洞、把立繪與四視圖投影上色，再烘焙到低面數模型。
 - 5 號 D.Mon 也穿自己的衣服，只用預設的戰鬥服造型。`blender/build_dmon.py` 把原模型的材質烘焙成貼圖（顏色、遮蔽與光澤、法線）、刪掉被盔甲蓋住的面，再綁到遊戲的骨架；上色也在 `src/render/hero-suit.js`。
-- `src/ui/`、`src/input/`：選單、HUD、鍵盤滑鼠。
+- `src/ui/`、`src/input/`：選單、HUD、鍵盤滑鼠。預設按鍵與改鍵規則在 `src/input/bindings.js`。
+- `tools/launcher.cs`、`tools/window.cs`：exe 的本機伺服器與視窗；網頁這頭是 `src/app-window.js`。
 - `vendor/three/`：three.js 0.186.1（用 `tools/vendor.sh` 更新）。
 
 ## 素材授權

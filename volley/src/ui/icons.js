@@ -1,4 +1,6 @@
 // 介面圖示與準星（SVG 字串），全部自己畫
+import { keyName } from '../input/bindings.js';
+
 const svg = (body, box = 24) => `<svg viewBox="0 0 ${box} ${box}" fill="none" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
 
 export const ICONS = {
@@ -23,15 +25,17 @@ export function crosshair(shape) {
 }
 
 /** 按鍵圖示：鍵帽或滑鼠 */
-export function keycap(key) {
+export function keycap(code) {
   const el = document.createElement('kbd');
-  if (key.startsWith('mouse')) {
-    const left = key === 'mouse-l';
+  if (!code) { el.className = 'none'; el.textContent = '—'; return el; }
+  const fill = { Mouse0: 'M8 1H7.500A6.500 6.500 0 0 0 1 7.500V9h7z', Mouse1: 'M6 3h4v5H6z', Mouse2: 'M8 1h.500A6.500 6.500 0 0 1 15 7.500V9H8z' }[code];
+  if (fill) {
     el.className = 'mouse';
-    el.innerHTML = `<svg viewBox="0 0 16 20"><rect x="1" y="1" width="14" height="18" rx="6.500" fill="#fff"/><path d="${left ? 'M8 1H7.500A6.500 6.500 0 0 0 1 7.500V9h7z' : 'M8 1h.500A6.500 6.500 0 0 1 15 7.500V9H8z'}" fill="#4a78f5"/><path d="M8 1v8M1 9h14" stroke="#17181b" stroke-width="1.200"/></svg>`;
+    el.innerHTML = `<svg viewBox="0 0 16 20"><rect x="1" y="1" width="14" height="18" rx="6.500" fill="#fff"/><path d="${fill}" fill="#4a78f5"/><path d="M8 1v8M1 9h14" stroke="#17181b" stroke-width="1.200"/></svg>`;
     return el;
   }
-  if (key === 'space') { el.className = 'wide'; el.textContent = '⎵'; return el; }
-  el.textContent = { shift: '⇧', ctrl: 'Ctrl' }[key] ?? key;
+  if (code === 'Space') { el.className = 'wide'; el.textContent = '⎵'; return el; }
+  const side = /^(Shift|Control|Alt)(Left|Right)$/.exec(code);
+  el.textContent = side ? { Shift: '⇧', Control: 'Ctrl', Alt: 'Alt' }[side[1]] : keyName(code);
   return el;
 }
