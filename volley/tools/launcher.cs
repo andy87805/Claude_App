@@ -54,11 +54,24 @@ static class Launcher {
     string exe = Find("msedge.exe") ?? Find("chrome.exe"), url = "http://localhost:" + port + "/?app";
     if (exe == null) { Tell("需要 Microsoft Edge 或 Google Chrome 才能執行。"); return 1; }
     string profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AozoraVolley");
+    DropOldShaders(profile);
     // 自己一份設定檔：平常開著的瀏覽器不受影響，下面的參數也才會生效
     browser = Process.Start(new ProcessStartInfo(exe, "--app=" + url + " --user-data-dir=\"" + profile + "\" --force_high_performance_gpu --start-maximized --no-first-run --no-default-browser-check --disable-background-mode --autoplay-policy=no-user-gesture-required " + string.Join(" ", args)) { UseShellExecute = false });
     browser.WaitForExit();
     server.Close();
     return 0;
+  }
+
+  // 瀏覽器一次只讀得進固定大小的著色器快取。舊版遊戲留下的會佔掉位置，新版的就每次開都要重新編譯（多等 7 秒），所以換版本時清掉
+  static void DropOldShaders(string profile) {
+    try {
+      string mark = Path.Combine(profile, "game-version.txt"), now = Assembly.GetExecutingAssembly().ManifestModule.ModuleVersionId.ToString();
+      if (File.Exists(mark) && File.ReadAllText(mark) == now) return;
+      string cache = Path.Combine(profile, "Default", "DawnWebGPUCache");
+      if (Directory.Exists(cache)) Directory.Delete(cache, true);
+      Directory.CreateDirectory(profile);
+      File.WriteAllText(mark, now);
+    } catch (IOException) { } catch (UnauthorizedAccessException) { } // 清不掉只是開得慢，不影響遊戲
   }
 
   static string Find(string name) {

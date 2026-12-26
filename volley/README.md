@@ -109,7 +109,7 @@ cd volley/blender
 python sample_mixamo.py   # 只有 Mixamo 動作檔有變時才需要
 python build_player.py    # → assets/models/player.glb
 python build_hero.py      # → assets/models/hero_aoi.glb（森澤 葵衣的精細版，約 30 秒）
-python build_mione.py     # → assets/models/hero_mione.glb與 mione_body/hair.webp（汐暮 澪音全身，約 15 秒；手取自 hero_aoi.glb，要先產生它）
+python build_mione.py     # → assets/models/hero_mione.glb 與 mione_*.webp（汐暮 澪音全身，約 4 分鐘；要 Blender 5.3、NVIDIA 顯示卡、`pip install opencv-python`；手取自 hero_aoi.glb，要先產生它。加 --geo 只重出模型）
 blender --background --factory-startup --disable-autoexec D.Mon-1.1.3-Cloudrig.blend --python build_dmon.py   # → hero_dmon.glb 與 dmon_*.webp（約 1 分鐘，要 Blender 5.3、NVIDIA 顯示卡和原始模型檔；原始檔不在專案裡。加 -- --geo 只重做模型）
 ```
 
@@ -124,11 +124,11 @@ blender --background --factory-startup --disable-autoexec D.Mon-1.1.3-Cloudrig.b
 - `src/ui/text.js`：介面文字（英文、中文）。
 - `blender/`：產生球員的腳本。
 - 精細角色：`src/render/hero*.js` 與 `blender/hero_*.py`。靠近鏡頭時自動換上，遠處用一般模型；目前 7 號、21 號與 5 號有（`roster.js` 的 `hero` 欄位）。骨架改動後，`build_player.py`、`build_hero.py`、`build_mione.py`、`build_dmon.py` 要一起重跑。
-- 21 號汐暮 澪音穿自己的衣服，不用共用的球衣身體：近看、遠看、影子與倒影都來自 `hero_mione.glb`（`…Far` 是遠看版），有自己的身材，骨頭名稱與方向和大家相同所以動作通用。上色在 `src/render/hero-art.js`。
-  - 身體、頭頂的形狀來自 `blender/sculpt/`，由 `角色模型` 分支的 `live2d-mione/model3d/` 從她的立繪算出；臉、瀏海、袖口與髮夾由 `blender/build_mione.py` 產生。
-  - 長髮是 `blender/mione_tress.py`：照四視圖的輪廓彎出曲面，貼上四視圖與立繪畫的髮絲（`sculpt/mione_tress_*.png`），髮尾沿畫好的捲度裁切。大衣、裙子、褲襪與靴子的背面也取自四視圖。這些素材由 `角色模型` 分支的 `model3d/game/sheet_*.py` 切出來。
-  - 五官是程式畫的貼圖（`mione_face.webp`、`mione_mask.webp`）：`node tools/face-paint.mjs`，所以表情和視線都會動。
-- 5 號 D.Mon 也穿自己的衣服，只用預設的戰鬥服造型。`blender/build_dmon.py` 把原模型的材質烘焙成貼圖（顏色、遮蔽與光澤、法線）、刪掉被盔甲蓋住的面，再綁到遊戲的骨架；上色在 `src/render/hero-dmon.js`。
+- 21 號汐暮 澪音穿自己的衣服，不用共用的球衣身體：近看、遠看、影子與倒影都來自 `hero_mione.glb`（`…Far` 是遠看版），有自己的身材，骨頭名稱與方向和大家相同所以動作通用。零件與貼圖格式和 D.Mon 一樣，上色共用 `src/render/hero-suit.js`（膚色、髮色、虹膜的差別在 `TRAITS`）。
+  - 模型是拿現成的素材在 Blender 裡修的，步驟在 `blender/build_mione.py` 與 `blender/mione/`，素材在 `blender/sculpt/`。
+  - 臉：D.Mon 原模型的頭（`mione_head.blend`），擺成睜眼淺笑並存下眨眼、開心、專注、難過；`mione/head_shape.py` 把眼睛、鼻子、嘴與下巴的比例改成立繪的樣子，虹膜的顏色取自立繪（`mione/eye.py`）。
+  - 頭髮與衣服：從立繪算出的雕刻（`mione_bust.glb`、`mione_body.npz`，來自 `角色模型` 分支的 `live2d-mione/model3d/`），補平坑洞、把立繪與四視圖投影上色，再烘焙到低面數模型。
+- 5 號 D.Mon 也穿自己的衣服，只用預設的戰鬥服造型。`blender/build_dmon.py` 把原模型的材質烘焙成貼圖（顏色、遮蔽與光澤、法線）、刪掉被盔甲蓋住的面，再綁到遊戲的骨架；上色也在 `src/render/hero-suit.js`。
 - `src/ui/`、`src/input/`：選單、HUD、鍵盤滑鼠。
 - `vendor/three/`：three.js 0.186.1（用 `tools/vendor.sh` 更新）。
 
@@ -136,8 +136,8 @@ blender --background --factory-startup --disable-autoexec D.Mon-1.1.3-Cloudrig.b
 
 | 素材 | 來源 | 授權 |
 |---|---|---|
-| 汐暮 澪音的身體與頭頂形狀 | 以 Hunyuan3D-2mini 從本專案的立繪算出 | Tencent Hunyuan 3D 2.0 Community License（不適用於歐盟、英國、南韓） |
-| D.Mon 的模型與貼圖（`hero_dmon.glb`、`dmon_*.webp`） | dzooworks 製作的 D.Mon 1.1.3，本專案轉檔 | 專案擁有者向作者確認可以自由使用。角色與名稱屬於 Blizzard Entertainment（《鬥陣特攻》），本專案是非官方的同人作品，與 Blizzard 無關 |
+| 汐暮 澪音的頭髮與衣服形狀 | 以 Hunyuan3D-2mini 從本專案的立繪算出 | Tencent Hunyuan 3D 2.0 Community License（不適用於歐盟、英國、南韓） |
+| D.Mon 的模型與貼圖（`hero_dmon.glb`、`dmon_*.webp`），以及澪音的頭部底模（`sculpt/mione_head.blend`、`mione_face.png`） | dzooworks 製作的 D.Mon 1.1.3，本專案轉檔 | 專案擁有者向作者確認可以自由使用。角色與名稱屬於 Blizzard Entertainment（《鬥陣特攻》），本專案是非官方的同人作品，與 Blizzard 無關 |
 | three.js 0.186.1 | https://threejs.org | MIT（見 `vendor/three/LICENSE`） |
 | 球員模型、髮型、排球動作、場地、球、貼圖、音效 | 本專案以程式產生 | 本專案 |
 | 跑步、衝刺、側移、待命、歡呼、沮喪動作 | Adobe Mixamo（由使用者自己的帳號下載） | Mixamo 條款：可用在自己的作品裡，但不能把動作檔單獨散布 |

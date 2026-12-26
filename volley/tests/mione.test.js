@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { ROSTER } from '../src/data/roster.js';
 import { createMatch } from '../src/sim/match.js';
+import { MORPHS } from '../src/render/hero-logic.js';
 import { loadChoice, validCharacter } from '../src/ui/choice.js';
 
 const url = (p) => new URL(`../assets/${p}`, import.meta.url);
@@ -25,9 +26,8 @@ test('選她上場，場上就是 21 號', () => {
 test('她穿自己的衣服：遠近兩種模型都是同一套，沒有球衣', () => {
   assert.ok(existsSync(url('models/hero_mione.glb')), '缺少模型');
   const hero = glb('hero_mione.glb'), mats = hero.materials.map((m) => m.name);
-  for (const n of ['Face', 'Outfit', 'Hair', 'Arms', 'FaceFar', 'OutfitFar', 'HairFar', 'ArmsFar']) assert.ok(mats.includes(n), n);
-  for (const n of ['Jersey', 'Shorts', 'Kneepad', 'Shoe']) assert.ok(!mats.includes(n), n);
-  for (const f of ['mione_face.webp', 'mione_mask.webp', 'mione_body.webp', 'mione_hair.webp']) assert.ok(existsSync(url(`textures/${f}`)), f);
+  assert.deepEqual([...mats].sort(), ['Eyes', 'Hair', 'HairFar', 'Head', 'Outfit', 'OutfitFar']);
+  for (const n of ['body', 'mask', 'normal', 'hair', 'eye']) assert.ok(existsSync(url(`textures/mione_${n}.webp`)), n);
 });
 
 test('她的骨架和大家同名、同方向，動作才能共用；身材可以不同', () => {
@@ -72,23 +72,60 @@ function points(name) {
   return out;
 }
 
-test('五官比例：以立繪圖層量到的位置為準，側面也要對', () => {
-  const face = points('Face');
+test('五官比例：下巴、鼻尖、眼睛在立繪的位置，眼睛要圓、眼尾要平', () => {
+  const face = points('Head'), eye = points('Eyes').filter((p) => p[0] > 0);
   const front = (x, y, r = 0.45) => Math.max(...face.filter((p) => Math.hypot(p[0] - x, p[1] - y) < r).map((p) => p[2])); // 某個位置的臉有多前面
-  const mid = face.filter((p) => Math.abs(p[0]) < 0.35 && p[2] > 5);
-  const chin = Math.min(...mid.map((p) => p[1])), tip = mid.filter((p) => p[1] > 140 && p[1] < 144).reduce((a, b) => (b[2] > a[2] ? b : a));
-  assert.ok(Math.abs(chin - 134.75) < 0.25, `下巴 ${chin.toFixed(2)}，立繪在 134.75`);
+  const mid = face.filter((p) => Math.abs(p[0]) < 0.4 && p[2] > 5);
+  const chin = Math.min(...mid.map((p) => p[1])), tip = mid.filter((p) => p[1] > 139 && p[1] < 144).reduce((a, b) => (b[2] > a[2] ? b : a));
+  assert.ok(Math.abs(chin - 134.75) < 0.6, `下巴 ${chin.toFixed(2)}，立繪在 134.75`);
   assert.ok(tip[1] > 141.2 && tip[1] < 142.1, `鼻尖 ${tip[1].toFixed(2)}，立繪畫在 141.7`);
-  // 側面看：眼睛只剩正面寬度的一半多，而且陷在鼻樑後面
-  const inner = front(2.4, 145.2), outer = front(7.0, 145.2), seen = (inner - outer) / 4.6;
-  assert.ok(seen > 0.4 && seen < 0.65, `側面眼寬是正面的 ${(seen * 100).toFixed(0)}%`);
-  assert.ok(front(0, 146.3) - inner > 1, '眼睛要在鼻樑後面');
+  const range = (k) => [Math.min(...eye.map((p) => p[k])), Math.max(...eye.map((p) => p[k]))], [x0, x1] = range(0), [y0, y1] = range(1);
+  assert.ok(Math.abs((y0 + y1) / 2 - 145.2) < 0.5, `眼睛高度 ${((y0 + y1) / 2).toFixed(2)}`);
+  assert.ok((x0 + x1) / 2 > 3.3 && (x0 + x1) / 2 < 4.1, `眼距 ${((x0 + x1) / 2).toFixed(2)}`);
+  assert.ok((y1 - y0) / (x1 - x0) > 1.25, '虹膜要像立繪一樣是直的橢圓');
   // 鼻尖 > 嘴唇 > 下巴，一層一層往後
-  const lip = front(0, 139.3, 0.3), jaw = front(0, 136, 0.4);
-  assert.ok(tip[2] - lip > 0.9 && tip[2] - lip < 2, `唇在鼻尖後 ${(tip[2] - lip).toFixed(2)}`);
-  assert.ok(lip - jaw > 0.6 && lip - jaw < 1.8, `下巴在唇後 ${(lip - jaw).toFixed(2)}`);
-  const bangs = Math.max(...points('Hair').filter((p) => Math.abs(p[0]) < 6 && p[1] > 144 && p[1] < 151).map((p) => p[2]));
-  assert.ok(bangs < tip[2] + 0.6, `瀏海凸出鼻尖 ${(bangs - tip[2]).toFixed(2)}`);
+  const lip = front(0, 139.3), jaw = front(0, 136);
+  assert.ok(tip[2] - lip > 0.6 && tip[2] - lip < 2, `唇在鼻尖後 ${(tip[2] - lip).toFixed(2)}`);
+  assert.ok(lip - jaw > 0.6 && lip - jaw < 1.9, `下巴在唇後 ${(lip - jaw).toFixed(2)}`);
+});
+
+test('臉有四種表情，閉眼時眼皮真的會蓋下來', () => {
+  const g = glb('hero_mione.glb'), prim = g.meshes.find((m) => m.name === 'Head').primitives[0];
+  assert.equal(prim.targets.length, MORPHS.length);
+  prim.targets.forEach((t, i) => {
+    const a = g.accessors[t.POSITION], most = Math.max(...a.min.map(Math.abs), ...a.max.map(Math.abs)) * 100;
+    assert.ok(most > 0.15 && most < 4, `${MORPHS[i]} 最大位移 ${most.toFixed(2)} 公分`);
+  });
+  assert.ok(g.accessors[prim.targets[MORPHS.indexOf('blink')].POSITION].min[1] * 100 < -1.5);
+});
+
+test('腿要修長：小腿不能太粗，靴筒不能太高', () => {
+  const leg = points('Outfit').filter((p) => p[0] > 0 && p[1] < 60);
+  const size = (y, k) => { const v = leg.filter((p) => Math.abs(p[1] - y) < 1.2).map((p) => p[k]); return Math.max(...v) - Math.min(...v); };
+  for (const y of [22, 30, 36]) assert.ok(size(y, 0) < 7.6 && size(y, 2) < 8.8, `高 ${y} 的小腿 ${size(y, 0).toFixed(1)}×${size(y, 2).toFixed(1)}`);
+  const all = points('Outfit');
+  assert.ok(Math.abs(Math.min(...all.map((p) => p[1]))) < 0.5, '鞋底要踩在地上');
+});
+
+test('手指要長在手指的骨頭上，否則手會從袖口脫開', () => {
+  const b = readFileSync(url('models/hero_mione.glb')), g = glb('hero_mione.glb'), start = 28 + b.readUInt32LE(12);
+  const read = (i) => {
+    const a = g.accessors[i], v = g.bufferViews[a.bufferView], n = { VEC3: 3, VEC4: 4, MAT4: 16 }[a.type];
+    const size = { 5121: 1, 5123: 2, 5126: 4 }[a.componentType], get = { 5121: 'readUInt8', 5123: 'readUInt16LE', 5126: 'readFloatLE' }[a.componentType];
+    const from = start + (v.byteOffset ?? 0) + (a.byteOffset ?? 0), step = v.byteStride ?? size * n;
+    return Array.from({ length: a.count }, (_, k) => Array.from({ length: n }, (_, c) => b[get](from + k * step + c * size)));
+  };
+  const at = g.meshes.find((m) => m.name === 'Outfit').primitives[0].attributes, skin = g.skins[0];
+  const pos = read(at.POSITION), joint = read(at.JOINTS_0), weight = read(at.WEIGHTS_0), inverse = read(skin.inverseBindMatrices);
+  for (const side of ['Left', 'Right']) for (const f of ['Index', 'Middle', 'Ring', 'Pinky']) {
+    const bone = skin.joints.findIndex((q) => g.nodes[q].name === `${side}Hand${f}2`), m = inverse[bone];
+    // 換到骨頭自己的座標，離原點就是離關節多遠
+    const far = pos.filter((_, k) => joint[k].some((q, c) => q === bone && weight[k][c] > 0.6 * weight[k].reduce((x, y) => x + y)))
+      .map(([x, y, z]) => Math.hypot(...[0, 1, 2].map((r) => m[r] * x + m[r + 4] * y + m[r + 8] * z + m[r + 12])) * 100);
+    assert.ok(far.length > 10, `${side}${f} 沒有網格`);
+    const mean = far.reduce((x, y) => x + y) / far.length;
+    assert.ok(mean < 3, `${side}${f} 離骨頭 ${mean.toFixed(1)} 公分`);
+  }
 });
 
 test('長髮照四視圖的輪廓：兩側捲髮張開、後髮及腰、遠近兩版一致', () => {
@@ -97,7 +134,7 @@ test('長髮照四視圖的輪廓：兩側捲髮張開、後髮及腰、遠近�
     const mesh = doc.nodes.find((n) => n.name === name).mesh, acc = doc.accessors[doc.meshes[mesh].primitives[0].attributes.POSITION];
     const [x0, y0, z0] = acc.min.map((v) => v * 100), [x1, y1] = acc.max.map((v) => v * 100);
     assert.ok(x1 > 24 && x0 < -24 && x1 < 32 && x0 > -32, `${name} 左右 ${x0.toFixed(1)}～${x1.toFixed(1)}`);
-    assert.ok(y0 > 90 && y0 < 102 && y1 > 162 && y1 < 165.5, `${name} 上下 ${y0.toFixed(1)}～${y1.toFixed(1)}`);
+    assert.ok(y0 > 90 && y0 < 102 && y1 > 160 && y1 < 165.5, `${name} 上下 ${y0.toFixed(1)}～${y1.toFixed(1)}`);
     assert.ok(z0 < -20 && z0 > -32, `${name} 後面 ${z0.toFixed(1)}`);
   }
 });

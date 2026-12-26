@@ -14,8 +14,8 @@ const cache = new Map();
 const asset = (p) => new URL(`../../assets/${p}`, import.meta.url).href;
 const image = async (p) => { const im = new Image(); im.src = asset(p); await im.decode(); return im; };
 
-// 穿自己衣服的角色（見 hero-art.js、hero-dmon.js）要另外讀的貼圖
-const ART = { mione: ['face', 'mask', 'body', 'hair'], dmon: ['body', 'mask', 'normal', 'hair', 'eye'] };
+// 穿自己衣服的角色（見 hero-suit.js）要另外讀的貼圖
+const SUIT = ['body', 'mask', 'normal', 'hair', 'eye'], ART = { mione: SUIT, dmon: SUIT };
 
 /** 讀取 assets/models/hero_<id>.glb，只載入一次 */
 export function loadHero(id) {
