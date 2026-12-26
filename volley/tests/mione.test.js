@@ -61,28 +61,39 @@ test('選了第四位再換到三人的隊伍，會改選第一位', () => {
 });
 
 /** 近看版某個材質的頂點（公分，靜止姿勢） */
-function points(name) {
+function points(name, attribute = 'POSITION', n = 3, unit = 100) {
   const b = readFileSync(url('models/hero_mione.glb')), len = b.readUInt32LE(12), g = JSON.parse(b.toString('utf8', 20, 20 + len)), bin = 28 + len;
   const out = [];
   for (const m of g.meshes) for (const p of m.primitives) {
     if (g.materials[p.material].name !== name) continue;
-    const a = g.accessors[p.attributes.POSITION], v = g.bufferViews[a.bufferView], step = v.byteStride ?? 12;
-    for (let i = 0; i < a.count; i++) { const o = bin + (v.byteOffset ?? 0) + (a.byteOffset ?? 0) + i * step; out.push([0, 4, 8].map((k) => b.readFloatLE(o + k) * 100)); }
+    const a = g.accessors[p.attributes[attribute]], v = g.bufferViews[a.bufferView], step = v.byteStride ?? 4 * n;
+    for (let i = 0; i < a.count; i++) { const o = bin + (v.byteOffset ?? 0) + (a.byteOffset ?? 0) + i * step; out.push(Array.from({ length: n }, (_, k) => b.readFloatLE(o + 4 * k) * unit)); }
   }
   return out;
 }
 
-test('五官比例：下巴、鼻尖、眼睛在立繪的位置，眼睛要圓、眼尾要平', () => {
-  const face = points('Head'), eye = points('Eyes').filter((p) => p[0] > 0);
+test('五官比例：下巴、鼻尖、眼睛在立繪的位置，虹膜是直的橢圓', () => {
+  const face = points('Head');
   const front = (x, y, r = 0.45) => Math.max(...face.filter((p) => Math.hypot(p[0] - x, p[1] - y) < r).map((p) => p[2])); // 某個位置的臉有多前面
   const mid = face.filter((p) => Math.abs(p[0]) < 0.4 && p[2] > 5);
   const chin = Math.min(...mid.map((p) => p[1])), tip = mid.filter((p) => p[1] > 139 && p[1] < 144).reduce((a, b) => (b[2] > a[2] ? b : a));
   assert.ok(Math.abs(chin - 134.75) < 0.6, `下巴 ${chin.toFixed(2)}，立繪在 134.75`);
   assert.ok(tip[1] > 141.2 && tip[1] < 142.1, `鼻尖 ${tip[1].toFixed(2)}，立繪畫在 141.7`);
-  const range = (k) => [Math.min(...eye.map((p) => p[k])), Math.max(...eye.map((p) => p[k]))], [x0, x1] = range(0), [y0, y1] = range(1);
-  assert.ok(Math.abs((y0 + y1) / 2 - 145.2) < 0.5, `眼睛高度 ${((y0 + y1) / 2).toFixed(2)}`);
-  assert.ok((x0 + x1) / 2 > 3.3 && (x0 + x1) / 2 < 4.1, `眼距 ${((x0 + x1) / 2).toFixed(2)}`);
-  assert.ok((y1 - y0) / (x1 - x0) > 1.25, '虹膜要像立繪一樣是直的橢圓');
+  // 虹膜畫在貼圖正中央、半徑 0.325 的圓裡：從貼圖座標換算它在臉上的位置和大小
+  const place = points('Eyes'), uv = points('Eyes', 'TEXCOORD_0', 2, 1);
+  for (const side of [1, -1]) {
+    const seen = place.map((p, i) => [...p, ...uv[i]]).filter((p) => p[0] * side > 0 && Math.hypot(p[3] - 0.5, p[4] - 0.5) < 0.4);
+    const line = (k, t) => { // 位置 = 中心 + 斜率 ×（貼圖座標 − 0.5）
+      const n = seen.length, mt = seen.reduce((s, p) => s + p[t], 0) / n, mv = seen.reduce((s, p) => s + p[k], 0) / n;
+      const slope = seen.reduce((s, p) => s + (p[t] - mt) * (p[k] - mv), 0) / seen.reduce((s, p) => s + (p[t] - mt) ** 2, 0);
+      return [mv + slope * (0.5 - mt), Math.abs(slope) * 0.65];
+    };
+    const [x, w] = line(0, 3), [y, h] = line(1, 4);
+    assert.ok(Math.abs(y - 145.1) < 0.3, `虹膜高度 ${y.toFixed(2)}`);
+    assert.ok(Math.abs(x * side - 4.2) < 0.2, `虹膜離中線 ${x.toFixed(2)}`);
+    assert.ok(Math.abs(h / w - 1.2) < 0.06, `虹膜高寬比 ${(h / w).toFixed(2)}，立繪是 1.2`);
+    assert.ok(h > 2.8 && h < 3.5, `虹膜高 ${h.toFixed(2)} 公分`);
+  }
   // 鼻尖 > 嘴唇 > 下巴，一層一層往後
   const lip = front(0, 139.3), jaw = front(0, 136);
   assert.ok(tip[2] - lip > 0.6 && tip[2] - lip < 2, `唇在鼻尖後 ${(tip[2] - lip).toFixed(2)}`);

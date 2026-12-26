@@ -29,37 +29,7 @@ def grab(o,keep=None):
         k=keep(q);q['f'],q['uv']=f[k],uv[k]
     return q
 O=bpy.data.objects
-sh=O['G_EyeShadow'];sv=coords(sh.data);ax=np.abs(sv[:,0])*1000;zz=sv[:,2]*1000;upper=zz-(1511+(ax-14)*.24)>-.5
-# 睫毛：眼皮上緣那一圈，內緣往前推出一點厚度
-rim=np.zeros(len(sv),bool)
-head=grab(O['G_Head'],lambda q:(q['v'][q['f']][:,:,1].mean(1)>130.6))
-eyes=grab(O['G_Default_Eye']);teeth=grab(O['G_Teeth_Upper']);lash=grab(sh,lambda q:upper[q['f']].all(1))
-used=np.unique(lash['f']);lash['v'][used]+=lash['n'][used]*.05
-gate=np.sort(np.concatenate([lash['f'][:,[0,1]],lash['f'][:,[1,2]],lash['f'][:,[2,0]]]),1);u_,c_=np.unique(gate,axis=0,return_counts=True);bd=np.unique(u_[c_==1])
-low=np.array([i for i in bd if (lambda s:lash['v'][i,1]<np.median(lash['v'][used][np.abs(lash['v'][used][:,0]-lash['v'][i,0])<.35][:,1]))(0)],int)
-lash['v'][low]+=[0,.05,.20]
-def solid(v,f):
-    n=np.zeros_like(v);c=np.cross(v[f[:,1]]-v[f[:,0]],v[f[:,2]]-v[f[:,0]])
-    for k in range(3):np.add.at(n,f[:,k],c)
-    return n/(np.linalg.norm(n,axis=1,keepdims=True)+1e-9)
-# 開心時眼睛不要瞇太多
-for q in(head,lash):
-    a=np.stack([np.abs(q['v'][:,0])-3.77,q['v'][:,1]-145.1],1);q['happy']=q['happy']*(1-.6*np.exp(-(a[:,0]/3.0)**4-(a[:,1]/2.3)**4))[:,None]
-# 眼睛拉高後眼皮會闔過頭：收短行程，並往前鼓一點包住眼球
-for q in(head,lash):
-    m_=np.linalg.norm(q['blink'],axis=1);q['blink']=q['blink']*.70;q['blink'][:,2]+=.26*sst(.4,2.2,m_)
-# 睫毛永遠浮在眼皮外面，閉眼時才看得到睫毛線
-hu=np.unique(head['f']);print('睫毛',len(used))
-for k in(None,*MO):
-    hp=head['v']+(head[k] if k else 0);hn_=solid(hp,head['f'])[hu];hp=hp[hu];lp=(lash['v']+(lash[k] if k else 0))[used]
-    for _ in range(3):
-        d=((lp[:,None]-hp[None])**2).sum(-1);j=np.argsort(d,1)[:,:4];w_=1/(np.take_along_axis(d,j,1)+1e-4);w_/=w_.sum(1,keepdims=True)
-        nn=(hn_[j]*w_[...,None]).sum(1);nn/=np.linalg.norm(nn,axis=1,keepdims=True)+1e-9;sd=((lp-(hp[j]*w_[...,None]).sum(1))*nn).sum(1);lp=lp+nn*np.clip((.10 if k=='blink' else .03)-sd,0,.6)[:,None]
-    if not k:lash['v'][used]=lp
-# 表情時睫毛跟著最近的眼皮邊緣走
-hn_=solid(head['v'],head['f'])[hu];ok=hu[(hn_[:,2]>.15)&(np.abs(head['v'][hu][:,1]-145.4)<4)];q=lash['v'][used]
-move=np.linalg.norm(head['blink'][ok],axis=1);d=np.sqrt(((q[:,None]-head['v'][ok][None])**2).sum(-1));up_=move>.35*move.max();print('眼皮點',up_.sum(),'最大位移',move.max());d[:,~up_]+=5;jn=np.argsort(d,1)[:,:3];w_=1/(np.take_along_axis(d,jn,1)+.05)**2;w_/=w_.sum(1,keepdims=True)
-for k in MO:lash[k][used]=(head[k][ok][jn]*w_[...,None]).sum(1)+(np.array([0,-.03,.20]) if k=='blink' else 0)
+head=grab(O['G_Head'],lambda q:(q['v'][q['f']][:,:,1].mean(1)>130.6));teeth=grab(O['G_Teeth_Upper'])
 def hw(v):
     w=np.zeros((len(v),len(NAMES)));y=v[:,1]+.35*np.clip(v[:,2],0,8);h,n=sst(131.5,135.2,y),sst(122,128,y);w[:,J['Head']],w[:,J['Neck']],w[:,J['Spine2']]=h,n*(1-h),(1-n)*(1-h);return w/w.sum(1,keepdims=True)
 def one(b,n):w=np.zeros((n,len(NAMES)));w[:,J[b]]=1;return w
@@ -68,11 +38,15 @@ e=np.concatenate([head['f'][:,[0,1]],head['f'][:,[1,2]],head['f'][:,[2,0]]]);e=n
 for _ in range(40):
     hn=np.stack([np.bincount(e[:,0],hn[e[:,1],k],minlength=len(hn)) for k in range(3)],1)/dg*.6+hn*.4;hn/=np.linalg.norm(hn,axis=1,keepdims=True)+1e-9
 hv=head['v'];sw=np.exp(-(hv[:,0]/3.2)**4)*sst(139.2,140.6,hv[:,1])*sst(151,148,hv[:,1])*(hv[:,2]>3)*.85;sw=np.maximum(sw,np.exp(-((np.abs(hv[:,0])-4.2)/2.6)**4-((hv[:,1]-141.6)/1.5)**4)*(hv[:,2]>1)*.8);head['n']=head['n']*(1-sw[:,None])+hn*sw[:,None];head['n']/=np.linalg.norm(head['n'],axis=1,keepdims=True)
-for q in(head,lash):q['w']=hw(q['v'])
+# 眼睛照原始圖層重做
+import eye_build
+im_=bpy.data.images.load(SC+'mione_face.png');im_.colorspace_settings.name='Non-Color';fw=im_.size[0];fp=np.empty(fw*fw*4,np.float32);im_.pixels.foreach_get(fp);fp=fp.reshape(fw,fw,4)[...,:3]*255
+head,lid,lash,eyes=eye_build.build(head,lambda u:fp[np.clip((u[:,1]*fw).astype(int),0,fw-1),np.clip((u[:,0]*fw).astype(int),0,fw-1)].astype(float))
+for q in(head,lid,lash):q['w']=hw(q['v'])
 for q in(eyes,teeth):q['w']=one('Head',len(q['v']))
 A=lambda t:dict(v=R[t+'_v'],f=R[t+'_f'],w=R[t+'_w'],n=R[t+'_n'])
 cloth,hand,nail,cuff=A('c'),A('a'),A('n'),A('k');pz=np.load(SC+'mione_pin.npz');pin=dict(v=pz['v']+[.35,0,.55],f=pz['f'],n=pz['n'],w=one('Head',len(pz['v'])))
-skin=(250,221,206);parts=[('cloth',cloth,1.,None),('head',head,2.1,'img'),('lash',lash,.35,(66,38,40)),('teeth',teeth,.3,(255,250,246)),('hand',hand,.45,skin),('nail',nail,.4,(250,188,174)),('cuff',cuff,.8,np.where(R['k_gold'][:,None],(206,152,76),(238,230,222))),('pin',pin,.9,pz['c']),('eyes',eyes,.5,'eye')]
+skin=(250,221,206);parts=[('cloth',cloth,1.,None),('head',head,2.1,'img'),('lid',lid,2.1,lid['col']),('lash',lash,1.3,lash['col']),('teeth',teeth,.3,(255,250,246)),('hand',hand,.45,skin),('nail',nail,.4,(250,188,174)),('cuff',cuff,.8,np.where(R['k_gold'][:,None],(206,152,76),(238,230,222))),('pin',pin,.9,pz['c']),('eyes',eyes,.5,'eye')]
 for _,q,*_ in parts:
     q.setdefault('uv',None)
     for k in MO:q.setdefault(k,np.zeros((len(q['v']),3)))
@@ -195,7 +169,7 @@ if not GEO:
     kind=np.zeros((PX//2,PX//2),np.uint8)
     im=image('part',PX//2,(0,0,0))
     for i,(n,o) in enumerate(low.items()):
-        me=o.data;a=me.color_attributes.get('C') or me.color_attributes.new('C','FLOAT_COLOR','POINT');s={'cloth':0,'head':1,'hand':1,'nail':1,'lash':.0,'teeth':1,'cuff':0,'pin':0,'eyes':0}[n];gl={'cloth':.16,'head':.34,'hand':.3,'nail':.7,'lash':.1,'teeth':.6,'cuff':.16,'pin':.7,'eyes':.8}[n]
+        me=o.data;a=me.color_attributes.get('C') or me.color_attributes.new('C','FLOAT_COLOR','POINT');s={'cloth':0,'head':1,'lid':1,'hand':1,'nail':1,'lash':.0,'teeth':1,'cuff':0,'pin':0,'eyes':0}[n];gl={'cloth':.16,'head':.34,'lid':.34,'hand':.3,'nail':.7,'lash':.1,'teeth':.6,'cuff':.16,'pin':.7,'eyes':.8}[n]
         a.data.foreach_set('color',np.tile(np.float32([s,gl,0 if n!='cloth' else 1,1]),len(me.vertices)));me.materials.clear();me.materials.append(emit('C'));solo(o);bake(o,im,'EMIT')
     pt=px_(im);sk=pt[...,0];gl=pt[...,1].copy();cl=pt[...,2]>.5
     half=col.reshape(PX//2,2,PX//2,2,3).mean((1,3));L=half@np.float32([.3,.59,.11])
@@ -237,8 +211,8 @@ def far(q,n):
 hv=hair['v'];ax_=np.abs(hv[:,0]);w_=(sst(8.5,11.5,ax_)*(1-sst(19,24,ax_))*sst(104,110,hv[:,1])*(1-sst(124,130,hv[:,1]))*sst(-7,-3,hv[:,2]))[:,None];hair['v']=hv+w_*np.stack([np.sign(hv[:,0])*.5,np.full(len(hv),.9),np.full(len(hv),1.5)],1)
 P={n:q for n,q,*_ in parts}
 for k in MO:hair[k]=np.zeros((len(hair['v']),3))
-put('Head',stack([P['head'],P['lash'],P['teeth']],'a'),True)
+put('Head',stack([P['head'],P['lid'],P['lash'],P['teeth']],'a'),True)
 of=[P[n] for n in('cloth','hand','nail','cuff','pin')];put('Outfit',stack(of,'a'),line=np.concatenate([np.full(len(p['v']),float(n not in('nail','pin'))) for n,p in zip(('cloth','hand','nail','cuff','pin'),of)]))
 put('Eyes',stack([P['eyes']],'uv'));put('Hair',stack([hair],'a'))
-put('OutfitFar',far(stack([P[n] for n in('cloth','head','hand','cuff','eyes')],'a'),9500));put('HairFar',far(stack([hair],'a'),4200))
+put('OutfitFar',far(stack([P[n] for n in('cloth','head','lid','lash','hand','cuff','eyes')],'a'),9500));put('HairFar',far(stack([hair],'a'),4200))
 g.save(ASSETS+'/models/hero_mione.glb');say('輸出',os.path.getsize(ASSETS+'/models/hero_mione.glb')/1e6,count)

@@ -37,8 +37,8 @@ const only = (geo, names) => {
 /** 兩人不同的地方：膚色與髮色的提亮、虹膜大小、眼睛高度 */
 const TRAITS = {
   // 原模型的皮膚會透光，直接用貼圖會太橘；原本的髮色很深，陰影色會把它壓成黑色
-  dmon: { skin: [[0.86, 0.72, 0.68], [1.0, 1.0, 1.02]], hair: [0.86, 1.15, 0.9], soft: 0.42, eye: { lift: 1.12, glow: 0.9, iris: 0.22, sx: 0.075, sy: 0.42, r: 0.045, move: 1, drop: 0 }, eyeHeight: 0.082, girth: 0.72 },
-  mione: { skin: [[1.05, 1.05, 1.05], [1.0, 0.93, 0.9]], hair: [0.95, 1.1, 0.25], soft: 0.5, eye: { lift: 1.14, glow: 0.2, iris: 0.325, sx: 0.12, sy: 0.45, r: 0.08, move: 0.7, drop: 0.11 }, eyeHeight: 0, girth: 0.72 },
+  dmon: { skin: [[0.86, 0.72, 0.68], [1.0, 1.0, 1.02]], hair: [0.86, 1.15, 0.9], soft: 0.42, eye: { lift: 1.12, glow: 0.9, iris: 0.22, spots: [[0.075, 0.42, 0.045, 1], [0, 0.6, 0.02, 0.35]], edge: 0.7, tall: 1, lid: [0.24, 0.46], dim: [0.46, 0.40, 0.48], move: 1 }, eyeHeight: 0.082, girth: 0.72 },
+  mione: { skin: [[1.05, 1.05, 1.05], [1.0, 0.93, 0.9]], hair: [0.95, 1.1, 0.25], soft: 0.5, eye: { lift: 1, glow: 0, iris: 0.325, spots: [[0.161, 0.355, 0.084, 1], [-0.145, 0.656, 0.032, 0.8]], edge: 0.88, tall: 1.18, lid: [0.17, 0.3], dim: [0.80, 0.76, 0.85], move: 0.7 }, eyeHeight: 0, girth: 0.72 },
 };
 
 const flat = (node) => { const m = new THREE.MeshBasicNodeMaterial(); m.colorNode = vec4(node, 1); return m; };
@@ -88,17 +88,19 @@ function hair(map, trait) {
 /** 眼睛貼圖左右鏡射，所以視線的水平位移要看是哪一眼 */
 function eyes(map, gaze, { eye: e }) {
   const p = uv(), side = positionGeometry.x.sign();
-  const move = vec2(gaze.x.mul(side).mul(0.279 * e.move), gaze.y.mul(-0.3 * e.move).add(e.drop));
+  const move = vec2(gaze.x.mul(side).mul(0.279 * e.move), gaze.y.mul(-0.3 * e.move));
   const q = p.sub(move);
   let col = texture(map.eye, q.clamp(0.02, 0.98)).rgb.mul(e.lift);
   const lower = smoothstep(0.42, 0.62, q.y).mul(float(1).sub(smoothstep(e.iris - 0.05, e.iris, q.sub(0.5).length()))); // 虹膜下半透光
   col = col.mul(lower.mul(e.glow).add(1));
-  col = col.mul(mix(vec3(0.46, 0.40, 0.48), vec3(1), smoothstep(0.24, 0.46, p.y))); // 上眼瞼的影子
-  const spot = (x, y, r) => float(1).sub(smoothstep(r * 0.7, r, p.sub(move.mul(0.6)).sub(vec2(x, y)).length()));
-  // 兩眼的亮點都要在同一側
-  const left = float(0.5).sub(side.mul(e.sx));
-  const dotLight = float(1).sub(smoothstep(e.r * 0.67, e.r, p.sub(move.mul(0.6)).sub(vec2(left, e.sy)).length()));
-  return flat(mix(col, vec3(1.15), dotLight.max(spot(0.5, 0.6, 0.02).mul(0.35))));
+  col = col.mul(mix(vec3(...e.dim), vec3(1), smoothstep(...e.lid, p.y))); // 上眼瞼的影子
+  // 反光：兩眼都要在同一側，所以水平位置看是哪一眼
+  let shine = float(0);
+  for (const [x, y, r, k] of e.spots) {
+    const d = p.sub(move.mul(0.6)).sub(vec2(float(0.5).sub(side.mul(x)), y));
+    shine = shine.max(float(1).sub(smoothstep(r * e.edge, r, vec2(d.x, d.y.mul(e.tall)).length())).mul(k));
+  }
+  return flat(mix(col, vec3(1.15), shine));
 }
 
 function prepare(hero) {

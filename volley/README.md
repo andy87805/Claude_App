@@ -126,7 +126,7 @@ blender --background --factory-startup --disable-autoexec D.Mon-1.1.3-Cloudrig.b
 - 精細角色：`src/render/hero*.js` 與 `blender/hero_*.py`。靠近鏡頭時自動換上，遠處用一般模型；目前 7 號、21 號與 5 號有（`roster.js` 的 `hero` 欄位）。骨架改動後，`build_player.py`、`build_hero.py`、`build_mione.py`、`build_dmon.py` 要一起重跑。
 - 21 號汐暮 澪音穿自己的衣服，不用共用的球衣身體：近看、遠看、影子與倒影都來自 `hero_mione.glb`（`…Far` 是遠看版），有自己的身材，骨頭名稱與方向和大家相同所以動作通用。零件與貼圖格式和 D.Mon 一樣，上色共用 `src/render/hero-suit.js`（膚色、髮色、虹膜的差別在 `TRAITS`）。
   - 模型是拿現成的素材在 Blender 裡修的，步驟在 `blender/build_mione.py` 與 `blender/mione/`，素材在 `blender/sculpt/`。
-  - 臉：D.Mon 原模型的頭（`mione_head.blend`），擺成睜眼淺笑並存下眨眼、開心、專注、難過；`mione/head_shape.py` 把眼睛、鼻子、嘴與下巴的比例改成立繪的樣子，虹膜的顏色取自立繪（`mione/eye.py`）。
+  - 臉：D.Mon 原模型的頭（`mione_head.blend`），擺成睜眼淺笑並存下眨眼、開心、專注、難過；`mione/head_shape.py` 把鼻子、嘴與下巴的比例改成立繪的樣子。眼睛整組換掉：`mione/eye_build.py` 切掉原本的眼眶，照她 Live2D 原始圖層的輪廓做眼眶、眼白、睫毛與雙眼皮線，四種表情的眼皮也重做；虹膜是原始圖層放大輸出的 `mione_iris.png`（`mione/eye.py` 排成貼圖），反光由遊戲的材質加上。
   - 頭髮與衣服：從立繪算出的雕刻（`mione_bust.glb`、`mione_body.npz`，來自 `角色模型` 分支的 `live2d-mione/model3d/`），補平坑洞、把立繪與四視圖投影上色，再烘焙到低面數模型。
 - 5 號 D.Mon 也穿自己的衣服，只用預設的戰鬥服造型。`blender/build_dmon.py` 把原模型的材質烘焙成貼圖（顏色、遮蔽與光澤、法線）、刪掉被盔甲蓋住的面，再綁到遊戲的骨架；上色也在 `src/render/hero-suit.js`。
 - `src/ui/`、`src/input/`：選單、HUD、鍵盤滑鼠。

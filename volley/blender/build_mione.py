@@ -6,7 +6,7 @@
 
 不是從零畫的，是拿現成的模型在 Blender 裡修（素材都在 sculpt/）：
   臉    mione_head.blend：D.Mon 原模型的頭（作者 dzooworks 允許自由使用），擺成睜眼淺笑並存下四種表情；
-        mione/head_shape.py 把五官比例改成立繪的樣子
+        mione/head_shape.py 把五官比例改成立繪的樣子，mione/eye_build.py 照 Live2D 原始圖層的輪廓換掉整組眼睛
   頭髮  mione_bust.glb：從立繪算出的半身雕刻，補平坑洞後把立繪與四視圖投影上色
   衣服  mione_body.npz：同樣補平、投影上色，再把小腿、靴子與下襬改成修長的比例
 高面數的顏色和凹凸最後烘焙到低面數模型，零件與貼圖格式和 D.Mon 相同。
