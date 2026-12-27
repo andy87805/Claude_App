@@ -2,7 +2,7 @@
 // 行程內容由 src/lib/tripStore.ts 另外存，這裡不碰 Supabase 的請求。
 const CACHE = 'shell'
 const PAGES = ['/', '/trip', '/settings', '/past']
-const PICTURES = ['/cat/body.webp', '/cat/bodyw.webp', '/cat/tail.webp', '/cat/tailw.webp', '/cat/eyes.webp', '/cat/peek.webp', '/cat/peekw.webp']
+const PICTURES = ['/cat/body.webp', '/cat/bodyw.webp', '/cat/tail.webp', '/cat/tailw.webp', '/cat/eyes.webp', '/cat/peek.webp', '/cat/peekw.webp', '/world.webp']
 // 行程裡的照片在別的網站，另外存。最多留這麼多張，超過就丟最舊的
 const PHOTOS = 'photos'
 const MOST_PHOTOS = 120

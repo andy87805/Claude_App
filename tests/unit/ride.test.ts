@@ -1,7 +1,9 @@
 import { expect, test } from 'vitest'
-import { busOf, WINDOW } from '@/components/home/bus'
-import { bounce, seat } from '@/lib/bounce'
-import { moonAge, moonPath, skyAt } from '@/lib/sky'
+import { angle, cross, dot, flight, follow, legsOf, nudge, spot, sunAt, tourOf, turn, type V } from '@/lib/globe'
+import { EARLY_SKY, moonAge, moonPath, skyAt, TOP } from '@/lib/sky'
+import { COUNTRY_ZONES } from '@/lib/countries'
+import { SPOTS } from '@/lib/spots'
+import { ZONES } from '@/lib/zones'
 
 const at = (h: number, m = 0) => new Date(2026, 11, 28, h, m)
 
@@ -30,25 +32,68 @@ test('月亮的圓缺和真的一樣', () => {
   expect(moonPath(0.75, 10)).toContain('A10 10 0 0 0 0 10')
 })
 
-test('座位的彈簧：頂一下會彈起來再停好；卡頓很久、連續亂頂都不會飛出窗外', () => {
-  const s = seat(3)
-  s.v = -200
-  bounce(s, 0, 1 / 60)
-  expect(s.at).toBeLessThan(-1)
-  for (let i = 0; i < 240; i++) bounce(s, 0, 1 / 60)
-  expect(Math.abs(s.at)).toBeLessThan(0.05)
-  for (let i = 0; i < 300; i++) {
-    bounce(s, i % 2 ? 9000 : -9000, i % 7 ? 1 / 60 : 5)
-    expect(Math.abs(s.at)).toBeLessThanOrEqual(12)
+test('網頁一打開先塗的天空，和後來算的一樣', () => {
+  for (let h = 0; h < 24; h++) for (const m of [0, 20, 40]) {
+    const root = { dataset: {} as Record<string, string>, style: {} as Record<string, string> }
+    const bar = { content: '' }
+    const Fake = class { getHours() { return h } getMinutes() { return m } }
+    new Function('location', 'document', 'Date', EARLY_SKY)({ pathname: '/' }, { documentElement: root, createElement: () => bar, head: { appendChild() {} } }, Fake)
+    const { time } = skyAt(at(h, m))
+    expect([root.dataset.sky, root.style.background, bar.content]).toEqual([time, TOP[time], TOP[time]])
   }
 })
 
-test.each([[0, 1, 4], [3, 1, 4], [5, 1, 5], [6, 2, 4], [9, 2, 5], [12, 2, 6]])('%i 位家人的巴士：%i 層、每層 %i 個窗戶，不疊在一起', (n, rows, cols) => {
-  const bus = busOf(n)
-  expect(bus.windows).toHaveLength(rows * cols)
-  expect(bus.windows.length).toBeGreaterThanOrEqual(n)
-  for (const [i, a] of bus.windows.entries()) {
-    expect(a.x - WINDOW / 2).toBeGreaterThan(bus.left)
-    for (const b of bus.windows.slice(i + 1)) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(WINDOW + 2)
+const D = Math.PI / 180
+const close = (a: V, b: V) => a.forEach((x, i) => expect(x).toBeCloseTo(b[i]!, 5))
+
+test('太陽在哪裡的正上方：夏至在北回歸線，冬至在南回歸線，台灣中午在台灣這邊', () => {
+  expect(Math.asin(sunAt(new Date('2026-06-21T12:00Z'))[1]) / D).toBeCloseTo(23.4, 0)
+  expect(Math.asin(sunAt(new Date('2026-12-21T12:00Z'))[1]) / D).toBeCloseTo(-23.4, 0)
+  const taipei = spot(25, 121.5)
+  expect(dot(sunAt(new Date('2026-12-28T12:00+08:00')), taipei)).toBeGreaterThan(0.6)
+  expect(dot(sunAt(new Date('2026-12-28T00:30+08:00')), taipei)).toBeLessThan(-0.6)
+})
+
+test('每個可以選的國家都知道在地球哪裡', () => {
+  const zones = [...COUNTRY_ZONES.map(([, tz]) => tz), ...ZONES.map(([tz]) => tz)]
+  expect(zones.length).toBeGreaterThan(200)
+  expect(zones.filter((tz) => !SPOTS[tz])).toEqual([])
+})
+
+test('從台灣出發，第一站是下一趟要去的國家；一個國家一站，太近的不重複', () => {
+  const lands = (...to: [string?, string?]) => tourOf(...to).map((s) => s.land)
+  expect(lands('JP', 'Asia/Tokyo')).toEqual(['TW', 'JP', 'US', 'FR', 'TH', 'AU'])
+  expect(lands('GB', 'Europe/London')).toEqual(['TW', 'GB', 'JP', 'US', 'TH', 'AU'])
+  expect(lands('CH', 'Europe/Zurich')).toEqual(['TW', 'CH', 'JP', 'US', 'TH', 'AU'])
+  // 沒有旅程、台灣旅行、不知道在哪裡：直接環遊世界
+  for (const to of [[], ['', ''], ['TW', 'Asia/Taipei'], ['', 'Etc/UTC']] as [string?, string?][]) expect(lands(...to)).toEqual(['TW', 'JP', 'US', 'FR', 'TH', 'AU'])
+})
+
+test.each([['JP', 'Asia/Tokyo'], ['HK', 'Asia/Hong_Kong'], ['CL', 'America/Santiago']])('去 %s 的飛行一路連續，每一站都真的飛到，繞一圈回到台灣', (land, tz) => {
+  const stops = tourOf(land, tz)
+  const legs = legsOf(stops)
+  legs.forEach((l, i) => {
+    close(flight(legs, l.start).at, stops[i]!.at)
+    close(flight(legs, l.land + 0.1).at, stops[(i + 1) % stops.length]!.at)
+  })
+  let last = flight(legs, 0).at
+  for (let t = 0; t < legs.at(-1)!.end + 2; t += 1 / 30) {
+    const f = flight(legs, t)
+    expect(angle(f.at, last)).toBeLessThan(0.03)
+    expect(Math.hypot(...f.at)).toBeCloseTo(1, 5)
+    expect(dot(f.at, f.nose)).toBeCloseTo(0, 5)
+    last = f.at
   }
+})
+
+test('地球跟著飛機轉：飛機一直在上面、機頭朝右；用手指轉也不會變形', () => {
+  const f = flight(legsOf(tourOf('JP')), 7)
+  const view = follow(f.at, f.nose)
+  close(turn(view, f.at), [0, 0.56, Math.sqrt(1 - 0.56 ** 2)])
+  close(turn(view, f.nose), [1, 0, 0])
+  for (const m of [view, nudge(view, 1.1, -0.4)]) close(cross(m[0], m[1]), m[2])
+  // 往右撥，正面的東西往右走
+  const front: V = [view[2][0], view[2][1], view[2][2]]
+  expect(turn(nudge(view, 0.3, 0), front)[0]).toBeGreaterThan(0.2)
+  expect(turn(nudge(view, 0, 0.3), front)[1]).toBeLessThan(-0.2)
 })

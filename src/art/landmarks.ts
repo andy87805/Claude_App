@@ -257,4 +257,14 @@ export const LANDMARKS: Record<string, { sky: string; hill: string; art: Shape[]
 }
 
 /** 沒有自己背景的國家共用：飛機、小島、山 */
+/** 首頁的地球上，一個國家只放一張：[LANDMARKS 的哪一組, 第幾張] */
+const ONE: Record<string, [tz: string, n: number]> = {
+  TW: ['Asia/Taipei', 0], JP: ['Asia/Tokyo', 0], KR: ['Asia/Seoul', 0], HK: ['Asia/Hong_Kong', 0], CN: ['Asia/Shanghai', 0], SG: ['Asia/Singapore', 1], MY: ['Asia/Singapore', 0],
+  TH: ['Asia/Bangkok', 0], AU: ['Australia/Sydney', 0], GB: ['Europe/London', 0], FR: ['Europe/Paris', 1], NL: ['Europe/Paris', 0], IT: ['Europe/Paris', 2], US: ['America/New_York', 1],
+}
+export function stickerOf(country: string): Shape[] {
+  const [tz, n] = ONE[country] ?? ['', 0]
+  return (LANDMARKS[tz] ?? ELSEWHERE).art[n]!
+}
+
 export const ELSEWHERE = { sky: '#cdeef0', hill: '#9bdcc9', art: [ART.airport!, ART.island!, ART.mountain!] }

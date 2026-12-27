@@ -29,3 +29,9 @@ export function moonPath(age: number, r: number): string {
   const gibbous = age > 0.25 && age < 0.75
   return `M0 ${-r}A${r} ${r} 0 0 ${waxing ? 1 : 0} 0 ${r}A${wide.toFixed(2)} ${r} 0 0 ${waxing === gibbous ? 1 : 0} 0 ${-r}z`
 }
+
+/** 天空最上面的顏色，狀態列也用這個。晚上不能太深：狀態列的字可能是黑的 */
+export const TOP: Record<Time, string> = { dawn: '#b9c6ff', day: '#8fcfff', dusk: '#9a8fe6', night: '#6f7ac4' }
+
+/** 畫面出來之前就先塗好，晚上打開才不會先閃一下白天。寫在網頁最前面，所以是一段文字。狀態列的顏色（theme-color）整個網頁只有這一個 */
+export const EARLY_SKY = `(function(){var m=document.createElement('meta'),e=document.documentElement;m.name='theme-color';m.content='#ffffff';if(location.pathname==='/'){var d=new Date(),h=d.getHours()+d.getMinutes()/60,t=h<5?'night':h<7?'dawn':h<16.5?'day':h<18.5?'dusk':'night';e.dataset.sky=t;m.content=e.style.background=${JSON.stringify(TOP)}[t]}document.head.appendChild(m)})()`

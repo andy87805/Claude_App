@@ -1,43 +1,11 @@
-import { type CSSProperties, memo, type ReactNode } from 'react'
-import { ELSEWHERE, LANDMARKS } from '@/art/landmarks'
-import { oval, repeat } from '@/art/shapes'
+import { type CSSProperties, memo } from 'react'
+import { stickerOf } from '@/art/landmarks'
+import { repeat } from '@/art/shapes'
 import { Cutout } from '@/components/Sticker'
+import type { Stop } from '@/lib/globe'
 import { moonPath } from '@/lib/sky'
 
-/** 一整條可以接起來的風景。len 是多長重複一次，畫三次才夠最寬的畫面 */
-const WIDE = 1440
-const Strip = ({ name, pace, len, tall, children }: { name: string; pace: number; len: number; tall: number; children: ReactNode }) => (
-  <svg className={`strip ${name}`} data-loop={`${pace},${len}`} viewBox={`0 0 ${WIDE} ${tall}`} style={{ '--wide': WIDE, '--tall': tall } as CSSProperties}>
-    {children}
-  </svg>
-)
-
-/** 每 12 座山重複一次，也就是 480 */
-const hills = (y: number, height: number, spread: number, tall: number) =>
-  `M0 ${tall}V${y}${repeat(36, (i) => {
-    const x = i * 40
-    const top = y - height * (i % 2 ? -0.4 : 1) * (0.6 + 0.4 * Math.sin((i % 12) * spread))
-    return `Q${x + 20} ${top.toFixed(1)} ${x + 40} ${y}`
-  })}V${tall}z`
-const FAR = hills(56, 50, 1.7, 100)
-const NEAR = hills(30, 26, 2.3, 50)
-const TREES = [30, 52, 150, 236, 258, 276, 388, 452]
-const trees = (draw: (x: number, y: number, r: number) => string) => repeat(3, (n) => TREES.map((x, i) => draw(x + n * 480, 34 + ((i * 5) % 7), 8 + ((i * 3) % 4))).join(''))
-const LEAVES = trees((x, y, r) => `M${x} ${y - r * 3}Q${x + r * 1.3} ${y - r} ${x + r} ${y}H${x - r}Q${x - r * 1.3} ${y - r} ${x} ${y - r * 3}z`)
-const WAVES = repeat(24, (i) => `M${i * 60 + 6} ${9 + (i % 2) * 9}q8-5 16 0t16 0`)
-const GRASS = `M0 26V14${repeat(144, (i) => `q2-${7 + ((i % 18) * 7) % 6} 5 0t5 0`)}V26z`
-const FLOWERS = [22, 74, 96, 168, 210, 262, 318, 340]
-const petals = (every: number) => repeat(4, (n) => FLOWERS.filter((_, i) => i % 3 === every).map((x, i) => oval(x + n * 360, 8 + (i % 3) * 3, 3.6)).join(''))
-const RUSH = repeat(4, (n) => `M${20 + n * 360} 12h70M${150 + n * 360} 54h110M${290 + n * 360} 92h50M${70 + n * 360} 132h90M${250 + n * 360} 160h64`)
-
-const CLOUDS = [
-  'M20 46a13 13 0 0 1 3-26a19 19 0 0 1 35-5a14 14 0 0 1 9 31z',
-  'M10 46a15 15 0 0 1 3-30a22 22 0 0 1 41-6a16 16 0 0 1 10 36z',
-  'M16 40a10 10 0 0 1 2-20a15 15 0 0 1 28-3a11 11 0 0 1 6 23z',
-]
-/** 快慢、起點、多久出現一次、高度、大小 */
-const SKY: [number, number, number, number, number][] = [[0.1, 40, 520, 112, 1], [0.16, 300, 640, 150, 0.8], [0.07, 190, 460, 66, 0.7], [0.13, 420, 580, 96, 1.2]]
-const STARS = Array.from({ length: 34 }, (_, i) => ({ x: (i * 61.8) % 100, y: (i * 37.3) % 62, r: 1 + ((i * 7) % 3) * 0.5, late: (i % 5) * 0.7 }))
+const STARS = Array.from({ length: 46 }, (_, i) => ({ x: (i * 61.8) % 100, y: (i * 37.3) % 78, r: 1 + ((i * 7) % 3) * 0.5, late: (i % 5) * 0.7 }))
 
 function ray(i: number): string {
   const at = (r: number, off: number) => {
@@ -48,13 +16,13 @@ function ray(i: number): string {
 }
 const RAYS = repeat(12, ray)
 
-/** 天空和最遠的東西：漸層、星星、流星、太陽或月亮、雲 */
+/** 星星、流星、太陽或月亮 */
 export const Heaven = memo(function Heaven({ age }: { age: number | null }) {
   return (
     <>
       <div className="stars">
         {STARS.map((s, i) => <i key={i} style={{ left: `${s.x}%`, top: `${s.y}%`, width: s.r * 2, height: s.r * 2, animationDelay: `${-s.late}s` }} />)}
-        <i className="shooting" />
+        <i className="shooting" /><i className="shooting second" />
       </div>
       <div className="orb">
         {age === null ? (
@@ -63,40 +31,34 @@ export const Heaven = memo(function Heaven({ age }: { age: number | null }) {
           <svg viewBox="-50 -50 100 100"><circle className="dark" r="26" /><path d={moonPath(age, 26)} /><g className="craters"><circle cx="-8" cy="-7" r="5" /><circle cx="7" cy="8" r="6.5" /><circle cx="9" cy="-11" r="3" /></g></svg>
         )}
       </div>
-      {SKY.map(([pace, from, every, top, size], i) => (
-        <svg key={i} className="cloud" data-drift={`${pace},${from},${every}`} viewBox="0 0 80 50" style={{ '--top': top, '--w': 80 * size } as CSSProperties}><path d={CLOUDS[i % 3]} /></svg>
-      ))}
     </>
   )
 })
 
-/** 山、代表物、海、馬路。tz 是下一趟要去的地方，沒有就用機場、小島、高山 */
-export const Land = memo(function Land({ tz }: { tz: string | null }) {
-  const art = tz === null ? [] : (LANDMARKS[tz] ?? ELSEWHERE).art
-  return (
-    <>
-      <Strip name="far" pace={0.16} len={480} tall={100}><path d={FAR} /></Strip>
-      {art.map((shapes, i) => (
-        <span key={`${tz}${i}`} className="sight stk" data-drift={`0.3,${270 + i * 220},660`}><Cutout shapes={shapes} /></span>
-      ))}
-      <Strip name="near" pace={0.42} len={480} tall={50}><path className="leaves" d={LEAVES} /><path d={NEAR} /></Strip>
-      <div className="sea"><i className="glitter" /></div>
-      <Strip name="waves" pace={0.7} len={120} tall={30}><path d={WAVES} /></Strip>
-      <div className="lane" />
-      <Strip name="dashes" pace={1} len={60} tall={6}><path d={`M0 3H${WIDE}`} /></Strip>
-    </>
-  )
+/** 站在地球上的代表物，一個國家一個 */
+export const Pins = memo(function Pins({ stops }: { stops: Stop[] }) {
+  return stops.map(({ land }, i) => <span key={land} className="pin stk" data-stop={i} data-land={land}><Cutout shapes={stickerOf(land)} /></span>)
 })
 
-/** 比貓還近的東西：路邊的草和花，還有加速時的風 */
-export const Front = memo(function Front() {
+/** 標題「出發吧！」，一個字一張貼紙：[中心, 顏色, 歪幾度, 字形]。字形取自思源黑體（Noto Sans TC，SIL OFL 1.1），直接畫出來，每支手機都一樣 */
+const LETTERS: [x: number, color: string, tilt: number, shape: string][] = [
+  [41, '#ffc93a', -5, 'M34.5 -84.9H47.8V-2.3H34.5V-84.9ZM69.1 -34.7H82.5V8.9H69.1V-34.7ZM5.2 -76.4H17.9V-51.6H65.1V-76.5H78.5V-40H5.2V-76.4ZM0 -34.7H13.5V-8.5H75.2V3.5H0V-34.7Z'],
+  [163, '#ff8fb3', 2.5, 'M167.9 -55.1H188.1V-46H167.9V-55.1ZM160.1 -25.9H193V-17.8H160.1V-25.9ZM126.3 -81.5H153.8V-72.1H126.3V-81.5ZM150.7 -81.5H152.7L154.6 -81.9L162 -78.3Q158.4 -69.5 152.2 -62.8Q146 -56 138.2 -51.2Q130.4 -46.3 121.9 -43.1Q120.8 -45.1 118.9 -47.8Q117 -50.4 115.5 -51.9Q121.1 -53.6 126.5 -56.4Q132 -59.1 136.7 -62.7Q141.4 -66.3 145 -70.6Q148.6 -74.9 150.7 -79.7V-81.5ZM171.9 -84.5Q175.3 -77.1 180.9 -71Q186.6 -64.8 194.1 -60.4Q201.7 -55.9 211 -53.4Q209.1 -51.8 207.1 -49Q205 -46.2 203.8 -44Q194 -47.1 186.2 -52.5Q178.3 -57.9 172.4 -65.2Q166.4 -72.6 162.3 -81.7L171.9 -84.5ZM186.9 -84.3 195.6 -78.3Q192 -75.2 188.2 -72.2Q184.5 -69.3 181.4 -67.2L174.5 -72.6Q176.5 -74.1 178.8 -76.2Q181.1 -78.2 183.2 -80.3Q185.4 -82.5 186.9 -84.3ZM199.8 -74.3 208.5 -68.3Q205 -65.2 201.1 -62.2Q197.2 -59.3 194 -57.2L186.9 -62.6Q189 -64.1 191.3 -66.2Q193.7 -68.2 196 -70.3Q198.3 -72.5 199.8 -74.3ZM130.9 -54.5H156.2V-29.5H145.6V-45.5H130.9V-54.5ZM127.8 -38.4H137.5Q136.7 -32.2 135.8 -25.5Q134.8 -18.7 133.8 -14H123.9Q124.7 -17.3 125.4 -21.5Q126.1 -25.6 126.8 -30Q127.4 -34.4 127.8 -38.4ZM145.5 -22.7H156.3Q156.3 -22.7 156.2 -21.2Q156.2 -19.6 156 -18.5Q155.5 -11.7 154.9 -7.1Q154.3 -2.5 153.4 0.2Q152.5 3 151.2 4.3Q149.5 6 147.6 6.7Q145.7 7.4 143.1 7.6Q141 7.9 137.4 7.9Q133.8 7.9 129.7 7.8Q129.6 5.3 128.7 2.6Q127.7 -0.2 126.3 -2.3Q130 -2 133.5 -1.9Q136.9 -1.8 138.4 -1.8Q139.7 -1.8 140.6 -2Q141.5 -2.1 142.1 -2.8Q143.3 -3.8 144.1 -8.1Q144.9 -12.3 145.5 -21.3V-22.7ZM163.4 -55.1H173.4V-47.7Q173.4 -44.1 172.5 -40.2Q171.6 -36.2 169.2 -32.6Q166.9 -29 162.3 -26.2Q161.6 -27.2 160.2 -28.7Q158.8 -30.2 157.3 -31.6Q155.8 -33 154.8 -33.6Q158.6 -35.8 160.4 -38.2Q162.2 -40.6 162.8 -43.1Q163.4 -45.6 163.4 -48V-55.1ZM190.6 -25.9H192.7L194.6 -26.2L201.1 -23.9Q197.9 -14.3 191.9 -7.8Q185.9 -1.3 177.8 2.8Q169.6 6.8 159.6 9Q158.9 7.1 157.4 4.5Q156 1.9 154.5 0.3Q163.2 -1.2 170.4 -4.3Q177.7 -7.5 182.9 -12.6Q188.2 -17.6 190.6 -24.6V-25.9ZM132 -38.4H149.2V-29.5H130.4L132 -38.4ZM129.3 -22.7H148.5V-14H127.5L129.3 -22.7ZM123 -65.7 129.8 -72Q132.8 -70.5 136.3 -68.3Q139.9 -66.2 141.9 -64.4L134.7 -57.4Q132.9 -59.3 129.5 -61.6Q126.1 -63.9 123 -65.7ZM182.6 -55.1H192.4V-40.1Q192.4 -38.3 192.7 -37.6Q192.9 -36.9 193.9 -36.9Q194.4 -36.9 195.4 -36.9Q196.4 -36.9 197.4 -36.9Q198.3 -36.9 198.8 -36.9Q199.8 -36.9 201.4 -37Q202.9 -37.2 203.9 -37.4Q204.1 -35.6 204.2 -33.3Q204.4 -31 204.7 -29.2Q203.6 -28.9 202.1 -28.8Q200.5 -28.7 199 -28.7Q198.4 -28.7 197.6 -28.7Q196.8 -28.7 195.9 -28.7Q194.9 -28.7 194.1 -28.7Q193.3 -28.7 192.7 -28.7Q188.5 -28.7 186.3 -29.9Q184.1 -31.1 183.3 -33.7Q182.6 -36.2 182.6 -40.2V-55.1ZM158.5 -13 164.1 -19.8Q168.6 -17.6 173.8 -14.9Q178.9 -12.1 184.1 -9.2Q189.3 -6.4 193.9 -3.7Q198.5 -1 201.7 1.1L195.7 9Q192.6 6.8 188.2 4.1Q183.7 1.3 178.6 -1.7Q173.4 -4.7 168.2 -7.7Q163 -10.6 158.5 -13Z'],
+  [290, '#7fe3b4', -2, 'M251.2 -76.3H273.9V-17.2H251.2V-28.3H262.9V-65.3H251.2V-76.3ZM244 -76.3H254.9V-8.4H244V-76.3ZM280.2 -79H292V-10.7Q292 -7.6 292.4 -6.1Q292.9 -4.6 294.4 -4.2Q295.8 -3.7 298.7 -3.7Q299.6 -3.7 301.5 -3.7Q303.3 -3.7 305.7 -3.7Q308 -3.7 310.3 -3.7Q312.7 -3.7 314.6 -3.7Q316.5 -3.7 317.4 -3.7Q320 -3.7 321.4 -4.7Q322.7 -5.7 323.4 -8.5Q324 -11.2 324.4 -16.3Q326.4 -14.8 329.6 -13.5Q332.7 -12.2 335.2 -11.7Q334.5 -4.6 332.8 -0.5Q331 3.7 327.6 5.6Q324.3 7.4 318.5 7.4Q317.4 7.4 315.3 7.4Q313.2 7.4 310.6 7.4Q307.9 7.4 305.2 7.4Q302.6 7.4 300.5 7.4Q298.4 7.4 297.5 7.4Q291 7.4 287.2 5.9Q283.4 4.4 281.8 0.5Q280.2 -3.4 280.2 -10.7V-79ZM285.9 -79H331.1V-23.6H319.4V-68H285.9V-79ZM285.5 -40.4H323.8V-29.5H285.5V-40.4ZM300 -74.6H310.8V-37.2H300V-74.6Z'],
+  [377, '#ff6a2b', 3, 'M369.7 -80H383.7L381.2 -28H372.2L369.7 -80ZM376.7 -17C381.4 -17 385.2 -13.2 385.2 -8.5C385.2 -3.8 381.4 -0 376.7 0C372 0 368.2 -3.8 368.2 -8.5C368.2 -13.2 372 -17 376.7 -17Z'],
+]
+export const Title = memo(function Title() {
   return (
-    <>
-      <Strip name="rush" pace={3} len={360} tall={180}><path d={RUSH} /></Strip>
-      <Strip name="verge" pace={1.5} len={360} tall={26}>
-        <path d={GRASS} />
-        <path fill="var(--pk)" d={petals(0)} /><path fill="var(--ye)" d={petals(1)} /><path fill="#fff" d={petals(2)} />
-      </Strip>
-    </>
+    <h1>
+      <svg viewBox="-18 -108 421 140" role="img" aria-label="出發吧！">
+        {LETTERS.map(([x, color, tilt, shape], i) => (
+          <g key={x} transform={`rotate(${tilt} ${x} -40)`}>
+            <g className="letter" style={{ '--i': i, transformOrigin: `${x}px 4px` } as CSSProperties}>
+              <path className="edge" d={shape} /><path className="line" d={shape} /><path d={shape} fill={color} />
+            </g>
+          </g>
+        ))}
+      </svg>
+    </h1>
   )
 })

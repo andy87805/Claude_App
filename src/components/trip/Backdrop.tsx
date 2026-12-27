@@ -1,6 +1,7 @@
 import { type CSSProperties, memo, type ReactNode, useEffect } from 'react'
 import { ELSEWHERE, LANDMARKS } from '@/art/landmarks'
 import { Cutout } from '@/components/Sticker'
+import { paintBar } from '@/lib/statusBar'
 
 const landOf = (tz: string) => LANDMARKS[tz] ?? ELSEWHERE
 
@@ -13,16 +14,7 @@ export const Landmarks = memo(function Landmarks({ tz }: { tz: string }) {
 export function Backdrop({ tz, children }: { tz: string; children: ReactNode }) {
   const { sky, hill } = landOf(tz)
   // 手機最上面的狀態列、拉過頭時露出來的地方，也用同一個顏色
-  useEffect(() => {
-    const bar = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
-    const before = bar?.content
-    bar?.setAttribute('content', sky)
-    document.documentElement.style.background = sky
-    return () => {
-      if (before) bar!.content = before
-      document.documentElement.style.background = ''
-    }
-  }, [sky])
+  useEffect(() => paintBar(sky), [sky])
   return (
     <div className="world" style={{ '--sky': sky, '--hill': hill } as CSSProperties}>
       <div className="backdrop" aria-hidden="true">

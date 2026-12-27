@@ -15,6 +15,7 @@ import { phoneDate } from '@/lib/next'
 import { lostText } from '@/lib/queue'
 import { errorText, rangeText } from '@/lib/text'
 import { usePeopleFaces } from '@/lib/useFaces'
+import { flagsOf } from '@/lib/zones'
 
 const NOBODY: Person[] = []
 
@@ -56,7 +57,7 @@ export default function HomePage() {
 
   return (
     <main className="page home">
-      <HomeHero people={home && (home.family?.people ?? NOBODY)} faces={faces} me={me} inside={!!me || guest} trip={coming[0]} today={today} />
+      <HomeHero me={me} face={me && faces[me.id]} inside={!!me || guest} land={home && ((coming[0] && flagsOf(coming[0])[0]) ?? '')} tz={coming[0]?.tz ?? ''} />
       <div className="home-body">
       {home === null && <p className="note" role="status">讀取中…</p>}
       {home?.stale && (

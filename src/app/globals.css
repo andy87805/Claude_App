@@ -16,7 +16,8 @@ html { scroll-padding: 12px 0 calc(86px + var(--dock)); }
 html:has(.bar) { scroll-padding-top: calc(76px + env(safe-area-inset-top)); }
 body {
   margin: 0;
-  background: #fff;
+  /* 底色會換成天空的顏色給 iPhone 狀態列看，所以白色另外蓋在上面 */
+  background: #fff linear-gradient(#fff, #fff);
   color: var(--ink);
   font: 500 16px/1.5 'Chiron GoRound TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif;
   overflow-wrap: anywhere;
@@ -740,6 +741,10 @@ fieldset.who-grid { margin: 0; padding: 0; border: 0; }
 .cat-art { --sw: 2.8px; --line: #33241f; }
 .cat-art .thin { stroke-width: 2.5px; }
 .cat-art .rim { stroke-width: 5.5px; }
+.prop { transform-origin: 176px 105px; animation: prop .12s linear infinite alternate; }
+@keyframes prop { to { transform: scaleY(-1); } }
+.scarf { transform-origin: 44px 80px; animation: scarf .34s ease-in-out infinite alternate; }
+@keyframes scarf { from { transform: rotate(-7deg) skewY(-6deg); } to { transform: rotate(8deg) skewY(7deg); } }
 .cat-art .sh image { filter: brightness(0); }
 .tail { transform-origin: 37px 70px; animation: wag .5s ease-in-out infinite alternate; }
 .wheel { animation: spin .5s linear infinite; }

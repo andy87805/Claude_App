@@ -1,106 +1,87 @@
-/* 首頁最上面的風景。長度都乘 --s，電腦上放大。從下往上：草 0–14、馬路 –54、海 –122、山 */
+/* 首頁最上面的地球。貼紙的大小都乘 --s，電腦上放大；地球的位置在 planet.ts 算 */
 @property --t1 { syntax: '<color>'; inherits: true; initial-value: #8fcfff; }
 @property --t2 { syntax: '<color>'; inherits: true; initial-value: #bfe3ff; }
 @property --t3 { syntax: '<color>'; inherits: true; initial-value: #eaf8ff; }
 .ride {
   --s: 1;
-  /* 狀態列的字可能是黑的，晚上這一格也要看得清楚 */
-  --bar-sky: #8fcfff;
-  --t1: #8fcfff; --t2: #bfe3ff; --t3: #eaf8ff;
-  --cloud: #fff; --h1: #93dcb9; --h2: #46c08b; --leaf: #2ea372; --water: #2f8fe8; --foam: #fff; --tar: #4a5063; --grass: #35b57c;
-  --orb: #ffd23f; --halo: rgb(255 226 120 / .75); --title: var(--ink); --night: 0;
+  /* --t1 要和 sky.ts 的 TOP 一樣 */
+  --t1: #8fcfff; --t2: #b9e2ff; --t3: #f2fbff;
+  --orb: #ffd23f; --halo: rgb(255 226 120 / .75); --night: 0;
   position: relative; isolation: isolate; overflow: hidden; overflow: clip;
-  height: 366px; margin: -16px -12px 0; border-radius: 0 0 30px 30px;
-  background: linear-gradient(var(--t1), var(--t2) 38%, var(--t3) 74%);
-  color: var(--title);
+  height: 372px; margin: -16px -12px 0; border-radius: 0 0 30px 30px;
+  background: linear-gradient(var(--t1), var(--t2) 40%, var(--t3) 92%);
   transition: --t1 1.6s, --t2 1.6s, --t3 1.6s;
-  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: pan-y;
+  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: pan-y; cursor: grab;
 }
-.ride[data-time='dawn'] {
-  --bar-sky: #b9c6ff; --t1: #b9c6ff; --t2: #ffd3dc; --t3: #fff0c9;
-  --cloud: #fff6f0; --h1: #c3d6b4; --h2: #7cbd96; --leaf: #5aa483; --water: #7fb0ee; --tar: #5a5a72; --grass: #62b487; --orb: #ffb84d; --halo: rgb(255 214 150 / .9);
-}
-.ride[data-time='dusk'] {
-  --bar-sky: #9a8fe6; --t1: #9a8fe6; --t2: #ff9ebc; --t3: #ffd08a;
-  --cloud: #ffd9e0; --h1: #c483bb; --h2: #7d5fa8; --leaf: #674c92; --water: #7a68c8; --foam: #ffd9c2; --tar: #3f3a5c; --grass: #56508f; --orb: #ff7a3d; --halo: rgb(255 170 90 / .85); --night: .5;
-}
-.ride[data-time='night'] {
-  --bar-sky: #6f7ac4; --t1: #6f7ac4; --t2: #39458f; --t3: #6672c2;
-  --cloud: #7e8ad0; --h1: #37458f; --h2: #26336f; --leaf: #1d285c; --water: #2a4a9c; --foam: #a9bcff; --tar: #1d2140; --grass: #1f5a5a; --orb: #fff3c4; --halo: rgb(255 243 196 / .38); --title: #fff; --night: 1;
-}
-/* 底色只給狀態列用，頁面短的時候下面還是白的 */
+.ride:active { cursor: grabbing; }
+/* data-sky 是網頁一打開就先寫好的，等程式跑起來換成 data-time */
+.ride[data-time='dawn'], [data-sky='dawn'] .ride:not([data-time]) { --t1: #b9c6ff; --t2: #ffd3dc; --t3: #fff0c9; --orb: #ffb84d; --halo: rgb(255 214 150 / .9); }
+.ride[data-time='dusk'], [data-sky='dusk'] .ride:not([data-time]) { --t1: #9a8fe6; --t2: #ff9ebc; --t3: #ffd08a; --orb: #ff7a3d; --halo: rgb(255 170 90 / .85); --night: .6; }
+.ride[data-time='night'], [data-sky='night'] .ride:not([data-time]) { --t1: #6f7ac4; --t2: #2f3a86; --t3: #1b2360; --orb: #fff3c4; --halo: rgb(255 243 196 / .38); --night: 1; }
 html:has(.ride) body { min-height: 100dvh; }
-.world-art, .world-art > * { position: absolute; }
-.world-art { inset: 0; }
-.world-art.front { z-index: 2; pointer-events: none; }
-.ride h1 { position: relative; z-index: 3; width: max-content; padding: 16px 0 0 18px; pointer-events: none; transition: color 1.6s; }
-.ride .corner, .ride .corner a { color: var(--ink); }
+.space, .space > *, .globe, .globe canvas, .sparks { position: absolute; }
+.space, .globe, .sparks { inset: 0; }
+.globe { z-index: 1; }
+.globe canvas, .sparks { width: 100%; height: 100%; }
+.globe canvas { animation: lit .5s both; }
+@keyframes lit { from { opacity: 0; } }
+/* 手機不能畫 3D 時，放一顆平的 */
+.ride[data-globe='flat'] .globe::before { content: ''; position: absolute; left: 50%; bottom: 0; width: 94%; max-width: 500px; aspect-ratio: 1; translate: -50% 30%; border-radius: 50%; background: radial-gradient(circle at 38% 24%, #7cc8ff, #2f7fe0 62%); box-shadow: 0 0 40px 6px rgb(190 226 255 / .7); }
+.sparks { z-index: 3; pointer-events: none; }
+.ride .corner { z-index: 6; }
 
 /* 天空 */
-.stars { inset: 0 0 90px; opacity: var(--night); transition: opacity 1.6s; }
+.stars { inset: 0; opacity: var(--night); transition: opacity 1.6s; }
 .stars i { position: absolute; border-radius: 50%; background: #fff; animation: twinkle 3.2s ease-in-out infinite alternate; }
 @keyframes twinkle { from { opacity: .25; } to { opacity: 1; } }
-.stars .shooting { left: 88%; top: 22%; width: 74px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, #fff, #fff0); rotate: -24deg; opacity: 0; animation: shooting 11s 3s linear infinite; }
+.stars .shooting { left: 92%; top: 20%; width: 82px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, #fff, #fff0); rotate: -24deg; opacity: 0; animation: shooting 9s 3s linear infinite; }
+.stars .second { left: 60%; top: 14%; animation-duration: 13s; animation-delay: 7s; }
 .ride:not([data-time='night']) .shooting { display: none; }
 @keyframes shooting { 0% { opacity: 0; transform: translateX(0); } 1% { opacity: 1; } 8%, 100% { opacity: 0; transform: translateX(-290px); } }
-.orb { left: calc(24% + var(--orb-x) * 60%); bottom: calc((150 + var(--orb-y) * 92) * 1px * var(--s)); width: calc(84px * var(--s)); height: calc(84px * var(--s)); margin-left: calc(-42px * var(--s)); }
+.orb { left: calc(16% + var(--orb-x) * 68%); bottom: calc((186 + var(--orb-y) * 48) * 1px * var(--s)); width: calc(80px * var(--s)); height: calc(80px * var(--s)); margin-left: calc(-40px * var(--s)); }
 .orb::before { content: ''; position: absolute; inset: -45%; border-radius: 50%; background: radial-gradient(closest-side, var(--halo), transparent); }
 .orb svg { position: relative; display: block; width: 100%; height: 100%; overflow: visible; fill: var(--orb); }
 .rays { animation: spin 40s linear infinite; }
 .orb circle { stroke: #fff; stroke-width: 5px; }
 .orb .dark { fill: #4a57a3; stroke: none; }
 .orb .craters circle { fill: #e6d391; stroke: none; opacity: .55; mix-blend-mode: multiply; }
-.cloud { left: 0; top: calc(var(--top) * 1px * var(--s)); width: calc(var(--w) * 1px * var(--s)); overflow: visible; fill: var(--cloud); opacity: .92; }
 
-/* 地面 */
-.strip { left: 0; display: block; width: calc(var(--wide) * 1px * var(--s)); height: calc(var(--tall) * 1px * var(--s)); max-width: none; }
-.strip, .cloud, .sight, .bus, .bus-art > [data-body], .window > span { will-change: transform; }
-.strip path, .cloud path { transition: fill 1.6s; }
-.far { bottom: calc(118px * var(--s)); fill: var(--h1); }
-.sight { left: 0; bottom: calc(136px * var(--s)); width: calc(118px * var(--s)); height: calc(118px * var(--s)); filter: brightness(calc(1 - var(--night) * .16)); }
-.sight svg { display: block; width: 100%; height: 100%; }
-.near { bottom: calc(118px * var(--s)); fill: var(--h2); }
-.leaves { fill: var(--leaf); }
-.sea { inset: auto 0 calc(50px * var(--s)); height: calc(72px * var(--s)); background: var(--water); transition: background-color 1.6s; }
-/* 太陽和月亮在海上的倒影 */
-.glitter { position: absolute; left: calc(24% + var(--orb-x) * 60%); top: 0; bottom: 0; width: calc(74px * var(--s)); translate: -50% 0; background: repeating-linear-gradient(var(--orb) 0 2px, transparent 2px 7px); mask: radial-gradient(closest-side, #000 30%, transparent); opacity: .8; animation: glitter 1.7s ease-in-out infinite alternate; }
-@keyframes glitter { from { transform: scaleX(.7); opacity: .5; } to { transform: scaleX(1.12); } }
-.waves { bottom: calc(86px * var(--s)); fill: none; stroke: var(--foam); stroke-width: 2.6; stroke-linecap: round; opacity: .65; }
-.lane { inset: auto 0 0; height: calc(54px * var(--s)); background: var(--tar); border-top: calc(4px * var(--s)) solid #fff; transition: background-color 1.6s; }
-.dashes { bottom: calc(27px * var(--s)); fill: none; stroke: #fff; stroke-width: 4; stroke-linecap: round; stroke-dasharray: 26 34; }
-.verge { bottom: 0; fill: var(--grass); }
-.rush { top: calc(96px * var(--s)); fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; opacity: var(--rush, 0); }
+/* 站在地球上的代表物。0,0 是國家的中間，貼紙下半部蓋在上面 */
+.pin { position: absolute; left: calc(-25px * var(--s)); top: calc(-37px * var(--s)); width: calc(50px * var(--s)); height: calc(50px * var(--s)); transform-origin: 50% 74%; visibility: hidden; pointer-events: none; will-change: transform; filter: brightness(calc(1 - var(--night) * .08)); }
+.pin svg { display: block; width: 100%; height: 100%; }
 
-/* 家庭巴士 */
-.bus { position: absolute; z-index: 1; left: 0; right: 0; bottom: calc(6px * var(--s)); width: min(100% - 14px, 414px * var(--s)); margin: auto; transform-origin: 30% 96%; pointer-events: none; }
-.bus > button { position: absolute; right: 13%; bottom: 40%; width: 25%; height: 58%; border-radius: 30px; pointer-events: auto; }
-.bus-art { container-type: inline-size; position: relative; }
-.bus-art > *, .bus-art svg { position: absolute; inset: 0; }
-.bus-art > [data-body] { transform-origin: 12% 88%; }
-.window { position: absolute; aspect-ratio: 1; translate: -50% -50%; border-radius: 50%; background: #fff; box-shadow: 0 0 0 .55cqw #33241f; pointer-events: auto; cursor: pointer; }
-.window > span { position: absolute; inset: .55cqw; border-radius: 50%; }
-.window .avatar { display: grid; width: 100% !important; height: 100% !important; border-radius: 50%; overflow: hidden; font-size: 4.4cqw !important; }
-.window .avatar img { display: block; width: 100%; height: 100%; scale: 1.24; }
-/* 沒人坐的窗戶：晚上亮著燈 */
-.window.empty { background: color-mix(in srgb, #bfe3ff, #ffe08a calc(var(--night) * 100%)); pointer-events: none; }
-.window::after { content: attr(data-name); position: absolute; z-index: 2; left: 50%; bottom: calc(100% + 4px); translate: -50% 0; padding: 1px 10px; border-radius: 12px; background: var(--ink); color: #fff; font-size: 14px; font-weight: 900; white-space: nowrap; opacity: 0; pointer-events: none; }
-.window.hi { z-index: 2; }
-.window.hi::after { animation: hi 1.7s both; }
-.window.empty::after { content: none; }
-@keyframes hi { 0% { opacity: 0; transform: scale(.5); } 12%, 80% { opacity: 1; transform: none; } 100% { opacity: 0; } }
-/* 車身的跑馬燈 */
-.led { position: absolute; display: flex; align-items: center; justify-content: center; gap: 1.6cqw; height: 6.3cqw; padding: 0 2cqw; border-radius: 1.6cqw; background: #14161d; box-shadow: 0 0 0 .5cqw #33241f; color: #ffc93a; font-size: 3.9cqw; line-height: 1; white-space: nowrap; }
-.led em { overflow: hidden; text-overflow: ellipsis; padding-block: 2px; color: #fff; font-style: normal; font-weight: 700; }
-.led b { flex: none; font-weight: 900; }
-.led .flags img { width: 5.2cqw; height: 3.9cqw; border-width: 1px; border-radius: 3px; }
-.beam { position: absolute; aspect-ratio: 2.6; translate: 0 -46%; background: linear-gradient(90deg, rgb(255 236 150 / .85), rgb(255 236 150 / 0)); clip-path: polygon(0 40%, 100% 0, 100% 100%, 0 56%); opacity: var(--night); transition: opacity 1.6s; }
-.meow { position: absolute; left: 62%; bottom: 96%; padding: 3px 13px; border-radius: 16px 16px 16px 3px; background: #fff; color: var(--ink); font-size: calc(17px * min(var(--s), 1.3)); font-weight: 900; white-space: nowrap; transform-origin: 0 100%; animation: meow 1.1s ease-out both; }
+/* 貓的小飛機，中心在 0,0 */
+.plane { position: absolute; z-index: 4; left: calc(-52px * var(--s)); top: calc(-40px * var(--s)); width: calc(104px * var(--s)); height: calc(74px * var(--s)); will-change: transform; }
+.ride:not([data-globe]) .plane { visibility: hidden; }
+.plane .stk, .plane svg { display: block; width: 100%; height: 100%; }
+.meow { position: absolute; left: 62%; bottom: 92%; padding: 3px 13px; border-radius: 16px 16px 16px 3px; background: #fff; color: var(--ink); font-size: calc(17px * min(var(--s), 1.3)); font-weight: 900; white-space: nowrap; transform-origin: 0 100%; animation: meow 1s 1s ease-out both; }
 @keyframes meow { 0% { transform: scale(.3); opacity: 0; } 18% { transform: scale(1.15); opacity: 1; } 30%, 78% { transform: none; opacity: 1; } 100% { transform: translateY(-10px); opacity: 0; } }
+
+/* 標題：一個字一張貼紙，彼此不碰到。進來時一個個掉下來，之後每七秒輪流跳一下 */
+.ride h1 { position: relative; z-index: 5; width: max-content; padding: 13px 0 0 9px; pointer-events: none; }
+.ride h1 svg { display: block; width: 158px; overflow: visible; stroke-linejoin: round; }
+.ride h1 .letter { transform-box: view-box; animation: drop .75s calc(.25s + var(--i) * .13s) backwards, hop 7s calc(2.6s + var(--i) * .13s) infinite; }
+.ride h1 .edge { fill: #fff; stroke: #fff; stroke-width: 28px; }
+.ride h1 .line { fill: var(--ink); stroke: var(--ink); stroke-width: 17px; }
+@keyframes drop {
+  0% { transform: translateY(-190px) rotate(-30deg); animation-timing-function: cubic-bezier(.5, 0, .9, .6); }
+  50% { transform: scale(1.1, .8); animation-timing-function: ease-out; }
+  72% { transform: translateY(-20px) scale(.97, 1.05); animation-timing-function: ease-in; }
+  88% { transform: scale(1.04, .94); }
+}
+@keyframes hop {
+  0%, 13%, 100% { transform: none; animation-timing-function: ease-in; }
+  2% { transform: scale(1.06, .84); animation-timing-function: cubic-bezier(.2, .7, .4, 1); }
+  5.5% { transform: translateY(-20px) scale(.95, 1.06); animation-timing-function: cubic-bezier(.6, 0, .8, .4); }
+  8.5% { transform: scale(1.05, .88); animation-timing-function: ease-out; }
+  11% { transform: translateY(-3px) scale(.99, 1.02); }
+}
 .ride.off * { animation-play-state: paused !important; }
 
 @media (min-width: 960px) {
-  .ride { --s: 1.55; position: sticky; top: 32px; height: min(580px, calc(100dvh - 64px)); margin: 0; border-radius: 30px; }
-  .ride h1 { font-size: 40px; padding: 26px 0 0 30px; }
+  .ride { --s: 1.5; position: sticky; top: 32px; height: min(580px, calc(100dvh - 64px)); margin: 0; border-radius: 30px; }
+  .ride h1 { padding: 18px 0 0 18px; }
+  .ride h1 svg { width: 212px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .meow { display: none; }
