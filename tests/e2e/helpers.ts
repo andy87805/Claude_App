@@ -67,6 +67,8 @@ export async function makeTrip(page: Page, opts: { name?: string; me?: string; o
   await page.getByLabel('旅程名稱').fill(name)
   await page.getByLabel('開始日期').fill(start)
   await page.getByLabel('結束日期').fill(end)
+  await page.getByLabel('去哪裡').fill('台灣')
+  await page.getByRole('button', { name: '全選' }).click()
   await page.getByRole('button', { name: '建立旅程' }).click()
   await page.waitForURL(/\/trip\?id=/)
   await expect(page.getByRole('heading', { level: 1, name })).toBeVisible()

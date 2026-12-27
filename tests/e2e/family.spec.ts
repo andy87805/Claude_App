@@ -73,13 +73,23 @@ test('換名字和大頭貼，別的手機開著的旅程馬上跟著變；選�
   await expect(b.getByRole('link', { name: /^小乙/ }).locator('img')).toBeVisible()
 })
 
-test('建立時取消勾選的人不在成員裡，但看得到也能改；設定裡可以再加回來', async ({ phone }) => {
+test('建立時沒勾選的人不在成員裡，但看得到也能改；設定裡可以再加回來', async ({ phone }) => {
   const [a, b] = [await phone(), await phone()]
   const password = makeFamily(['甲', '乙', '丙'])
   await a.goto('/new')
   await signIn(a, password, '甲')
-  await expect(a.getByRole('checkbox', { checked: true })).toHaveCount(3)
+  // 預設都不勾，「全選」按一次全勾、再按一次全部取消
+  const ticked = a.getByRole('checkbox', { checked: true })
+  await expect(a.getByRole('checkbox')).toHaveCount(3)
+  await expect(ticked).toHaveCount(0)
+  await a.getByRole('button', { name: '全選' }).click()
+  await expect(ticked).toHaveCount(3)
+  await a.getByRole('button', { name: '全部取消' }).click()
+  await expect(ticked).toHaveCount(0)
+  await a.getByRole('button', { name: '全選' }).click()
   await a.getByRole('checkbox', { name: '乙' }).uncheck()
+  await expect(a.getByRole('button', { name: '全選' })).toBeVisible()
+  await a.getByLabel('去哪裡').fill('台灣')
   await a.getByLabel('旅程名稱').fill('測試旅程')
   await a.getByLabel('開始日期').fill('2027-02-10')
   await a.getByRole('button', { name: '建立旅程' }).click()
@@ -161,16 +171,59 @@ test('日期不對時說明原因，不會送出', async ({ phone }) => {
   await a.getByLabel('旅程名稱').fill('測試旅程')
   await a.getByLabel('開始日期').fill('2027-02-10')
   await a.getByLabel('結束日期').fill('2027-02-09')
+  await a.getByLabel('去哪裡').fill('台灣')
   await a.getByRole('button', { name: '建立旅程' }).click()
   await expect(a.getByText('結束日期不能早於開始日期')).toBeVisible()
   await a.getByLabel('結束日期').fill('2027-03-15')
   await a.getByRole('button', { name: '建立旅程' }).click()
   await expect(a.getByText('一趟旅程最多 30 天')).toBeVisible()
   await a.getByLabel('結束日期').fill('2027-02-10')
-  await a.getByRole('checkbox', { name: '甲' }).uncheck()
   await a.getByRole('button', { name: '建立旅程' }).click()
-  await expect(a.getByText('請至少選一位家人')).toBeVisible()
+  await expect(a.getByText('請選誰要一起去')).toBeVisible()
 })
+
+test('去哪裡自己填：認得的自動選好當地時間，認不出來要自己選，存下來的是自己寫的字', async ({ phone }) => {
+  const a = await phone({ width: 360 })
+  await a.goto('/new')
+  await signIn(a, makeFamily(['甲']), '甲')
+  const [where, zone] = [a.getByLabel('去哪裡'), a.getByLabel('當地時間')]
+  await expect(zone).toHaveValue('')
+  await where.fill('草津溫泉')
+  await expect(zone).toHaveValue('Asia/Tokyo')
+  await where.fill('外婆家')
+  await expect(zone).toHaveValue('')
+  await expect(a.getByText('認不出這個地方在哪一國')).toBeVisible()
+  await expectNoSideScroll(a)
+  await a.getByLabel('旅程名稱').fill('測試旅程')
+  await a.getByLabel('開始日期').fill('2027-02-10')
+  await a.getByRole('button', { name: '全選' }).click()
+  await a.getByRole('button', { name: '建立旅程' }).click()
+  await expect(a).toHaveURL(/\/new/)
+  await zone.selectOption({ label: '印尼峇里島' })
+  await expect(a.getByText('認不出這個地方在哪一國')).toHaveCount(0)
+  await where.fill('外婆家附近')
+  await expect(zone).toHaveValue('Asia/Makassar')
+  await a.getByRole('button', { name: '建立旅程' }).click()
+  await a.waitForURL(/\/trip\?id=/)
+  await a.getByRole('button', { name: '旅程設定' }).click()
+  await expect(where).toHaveValue('外婆家附近')
+  await expect(zone).toHaveValue('Asia/Makassar')
+})
+
+for (const width of [320, 390])
+  test(`寬度 ${width}：開始和結束日期不會疊在一起，也不超出格子`, async ({ phone }) => {
+    const a = await phone({ width })
+    await a.goto('/new')
+    await signIn(a, makeFamily(['甲']), '甲')
+    const [start, end] = [a.getByLabel('開始日期'), a.getByLabel('結束日期')]
+    for (const box of [start, end]) {
+      // 這兩個樣式讓 iPhone 的日期格子照格子寬度縮
+      expect(await box.evaluate((el) => [getComputedStyle(el).appearance, getComputedStyle(el).minWidth])).toEqual(['none', '0px'])
+    }
+    const [s, e, tile] = [(await start.boundingBox())!, (await end.boundingBox())!, (await a.locator('form .tile').first().boundingBox())!]
+    expect(s.x + s.width <= e.x || s.y + s.height <= e.y).toBe(true)
+    expect(e.x + e.width).toBeLessThanOrEqual(tile.x + tile.width)
+  })
 
 test('八位家人的大頭貼都在，沒有網路時首頁也看得到自己和旅程', async ({ phone }) => {
   const a = await phone()

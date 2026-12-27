@@ -1,3 +1,4 @@
+import { ART } from './stickers'
 import { arch, BLUE, CREAM, flat, GREEN, INK, line, ORANGE, oval, PINK, rect, RED, repeat, roof, s, type Shape, SKY, WHITE, YELLOW } from './shapes'
 
 const STONE = '#e4e6ec'
@@ -254,3 +255,6 @@ export const LANDMARKS: Record<string, { sky: string; hill: string; art: Shape[]
     ],
   },
 }
+
+/** 沒有自己背景的國家共用：飛機、小島、山 */
+export const ELSEWHERE = { sky: '#cdeef0', hill: '#9bdcc9', art: [ART.airport!, ART.island!, ART.mountain!] }

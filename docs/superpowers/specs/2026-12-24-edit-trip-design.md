@@ -28,3 +28,11 @@
 操作格式：
 `{ t: 'trip.update', patch: { name?, startDate?, endDate?, tz? }, keep?: 'order' | 'dates', was?: { startDate, endDate } }`
 改日期時 `startDate`、`endDate`、`keep`、`was` 都要給；`was` 和資料庫目前的日期不同時回 `trip_changed`。
+
+## 2026-12-27：去哪裡自己填
+
+- 「去哪裡」是自己打的字（最多 40 字），和當地時間分開存（`trips.place`、`trips.tz`）。
+- 認得的國家、城市（`src/lib/zones.ts`）自動選好當地時間；認不出來就請人自己選，不上網猜，因為查詢服務會認錯國家。
+- 0013 之前的旅程沒有寫過，設定裡先顯示國家的名稱。
+- 沒有自己背景的國家，共用飛機、小島、山的背景。
+- 建立旅程時「誰要一起去」預設都不勾，有「全選」。

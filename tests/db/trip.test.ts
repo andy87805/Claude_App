@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Op, Snapshot, TripPatch } from '@/lib/types'
 import { dayStops } from '@/lib/ops'
 import { rankAt } from '@/lib/rank'
-import { call, enter, join, listen, newTrip, newUser } from './helpers'
+import { call, create, enter, join, listen, newTrip, newUser } from './helpers'
 
 const read = (u: SupabaseClient, trip: string) => call<Snapshot>(u, 'get_trip', { p_trip: trip })
 const send = (u: SupabaseClient, trip: string, op: Op, id = crypto.randomUUID()) => call<number>(u, 'apply_op', { p_trip: trip, p_id: id, p_op: op })
@@ -37,6 +37,18 @@ test('任何成員都能改名稱和時區；外人不行', async () => {
   expect(s.trip).toMatchObject({ name: '東京五天', tz: 'Asia/Tokyo', ...WAS })
   expect(s.changes[0]).toMatchObject({ memberName: '乙', op: { t: 'trip.update' }, label: '測試旅程' })
   await expect(send(await newUser(), tripId, { t: 'trip.update', patch: { name: 'x' } })).rejects.toThrow('not_member')
+})
+
+test('去哪裡：建立時寫的字存得下來，之後能改；沒給的是空的，太長不行', async () => {
+  const { a, tripId, password } = await planned()
+  expect((await read(a, tripId)).trip.place).toBe('')
+  await send(a, tripId, { t: 'trip.update', patch: { place: ' 群馬 ', tz: 'Asia/Tokyo' } })
+  const s = await read(a, tripId)
+  expect(s.trip).toMatchObject({ place: '群馬', tz: 'Asia/Tokyo', name: '測試旅程' })
+  for (const place of ['  ', '字'.repeat(41)]) await expect(send(a, tripId, { t: 'trip.update', patch: { place } })).rejects.toThrow('invalid_input')
+  const people = await enter(a, password, '甲')
+  const made = await create(a, Object.values(people), { p_place: '法國巴黎', p_tz: 'Europe/Paris' })
+  expect((await read(a, made)).trip).toMatchObject({ place: '法國巴黎', tz: 'Europe/Paris' })
 })
 
 test('整趟一起移：延後一天，每天的內容跟著走', async () => {

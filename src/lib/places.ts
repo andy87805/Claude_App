@@ -46,3 +46,7 @@ export function knownPlace(city: string, tz: string): Spot | null {
   const others = Object.keys(PLACES).filter((k) => k !== tz).flatMap((k) => PLACES[k]!)
   return find(PLACES[tz] ?? [], (n) => text.includes(n)) ?? find(others, (n) => text.startsWith(n))
 }
+
+/** 所有內建的地名，和它在哪個時區 */
+export const placeNames = (): [tz: string, name: string][] =>
+  Object.entries(PLACES).flatMap(([tz, places]) => places.flatMap(([names]) => names.split(' ').map((n): [string, string] => [tz, n])))

@@ -15,7 +15,7 @@ async function rates(p: Page, answer: 'ok' | 'down' = 'ok') {
 async function japan(p: Page, more: Parameters<typeof makeTrip>[1] = {}) {
   const made = await makeTrip(p, { whole: true, ...more })
   await p.getByRole('button', { name: '旅程設定' }).click()
-  await p.getByLabel('去哪裡').selectOption('Asia/Tokyo')
+  await p.getByLabel('去哪裡').fill('日本')
   await p.getByRole('button', { name: '儲存' }).click()
   await expect(p.getByText('旅程改好了')).toBeVisible()
   await p.getByRole('button', { name: '收起設定' }).click()

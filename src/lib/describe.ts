@@ -61,10 +61,11 @@ function dayText(what: string, p: DayPatch): string {
   return `改了${what}的內容`
 }
 
-function tripText({ name, startDate, endDate, tz }: TripPatch): string {
-  const parts = [name && '名稱', startDate && '日期', tz && '時區'].filter(Boolean)
+function tripText({ name, startDate, endDate, tz, place }: TripPatch): string {
+  const parts = [name && '名稱', startDate && '日期', place ? '目的地' : tz && '時區'].filter(Boolean)
   if (parts.length > 1) return `改了旅程的${parts.join('、')}`
   if (name) return `把旅程改名為「${name}」`
   if (startDate && endDate) return `把日期改成 ${rangeText(startDate, endDate)}`
+  if (place) return `把目的地改成「${place}」`
   return tz ? `把時區改成${zoneName(tz)}` : '改了旅程的設定'
 }

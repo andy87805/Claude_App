@@ -44,8 +44,8 @@ export function news({ op, memberName: who, label, sameDay, undoOf }: Change, { 
     case 'day.update':
       return `${who}改了${dayNo(op.id) ?? '行程'}`
     case 'trip.update': {
-      const { name, tz, startDate } = op.patch
-      const [only, more] = [name && '旅程名稱', startDate && '日期', tz && '時區'].filter(Boolean)
+      const { name, tz, place, startDate } = op.patch
+      const [only, more] = [name && '旅程名稱', startDate && '日期', place ? '目的地' : tz && '時區'].filter(Boolean)
       return `${who}改了${more ? '旅程設定' : only}`
     }
     case 'leg.set':

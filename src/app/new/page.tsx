@@ -5,12 +5,12 @@ import { useRouter } from 'next/navigation'
 import { type FormEvent, useCallback, useEffect, useState } from 'react'
 import { Avatar } from '@/components/Avatar'
 import { SignIn } from '@/components/SignIn'
+import { WhereFields } from '@/components/WhereFields'
 import { createTrip, type Family, type Person } from '@/lib/api'
 import { loadFamily } from '@/lib/home'
 import { dateProblem } from '@/lib/redate'
 import { errorText } from '@/lib/text'
 import { usePeopleFaces } from '@/lib/useFaces'
-import { ZONES } from '@/lib/zones'
 
 const NOBODY: Person[] = []
 
@@ -20,9 +20,8 @@ export default function NewTripPage() {
   const [name, setName] = useState('')
   const [start, setStart] = useState('')
   const [end, setEnd] = useState('')
-  const [tz, setTz] = useState('Asia/Taipei')
-  /** 預設全家都去，所以記的是沒去的人 */
-  const [away, setAway] = useState<string[]>([])
+  const [where, setWhere] = useState({ place: '', tz: '' })
+  const [going, setGoing] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const people = family?.people ?? NOBODY
@@ -38,20 +37,18 @@ export default function NewTripPage() {
   }, [])
   useEffect(() => {
     void load()
-    const here = Intl.DateTimeFormat().resolvedOptions().timeZone
-    if (ZONES.some(([z]) => z === here)) setTz(here)
   }, [load])
 
-  const going = people.filter((p) => !away.includes(p.id)).map((p) => p.id)
+  const all = going.length === people.length
 
   async function submit(e: FormEvent) {
     e.preventDefault()
-    const wrong = dateProblem(start, end) || (!name.trim() ? '請輸入旅程名稱' : going.length === 0 ? '請至少選一位家人' : '')
+    const wrong = dateProblem(start, end) || (!name.trim() ? '請輸入旅程名稱' : !where.place.trim() ? '請填去哪裡' : going.length === 0 ? '請選誰要一起去' : '')
     setError(wrong)
     if (wrong || busy) return
     setBusy(true)
     try {
-      router.replace(`/trip?id=${await createTrip({ name: name.trim(), start, end, tz, going })}`)
+      router.replace(`/trip?id=${await createTrip({ name: name.trim(), start, end, tz: where.tz, place: where.place.trim(), going })}`)
     } catch (err) {
       setError(errorText(err))
       setBusy(false)
@@ -96,27 +93,25 @@ export default function NewTripPage() {
               <input type="date" value={end} onChange={(e) => setEnd(e.target.value)} required />
             </label>
           </div>
-          <label className="field">
-            <span>去哪裡（決定當地時間）</span>
-            <select value={tz} onChange={(e) => setTz(e.target.value)}>
-              {ZONES.map(([zone, label]) => <option key={zone} value={zone}>{label}</option>)}
-            </select>
-          </label>
+          <WhereFields {...where} fallback="" onChange={setWhere} />
         </section>
 
         <section className="tile stack pink">
-          <h2 id="going">誰要一起去？</h2>
+          <header className="tile-head">
+            <h2 id="going">誰要一起去？</h2>
+            <button type="button" className="btn" onClick={() => setGoing(all ? [] : people.map((p) => p.id))}>{all ? '全部取消' : '全選'}</button>
+          </header>
           <div className="who-grid" role="group" aria-labelledby="going">
             {people.map((p) => (
               <label key={p.id} className="who">
-                <input type="checkbox" checked={!away.includes(p.id)}
-                  onChange={(e) => setAway(e.target.checked ? away.filter((id) => id !== p.id) : [...away, p.id])} />
+                <input type="checkbox" checked={going.includes(p.id)}
+                  onChange={(e) => setGoing(e.target.checked ? [...going, p.id] : going.filter((id) => id !== p.id))} />
                 <Avatar memberId={p.id} name={p.name} src={faces[p.id]} size={76} />
                 <span>{p.name}</span>
               </label>
             ))}
           </div>
-          <p className="note">點一下可以取消。沒去的家人還是看得到、也能一起排。要邀請朋友，建立後到「旅程設定」。</p>
+          <p className="note">點一下選要去的人。沒去的家人還是看得到、也能一起排。要邀請朋友，建立後到「旅程設定」。</p>
         </section>
 
         {error && <p className="note warn" role="alert">{error}</p>}

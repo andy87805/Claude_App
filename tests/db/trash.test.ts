@@ -80,7 +80,7 @@ test('每日備份：一趟旅程被改壞，可以放回那天的樣子', async
   const good = await get()
 
   await send({ t: 'stop.update', id: ids[0], patch: { name: '改壞' } })
-  await send({ t: 'trip.update', patch: { startDate: '2027-03-01', endDate: '2027-03-01', name: '改壞' }, keep: 'order', was: { startDate: '2027-02-10', endDate: '2027-02-12' } })
+  await send({ t: 'trip.update', patch: { startDate: '2027-03-01', endDate: '2027-03-01', name: '改壞', place: '改壞' }, keep: 'order', was: { startDate: '2027-02-10', endDate: '2027-02-12' } })
   await send({ t: 'wish.remove', id: w })
   await send({ t: 'stop.add', stop: { id: crypto.randomUUID(), dayId: (await get()).days[0]!.id, rank: 'a5', name: '後來才加的', placeId: null, stayMin: 60, fixedMin: null, sticker: 'pin', note: '' } })
   const put = () => sql(`select private.restore_backup((now() at time zone 'Asia/Taipei')::date, ${quote(tripId)})`)

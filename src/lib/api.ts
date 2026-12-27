@@ -92,8 +92,8 @@ export const setPassword = (password: string, signOut: boolean) => call<void>('s
 export const getFaces = (ids: string[]) => call<Faces>('get_faces', { p_ids: ids })
 
 /** going 是要去的家人。回傳旅程編號 */
-export const createTrip = (t: { name: string; start: string; end: string; tz: string; going: string[] }) =>
-  call<string>('create_trip', { p_name: t.name, p_start: t.start, p_end: t.end, p_tz: t.tz, p_going: t.going })
+export const createTrip = (t: { name: string; start: string; end: string; tz: string; place: string; going: string[] }) =>
+  call<string>('create_trip', { p_name: t.name, p_start: t.start, p_end: t.end, p_tz: t.tz, p_place: t.place, p_going: t.going })
 export const getTrip = (tripId: string) => call<Snapshot>('get_trip', { p_trip: tripId })
 export const myTrips = () => call<TripSummary[]>('my_trips')
 export const deleteTrip = (tripId: string) => call<void>('delete_trip', { p_trip: tripId })

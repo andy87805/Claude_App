@@ -1,12 +1,13 @@
 import { type FormEvent, useState } from 'react'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
+import { WhereFields } from '@/components/WhereFields'
 import { cutDays, dateProblem, overlaps } from '@/lib/redate'
 import { dateText, dayCount, dayLabel } from '@/lib/text'
 import type { Keep, TripPatch } from '@/lib/types'
-import { ZONES } from '@/lib/zones'
+import { zoneName } from '@/lib/zones'
 import { useTripContext } from './context'
 
-/** 旅程的名稱、日期、時區。每個成員都能改，按「儲存」才送出 */
+/** 旅程的名稱、日期、去哪裡。每個成員都能改，按「儲存」才送出 */
 export function TripBasics() {
   const { view, dispatch, notify, connected } = useTripContext()
   const { trip } = view
@@ -19,8 +20,11 @@ export function TripBasics() {
   const locked = !connected || busy
 
   const { name, startDate, endDate, tz } = { ...trip, ...edit }
+  // 舊的旅程沒寫過去哪裡，先放國家的名稱
+  const was = trip.place || zoneName(trip.tz)
+  const place = edit.place ?? was
   const newDates = startDate !== trip.startDate || endDate !== trip.endDate
-  const dirty = name.trim() !== trip.name || newDates || tz !== trip.tz
+  const dirty = name.trim() !== trip.name || newDates || tz !== trip.tz || place.trim() !== was
   const wrongDates = dateProblem(startDate, endDate)
   const canStay = !wrongDates && overlaps(trip, startDate, endDate)
   const sameLength = dayCount(startDate, endDate) === dayCount(trip.startDate, trip.endDate)
@@ -38,6 +42,7 @@ export function TripBasics() {
       ...(name.trim() !== trip.name && { name: name.trim() }),
       ...(newDates && { startDate, endDate }),
       ...(tz !== trip.tz && { tz }),
+      ...(place.trim() !== was && { place: place.trim() }),
     }
     setBusy(true)
     const result = await dispatch({
@@ -53,7 +58,7 @@ export function TripBasics() {
   function submit(e: FormEvent) {
     e.preventDefault()
     if (locked || !dirty) return
-    const wrong = name.trim() ? wrongDates : '請輸入旅程名稱'
+    const wrong = !name.trim() ? '請輸入旅程名稱' : !place.trim() ? '請填去哪裡' : wrongDates
     setError(wrong)
     if (wrong) return
     if (cuts.length > 0) setAsking(true)
@@ -95,12 +100,7 @@ export function TripBasics() {
           </label>
         </fieldset>
       )}
-      <label className="field">
-        <span>去哪裡（決定當地時間）</span>
-        <select value={tz} disabled={locked} onChange={(e) => set({ tz: e.target.value })}>
-          {ZONES.map(([zone, label]) => <option key={zone} value={zone}>{label}</option>)}
-        </select>
-      </label>
+      <WhereFields place={place} tz={tz} fallback={trip.tz} disabled={locked} onChange={set} />
       {error && <p className="note warn" role="alert">{error}</p>}
       <button className="btn dark" disabled={locked || !dirty}>{busy ? '儲存中…' : '儲存'}</button>
 

@@ -1,8 +1,8 @@
 import { type CSSProperties, memo, type ReactNode, useEffect } from 'react'
-import { LANDMARKS } from '@/art/landmarks'
+import { ELSEWHERE, LANDMARKS } from '@/art/landmarks'
 import { Cutout } from '@/components/Sticker'
 
-const landOf = (tz: string) => LANDMARKS[tz] ?? LANDMARKS['Asia/Taipei']!
+const landOf = (tz: string) => LANDMARKS[tz] ?? ELSEWHERE
 
 /** 旅程那個國家的三個代表物，排成一排 */
 export const Landmarks = memo(function Landmarks({ tz }: { tz: string }) {

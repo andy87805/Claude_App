@@ -238,6 +238,8 @@ test('首頁：旅程是車票，寫還有幾天；去過的收在一起；自�
     await a.getByLabel('旅程名稱').fill(name)
     await a.getByLabel('開始日期').fill(start)
     await a.getByLabel('結束日期').fill(end)
+    await a.getByLabel('去哪裡').fill('台灣')
+    await a.getByRole('button', { name: '全選' }).click()
     await a.getByRole('button', { name: '建立旅程' }).click()
     await a.waitForURL(/\/trip\?id=/)
   }

@@ -40,6 +40,7 @@ test('家人改了什麼，寫成看板放得下的短句', () => {
   expect(say({ t: 'trip.update', patch: { name: '東京五天' } })).toBe('乙改了旅程名稱')
   expect(say({ t: 'trip.update', patch: { startDate: '2027-02-11', endDate: '2027-02-13' } })).toBe('乙改了日期')
   expect(say({ t: 'trip.update', patch: { tz: 'Asia/Tokyo' } })).toBe('乙改了時區')
+  expect(say({ t: 'trip.update', patch: { place: '群馬', tz: 'Asia/Tokyo' } })).toBe('乙改了目的地')
   expect(say({ t: 'trip.update', patch: { name: '東京', tz: 'Asia/Tokyo' } })).toBe('乙改了旅程設定')
   // 那一天後來被拿掉了
   expect(say({ t: 'day.update', id: '不在了', patch: { city: '台南' } })).toBe('乙改了行程')
