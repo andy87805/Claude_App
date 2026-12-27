@@ -252,11 +252,13 @@ fieldset.who-grid { margin: 0; padding: 0; border: 0; }
 .days :focus-visible { outline-color: #fff; outline-offset: -4px; }
 .to-all { width: 70px; }
 .to-all[aria-current] { background: var(--ye); }
-.rail { --w: 84px; position: relative; display: flex; overflow-x: auto; border-radius: 26px; scrollbar-width: none; }
-.rail button { width: var(--w); }
+/* 一次剛好露出整數格：手機 4 格（小的 3 格），寬度跟著螢幕算。--room 是扣掉「整趟」和邊界後剩下的 */
+.rail { --room: calc(100vw - 110px); --n: 4; --w: min(84px, var(--room) / min(var(--count), var(--n))); max-width: calc(var(--n) * var(--w)); scroll-snap-type: x mandatory; position: relative; display: flex; overflow-x: auto; border-radius: 26px; scrollbar-width: none; }
+.rail button { width: var(--w); scroll-snap-align: start; }
 .rail span { font-size: 13px; font-variant-numeric: tabular-nums; }
 .puck { position: absolute; left: 0; top: 0; width: var(--w); height: 52px; border-radius: 26px; background: var(--ye); transform: translateX(calc(var(--i) * var(--w))); transition: transform .45s cubic-bezier(.3, 1.5, .5, 1); }
-@media (max-width: 380px) { .rail { --w: 76px; } }
+@media (max-width: 374px) { .rail { --n: 3; } }
+@media (min-width: 600px) { .rail { --w: 84px; max-width: round(down, var(--room), var(--w)); } }
 
 @media (min-width: 960px) {
   html, html:has(.bar) { scroll-padding: 96px 0 20px; }

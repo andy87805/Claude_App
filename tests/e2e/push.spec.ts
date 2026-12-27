@@ -91,8 +91,14 @@ test('收到時真的跳出通知，內容正確', async ({ playwright, baseURL 
   await p.goto(baseURL!)
   await p.evaluate(() => navigator.serviceWorker.ready)
   const message = { title: '乙改了「測試旅程」', body: '第 2 天加了「泡溫泉」', tag: 'edits:1', url: '/trip?id=1' }
-  await context.serviceWorkers()[0]!.evaluate((data) => {
-    self.dispatchEvent(new (self as unknown as { PushEvent: new (type: string, init: { data: string }) => Event }).PushEvent('push', { data }))
+  // 等通知顯示完才查：顯示到一半就查 getNotifications，瀏覽器會把那一筆從清單清掉
+  await context.serviceWorkers()[0]!.evaluate(async (data) => {
+    const sw = self as unknown as { registration: ServiceWorkerRegistration; PushEvent: new (type: string, init: { data: string }) => Event }
+    const show = sw.registration.showNotification
+    let shown: Promise<void> | undefined
+    sw.registration.showNotification = function (...args) { return (shown = show.apply(this, args)) }
+    self.dispatchEvent(new sw.PushEvent('push', { data }))
+    await shown
   }, JSON.stringify(message))
   await expect.poll(() => p.evaluate(async () => (await (await navigator.serviceWorker.ready).getNotifications()).map((n) => [n.title, n.body, n.tag, n.data.url]))).toEqual([[message.title, message.body, message.tag, message.url]])
   await browser.close()

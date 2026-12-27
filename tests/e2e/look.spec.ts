@@ -53,6 +53,40 @@ test('往下捲時，返回按鈕和旅程名稱留在最上面，不擋到打�
   await expect(a).toHaveURL(/\/$/)
 })
 
+for (const width of [320, 360, 375, 393, 430, 700, 1280]) {
+  test(`${width} 寬度：點哪一天、滑到哪裡，每一格都完整`, async ({ phone }) => {
+    const a = await phone({ width, calm: true })
+    await makeTrip(a, { end: '2027-02-24' })
+    const rail = a.locator('.rail')
+    /** 只露出一部分的、字超出格子的；以及露出幾格 */
+    const look = () => rail.evaluate((el) => {
+      const box = el.getBoundingClientRect()
+      const tabs = [...el.querySelectorAll('button')].map((b) => ({ name: b.textContent, b: b.getBoundingClientRect(), text: b.querySelector('b')!.getBoundingClientRect() }))
+      const seen = tabs.filter(({ b }) => b.right > box.left + 1 && b.left < box.right - 1)
+      return { cut: seen.filter(({ b }) => b.left < box.left - 1 || b.right > box.right + 1).map((t) => t.name), tight: tabs.filter(({ b, text }) => text.width > b.width - 6).map((t) => t.name), seen: seen.length }
+    })
+    const whole = async () => {
+      await expect.poll(async () => (await look()).cut).toEqual([])
+      const { tight, seen } = await look()
+      expect(tight).toEqual([])
+      expect(seen).toBeGreaterThanOrEqual(3)
+    }
+    await whole()
+    for (const n of [1, 2, 3, 4, 7, 10, 14, 15, 6]) {
+      const day = a.getByRole('button', { name: new RegExp(`^第 ${n} 天`) })
+      await day.evaluate((el: HTMLElement) => el.click())
+      await expect(day).toHaveAttribute('aria-current', 'date')
+      await whole()
+      await expect(day).toBeInViewport({ ratio: 0.98 })
+    }
+    for (const by of [50, 130, -95]) {
+      await rail.evaluate((el, by) => el.scrollBy(by, 0), by)
+      await whole()
+    }
+    await expectNoSideScroll(a)
+  })
+}
+
 test('30 天的旅程，選到的那天一定看得到', async ({ phone }) => {
   const a = await phone({ width: 360 })
   await makeTrip(a, { end: '2027-03-11' })
