@@ -91,6 +91,19 @@ export function cachedTrips(storage: Storage): Api.TripSummary[] {
     .sort((a, b) => (a.startDate < b.startDate ? -1 : 1))
 }
 
+/** 加上這支手機還沒送出的修改 */
+export const withWaiting = (storage: Storage, base: Snapshot) => loadQueued(storage, base.trip.id).reduce((s, q) => applyOp(s, q.op), base)
+
+/** 這支手機存過的一趟旅程，沒存過是 null */
+export function savedTrip(storage: Storage, tripId: string): Snapshot | null {
+  try {
+    const saved = JSON.parse(storage.getItem(`trip:${tripId}`) ?? 'null') as { snapshot: Snapshot } | null
+    return saved && withWaiting(storage, saved.snapshot)
+  } catch {
+    return null
+  }
+}
+
 export function createTripStore(tripId: string, deps: TripStoreDeps): TripStore {
   const cacheKey = `trip:${tripId}`
   const listeners = new Set<() => void>()

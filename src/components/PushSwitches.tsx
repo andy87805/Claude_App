@@ -1,12 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Avatar } from '@/components/Avatar'
-import { Sheet } from '@/components/Sheet'
 import { Sticker } from '@/components/Sticker'
-import type { PushOn } from '@/lib/api'
+import type { Person, PushOn } from '@/lib/api'
 import { codeOf } from '@/lib/apiError'
 import { ALL_OFF, pushState, readPush, savePush } from '@/lib/push'
 import { errorText } from '@/lib/text'
-import { useTripContext } from './context'
+import { usePeopleFaces } from '@/lib/useFaces'
 
 const SWITCHES: [keyof PushOn, name: string, about: string][] = [
   ['tomorrow', '明天的行程', '旅行期間，每晚 8 點'],
@@ -19,9 +18,10 @@ const WARNING = {
   unsupported: '這個瀏覽器不能收通知。Android 用 Chrome 打開，iPhone 要 iOS 16.4 以上。',
 }
 
-/** 這支手機要收哪些通知，預設都不收 */
-export function PushSheet({ onClose }: { onClose(): void }) {
-  const { view, avatars } = useTripContext()
+/** 這支手機要收哪些通知，預設都不收。people：別的家人，拿第一位當通知的例子 */
+export function PushSwitches({ people }: { people: Person[] }) {
+  const other = people[0]
+  const faces = usePeopleFaces(people.slice(0, 1))
   const [state, setState] = useState(pushState)
   const [on, setOn] = useState<PushOn | null>(null)
   const [busy, setBusy] = useState(false)
@@ -48,26 +48,24 @@ export function PushSheet({ onClose }: { onClose(): void }) {
     setBusy(false)
   }
 
-  const other = view.members.find((m) => m.id !== view.me)
   return (
-    <Sheet title="手機通知" onClose={onClose}>
-      <div className="push">
-        <div className="lock" role="img" aria-label="通知的樣子，例如：明天 09:00 出發">
-          <time aria-hidden="true">20:00</time>
-          <div className="bubble" aria-hidden="true"><Sticker id="hsr" size={46} /><span><b>明天 09:00 出發</b>第 2 天：車站、水族館</span></div>
-          {other && <div className="bubble" aria-hidden="true"><Avatar memberId={other.id} name={other.name} src={avatars[other.id]} size={44} /><span><b>{other.name}改了行程</b>第 3 天加了「泡溫泉」</span></div>}
-        </div>
-        {state !== 'ready' && <p className="warn">{WARNING[state]}</p>}
-        <div className="switches">
-          {SWITCHES.map(([id, name, about]) => (
-            <label key={id} className="switch">
-              <span><b>{name}</b><small>{about}</small></span>
-              <input type="checkbox" role="switch" aria-label={name} checked={on?.[id] ?? false} disabled={state !== 'ready' || !on || busy} onChange={(e) => void change({ ...(on ?? ALL_OFF), [id]: e.target.checked })} />
-            </label>
-          ))}
-        </div>
-        <p className="note" role="status">{problem || '只管這支手機，每個人自己開。'}</p>
+    <section className="stack push" aria-labelledby="push">
+      <h2 id="push">手機通知</h2>
+      <div className="lock" role="img" aria-label="通知的樣子，例如：明天 09:00 出發">
+        <time aria-hidden="true">20:00</time>
+        <div className="bubble" aria-hidden="true"><Sticker id="hsr" size={46} /><span><b>明天 09:00 出發</b>第 2 天：車站、水族館</span></div>
+        {other && <div className="bubble" aria-hidden="true"><Avatar memberId={other.id} name={other.name} src={faces[other.id]} size={44} /><span><b>{other.name}改了行程</b>第 3 天加了「泡溫泉」</span></div>}
       </div>
-    </Sheet>
+      {state !== 'ready' && <p className="warn">{WARNING[state]}</p>}
+      <div className="switches">
+        {SWITCHES.map(([id, name, about]) => (
+          <label key={id} className="switch">
+            <span><b>{name}</b><small>{about}</small></span>
+            <input type="checkbox" role="switch" aria-label={name} checked={on?.[id] ?? false} disabled={state !== 'ready' || !on || busy} onChange={(e) => void change({ ...(on ?? ALL_OFF), [id]: e.target.checked })} />
+          </label>
+        ))}
+      </div>
+      <p className="note" role="status">{problem || '只管這支手機，每個人自己開。'}</p>
+    </section>
   )
 }

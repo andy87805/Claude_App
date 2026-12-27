@@ -71,11 +71,18 @@ export default function HomePage() {
       <header className="tile hero home-hero">
         <Scene />
         <h1>我們的旅程</h1>
-        {me && (
-          <Link className="me" href="/family" aria-label={`${me.name}，換人、改大頭貼、換密碼`}>
-            <Avatar memberId={me.id} name={me.name} src={faces[me.id]} size={40} />
-            <b>{me.name}</b>
-          </Link>
+        {(me || guest) && (
+          <nav className="corner" aria-label="我和設定">
+            {me && (
+              <Link className="me" href="/family" aria-label={`${me.name}，換人、改大頭貼、換密碼`}>
+                <Avatar memberId={me.id} name={me.name} src={faces[me.id]} size={40} />
+                <b>{me.name}</b>
+              </Link>
+            )}
+            <Link className="gear" href="/settings" aria-label="設定">
+              <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="6" strokeWidth="3.4" /><circle cx="12" cy="12" r="9" strokeWidth="3.4" pathLength="16" strokeDasharray="1 1" strokeDashoffset=".5" /></svg>
+            </Link>
+          </nav>
         )}
         <div className="cat"><span><CatRider /></span></div>
       </header>

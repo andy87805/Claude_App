@@ -39,6 +39,7 @@ import { StatusBanner } from './StatusBanner'
 import { StayTile } from './StayTile'
 import { StopForm } from './StopForm'
 import { StopList } from './StopList'
+import { TopBar } from './TopBar'
 import { TripDays } from './TripDays'
 import { TripSettings } from './TripSettings'
 import { useBadge } from './useBadge'
@@ -183,14 +184,13 @@ function Loaded({ context }: { context: TripContextValue }) {
 
   return (
     <Backdrop tz={view.trip.tz}>
+      <TopBar name={view.trip.name} />
       <main className={page === 'pack' ? 'grid packing' : page === 'all' ? 'grid whole' : 'grid'}>
-        <header className="head">
-          <Link className="round" href="/" aria-label="回到旅程列表"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" /></svg></Link>
-          <h1>{view.trip.name}</h1>
+        <div className="head">
           <StatusBanner />
           <WhoTile />
           <Landmarks tz={view.trip.tz} />
-        </header>
+        </div>
         {page === 'pack'
           ? <FlipBoard title="打包行李" message={view.members.some((m) => m.id === view.me) ? packBoard(packOf(view, view.me)) : '看看大家的行李'} spoken="" />
           : <FlipBoard title={page === 'all' ? '整趟行程' : day.title || day.city || view.trip.name}

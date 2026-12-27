@@ -1,14 +1,14 @@
 // 讓看過的旅程在沒有網路時也打得開：把網頁本身存在手機裡。
 // 行程內容由 src/lib/tripStore.ts 另外存，這裡不碰 Supabase 的請求。
 const CACHE = 'shell'
-const PAGES = ['/', '/trip']
+const PAGES = ['/', '/trip', '/settings']
 const PICTURES = ['/cat/body.webp', '/cat/bodyw.webp', '/cat/tail.webp', '/cat/tailw.webp', '/cat/eyes.webp', '/cat/peek.webp', '/cat/peekw.webp']
 // 行程裡的照片在別的網站，另外存。最多留這麼多張，超過就丟最舊的
 const PHOTOS = 'photos'
 const MOST_PHOTOS = 120
 const PAGE_WAIT_MS = 4000
 
-/** 存下兩個頁面和它們用到的程式與樣式，並清掉舊版的 */
+/** 存下這幾個頁面和它們用到的程式與樣式，並清掉舊版的 */
 async function saveShell() {
   const cache = await caches.open(CACHE)
   const pages = await Promise.all(PAGES.map((p) => fetch(p, { cache: 'no-cache' })))

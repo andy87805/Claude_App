@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
-import { addStops, card, expect, expectNoSideScroll, joinAs, makeTrip, openChanges, taiwan, test, toDays } from './helpers'
+import { addStops, card, expect, expectNoSideScroll, inviteLink, joinAs, makeTrip, openChanges, taiwan, test, toDays, visit } from './helpers'
 
 const list = (p: Page) => p.getByRole('region', { name: '想去清單' })
 const wish = (p: Page, name: string) => list(p).getByRole('listitem', { name, exact: true })
@@ -137,11 +137,44 @@ test('旅行期間打開先看今天', async ({ phone }) => {
   await expect(a.getByRole('button', { name: /^第 2 天/ })).toHaveAttribute('aria-current', 'date')
 })
 
-test('下載備份：存成一個檔案，裡面有行程', async ({ phone }) => {
-  const a = await phone({ width: 1280, height: 900 })
+test('首頁的齒輪打開整體設定：每趟旅程都能下載備份，沒有網路也可以', async ({ phone }) => {
+  const a = await phone({ width: 360 })
   await makeTrip(a, { name: '台南行' })
   await addStops(a, '安平古堡')
   await a.getByRole('button', { name: '旅程設定' }).click()
-  const [file] = await Promise.all([a.waitForEvent('download'), a.getByRole('button', { name: '下載備份' }).click()])
-  expect(readFileSync((await file.path())!, 'utf8')).toContain('安平古堡')
+  await expect(a.getByRole('heading', { name: '邀請朋友' })).toBeVisible()
+  for (const moved of ['手機通知', '自己存一份']) await expect(a.getByRole('heading', { name: moved })).toHaveCount(0)
+
+  await a.goto('/')
+  await expect(a.getByRole('list', { name: '旅程' })).toBeVisible()
+  await expectNoSideScroll(a)
+  await a.getByRole('link', { name: '設定', exact: true }).click()
+  await expect(a).toHaveURL(/\/settings$/)
+  await expectNoSideScroll(a)
+  const save = async () => {
+    const [file] = await Promise.all([a.waitForEvent('download'), a.getByRole('button', { name: '下載「台南行」的備份' }).click()])
+    return readFileSync((await file.path())!, 'utf8')
+  }
+  expect(await save()).toContain('安平古堡')
+
+  await a.evaluate(() => navigator.serviceWorker.ready)
+  await expect.poll(() => a.evaluate(async () => !!(await caches.match('/settings')))).toBe(true)
+  await a.context().setOffline(true)
+  await a.reload()
+  expect(await save()).toContain('安平古堡')
+  await a.context().setOffline(false)
+})
+
+test('朋友也有齒輪；還沒登入的人沒有', async ({ phone }) => {
+  const [a, b] = [await phone(), await phone()]
+  await makeTrip(a, { name: '台南行', whole: true })
+  await b.goto('/')
+  await expect(b.getByLabel('家庭密碼', { exact: true })).toBeVisible()
+  await expect(b.getByRole('link', { name: '設定', exact: true })).toHaveCount(0)
+  await b.goto('/settings')
+  await expect(b.getByText('先回首頁輸入家庭密碼')).toBeVisible()
+  await visit(b, await inviteLink(a), '朋友')
+  await b.goto('/')
+  await b.getByRole('link', { name: '設定', exact: true }).click()
+  await expect(b.getByRole('button', { name: '下載「台南行」的備份' })).toBeEnabled()
 })

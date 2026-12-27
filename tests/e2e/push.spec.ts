@@ -5,11 +5,12 @@ import { expect, expectNoSideScroll, makeTrip, test } from './helpers'
 const KEY = 'BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8'
 test.beforeAll(() => sql(`insert into private.push_keys (keys) values ('{"public":"${KEY}","private":{}}') on conflict do nothing`))
 
-const sheet = (p: Page) => p.getByRole('dialog', { name: '手機通知' })
+const sheet = (p: Page) => p.getByRole('region', { name: '手機通知' })
 const names = ['明天的行程', '快到時間了', '家人改了行程']
+/** 從首頁按齒輪進去 */
 async function open(p: Page) {
-  if (!(await p.getByRole('button', { name: '設定通知' }).isVisible())) await p.getByRole('button', { name: '旅程設定' }).click()
-  await p.getByRole('button', { name: '設定通知' }).click()
+  await p.goto('/')
+  await p.getByRole('link', { name: '設定', exact: true }).click()
 }
 /** 測試用的瀏覽器連不到真的推播服務，所以訂閱這一步用假的；其他都是真的 */
 async function fakeService(p: Page, permission: 'granted' | 'denied' = 'granted') {

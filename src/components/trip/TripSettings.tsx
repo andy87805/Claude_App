@@ -8,14 +8,12 @@ import { PicturePicker } from '@/components/PicturePicker'
 import { ShareLink } from '@/components/ShareLink'
 import { deleteTrip, getInvite, removeGuest, rotateInvite, saveGuest, setGoing } from '@/lib/api'
 import { codeOf } from '@/lib/apiError'
-import { saveBackup } from '@/lib/backup'
 import { calm } from '@/lib/motion'
 import { errorText } from '@/lib/text'
 import type { SaveResult } from '@/lib/tripStore'
 import type { Member } from '@/lib/types'
 import { useTripContext } from './context'
 import { FoldHead } from './FoldHead'
-import { PushSheet } from './PushSheet'
 import { TripBasics } from './TripBasics'
 
 type Ask = { title: string; action: string; body: ReactNode; run(): Promise<unknown> }
@@ -53,7 +51,6 @@ function Panel() {
   const [invite, setInvite] = useState<string | null | undefined>(undefined)
   const [ask, setAsk] = useState<Ask | null>(null)
   const [busy, setBusy] = useState(false)
-  const [push, setPush] = useState(false)
   useEffect(() => {
     // rev：別的家人可能剛換新連結（移除客人時）
     if (family && connected) getInvite(tripId).then(setInvite, () => {})
@@ -146,15 +143,6 @@ function Panel() {
           <p className="note">邀請朋友和刪除旅程由家人管理。</p>
         </>
       )}
-
-      <h3>手機通知</h3>
-      <p className="note">明天的行程、快到時間了、家人改了行程。每支手機自己開。</p>
-      <button type="button" className="btn" onClick={() => setPush(true)}>設定通知</button>
-      {push && <PushSheet onClose={() => setPush(false)} />}
-
-      <h3>自己存一份</h3>
-      <p className="note">存成一個檔案，沒有網路、不開 app 也能看。裡面有訂位代號，傳給別人前先想一下。</p>
-      <button type="button" className="btn" onClick={() => void saveBackup(view)}>下載備份</button>
 
       {ask && (
         <ConfirmDialog title={ask.title} action={ask.action} onClose={() => setAsk(null)} onConfirm={() => run(ask.run)}>{ask.body}</ConfirmDialog>

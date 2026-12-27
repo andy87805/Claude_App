@@ -30,6 +30,29 @@ test('旅程名稱和當天標題都是 40 個字時不破版，完整標題看�
   await expectNoSideScroll(a)
 })
 
+test('往下捲時，返回按鈕和旅程名稱留在最上面，不擋到打開的行程', async ({ phone }) => {
+  const long = '一二三四五六七八九十'.repeat(4)
+  const a = await phone({ width: 360 })
+  await makeTrip(a, { name: long })
+  await addStops(a, '一', '二', '三', '四', '五', '六')
+  const name = a.getByRole('heading', { level: 1, name: long })
+  const back = a.getByRole('link', { name: '回到旅程列表' })
+  await a.evaluate(() => scrollTo(0, document.documentElement.scrollHeight))
+  await expect.poll(() => a.evaluate(() => scrollY)).toBeGreaterThan(600)
+  await expect(name).toBeInViewport({ ratio: 1 })
+  await expect(back).toBeInViewport({ ratio: 1 })
+  // 名字再長也不會佔掉太多畫面
+  const bar = (await a.locator('.bar').boundingBox())!
+  expect(bar.y).toBe(0)
+  expect(bar.height).toBeLessThanOrEqual(72)
+  // 用鍵盤走回上面的行程時，不會被蓋住
+  const first = card(a, '一').locator('button[aria-expanded]')
+  await first.evaluate((el) => el.scrollIntoView({ block: 'start' }))
+  expect((await first.boundingBox())!.y).toBeGreaterThanOrEqual(bar.height)
+  await back.click()
+  await expect(a).toHaveURL(/\/$/)
+})
+
 test('30 天的旅程，選到的那天一定看得到', async ({ phone }) => {
   const a = await phone({ width: 360 })
   await makeTrip(a, { end: '2027-03-11' })
