@@ -100,7 +100,7 @@ export function TripBasics() {
           </label>
         </fieldset>
       )}
-      <WhereFields place={place} tz={tz} fallback={trip.tz} disabled={locked} onChange={set} />
+      <WhereFields place={place} tz={tz} disabled={locked} onChange={set} />
       {error && <p className="note warn" role="alert">{error}</p>}
       <button className="btn dark" disabled={locked || !dirty}>{busy ? '儲存中…' : '儲存'}</button>
 

@@ -20,7 +20,7 @@ test('家人改名稱和時區，建立者馬上看到；最近修改有寫、�
   await form.getByLabel('旅程名稱').fill('東京五天')
   await expect(form.getByLabel('去哪裡')).toHaveValue('台灣')
   await form.getByLabel('去哪裡').fill('群馬')
-  await expect(form.getByLabel('當地時間')).toHaveValue('Asia/Tokyo')
+  await expect(form.getByLabel('時區')).toHaveValue('Asia/Tokyo')
   await form.getByRole('button', { name: '儲存' }).click()
   await expect(a.getByRole('heading', { level: 1, name: '東京五天' })).toBeVisible()
   // 背景換成那個國家的

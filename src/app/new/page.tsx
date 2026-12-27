@@ -93,7 +93,7 @@ export default function NewTripPage() {
               <input type="date" value={end} onChange={(e) => setEnd(e.target.value)} required />
             </label>
           </div>
-          <WhereFields {...where} fallback="" onChange={setWhere} />
+          <WhereFields {...where} onChange={setWhere} />
         </section>
 
         <section className="tile stack pink">

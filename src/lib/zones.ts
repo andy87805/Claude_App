@@ -1,3 +1,4 @@
+import { COUNTRY_ZONES, countryName, WIDE } from './countries'
 import { placeNames } from './places'
 
 /** 有自己背景圖的國家；名稱是大家熟悉的地方。最後是認得的地名 */
@@ -39,31 +40,49 @@ const MORE = [
   ['America/Vancouver', '加拿大西岸', '溫哥華 維多利亞島'],
   ['America/Edmonton', '加拿大洛磯山', '班夫 露易絲湖 洛磯山 卡加利'],
   ['America/Toronto', '加拿大東岸', '多倫多 蒙特婁 魁北克 渥太華 尼加拉瀑布'],
-  ['America/Chicago', '美國中部', '芝加哥 休士頓 達拉斯'],
+  ['America/Chicago', '美國中部', '芝加哥 休士頓 達拉斯 紐奧良'],
+  ['America/Denver', '美國山區', '丹佛 鹽湖城 黃石公園'],
+  ['America/Phoenix', '美國亞利桑那', '亞利桑那 鳳凰城 大峽谷 羚羊峽谷'],
 ] as const
 
-export const ALL_ZONES: readonly (readonly [tz: string, label: string, names: string])[] = [...ZONES, ...MORE]
-
-export const zoneName = (tz: string): string => ALL_ZONES.find(([z]) => z === tz)?.[1] ?? tz
+const KNOWN: readonly (readonly [tz: string, label: string, names: string])[] = [...ZONES, ...MORE]
 
 const clean = (text: string) => text.normalize('NFKC').replaceAll('臺', '台').replace(/\s/g, '').toLowerCase()
 
-const NAMES: [tz: string, name: string][] = [
-  ...ALL_ZONES.flatMap(([tz, label, names]) => [...label.split('、'), ...names.split(' ')].map((n): [string, string] => [tz, clean(n)])),
-  ...placeNames().map(([tz, n]): [string, string] => [tz, clean(n)]),
+type Name = { tz: string; name: string; wide: boolean }
+/** 前面的優先，所以「德國」用的是有背景圖的「西歐」 */
+const NAMES: Name[] = [
+  ...KNOWN.flatMap(([tz, label, names]) => [...label.split('、'), ...names.split(' ')].map((n) => ({ tz, name: clean(n), wide: false }))),
+  ...placeNames().map(([tz, n]) => ({ tz, name: clean(n), wide: false })),
+  ...COUNTRY_ZONES.map(([code, tz]) => ({ tz, name: clean(countryName(code)), wide: false })),
 ]
+for (const code of WIDE) for (const n of NAMES) if (n.name === clean(countryName(code))) n.wide = true
 
-/**
- * 從家人自己寫的「去哪裡」認出時區，例如「群馬」「法國巴黎」。認不出來是 null，讓人自己選。
- * 不上網查：查詢服務會把「峇里島」認成英國、「夏威夷」認成台灣的社區。
- */
-export function guessZone(text: string): string | null {
+/** 從家人自己寫的「去哪裡」認出時區，例如「群馬」「法國巴黎」「巴西」。wide：只寫了有好幾個時區的國家 */
+export function guessZone(text: string): Name | null {
   const typed = clean(text)
   // 寫得越長的越明確：「印度尼西亞」不是「印度」；一樣長的看誰寫在前面
-  let best: { tz: string; length: number; at: number } | null = null
-  for (const [tz, name] of NAMES) {
-    const at = typed.indexOf(name)
-    if (at >= 0 && (!best || name.length > best.length || (name.length === best.length && at < best.at))) best = { tz, length: name.length, at }
+  let best: (Name & { at: number }) | null = null
+  for (const n of NAMES) {
+    const at = typed.indexOf(n.name)
+    if (at >= 0 && (!best || n.name.length > best.name.length || (n.name.length === best.name.length && at < best.at))) best = { ...n, at }
   }
-  return best?.tz ?? null
+  return best && { tz: best.tz, name: best.name, wide: best.wide }
 }
+
+/** 查到國家之後用哪個時區 */
+export function countryZone(code: string): string | null {
+  const tz = COUNTRY_ZONES.find(([c]) => c === code)?.[1]
+  if (!tz) return null
+  return KNOWN.some(([z]) => z === tz) ? tz : (guessZone(countryName(code))?.tz ?? tz)
+}
+
+/** 選單：常去的在前，其他國家在後 */
+export const ALL_ZONES: [tz: string, label: string][] = KNOWN.map(([tz, label]) => [tz, label])
+export const OTHER_ZONES: [tz: string, label: string][] = COUNTRY_ZONES
+  .filter(([code, tz]) => !KNOWN.some(([z]) => z === tz) && countryZone(code) === tz)
+  .map(([code, tz]): [string, string] => [tz, countryName(code)])
+  .sort((a, b) => a[1].localeCompare(b[1], 'zh-Hant'))
+
+export const zoneName = (tz: string): string =>
+  [...ALL_ZONES, ...OTHER_ZONES].find(([z]) => z === tz)?.[1] ?? tz.split('/').at(-1)!.replaceAll('_', ' ')

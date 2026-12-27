@@ -182,17 +182,29 @@ test('日期不對時說明原因，不會送出', async ({ phone }) => {
   await expect(a.getByText('請選誰要一起去')).toBeVisible()
 })
 
-test('去哪裡自己填：認得的自動選好當地時間，認不出來要自己選，存下來的是自己寫的字', async ({ phone }) => {
+test('去哪裡填國家或城市，時區自動帶出來；沒內建的上網查，查不到才自己選', async ({ phone }) => {
   const a = await phone({ width: 360 })
+  await a.context().route(/nominatim\.openstreetmap\.org/, (r) => {
+    const city = new URL(r.request().url()).searchParams.get('q') === '布加勒斯特'
+    return r.fulfill({ json: city ? [{ name: '布加勒斯特', lat: '44.4', lon: '26.1', importance: 0.76, address: { country_code: 'ro' } }] : [], headers: { 'access-control-allow-origin': '*' } })
+  })
   await a.goto('/new')
   await signIn(a, makeFamily(['甲']), '甲')
-  const [where, zone] = [a.getByLabel('去哪裡'), a.getByLabel('當地時間')]
+  const [where, zone] = [a.getByLabel('去哪裡'), a.getByLabel('時區')]
   await expect(zone).toHaveValue('')
   await where.fill('草津溫泉')
   await expect(zone).toHaveValue('Asia/Tokyo')
+  await where.fill('巴西')
+  await expect(zone).toHaveValue('America/Sao_Paulo')
+  await expect(a.getByText('巴西有好幾個時區，寫上城市會更準。')).toBeVisible()
+  await where.fill('布加勒斯特')
+  await where.blur()
+  await expect(a.getByText('查到在羅馬尼亞')).toBeVisible()
+  await expect(zone).toHaveValue('Europe/Bucharest')
   await where.fill('外婆家')
+  await where.blur()
+  await expect(a.getByText('找不到這個地方，請自己選')).toBeVisible()
   await expect(zone).toHaveValue('')
-  await expect(a.getByText('認不出這個地方在哪一國')).toBeVisible()
   await expectNoSideScroll(a)
   await a.getByLabel('旅程名稱').fill('測試旅程')
   await a.getByLabel('開始日期').fill('2027-02-10')
@@ -200,13 +212,11 @@ test('去哪裡自己填：認得的自動選好當地時間，認不出來要�
   await a.getByRole('button', { name: '建立旅程' }).click()
   await expect(a).toHaveURL(/\/new/)
   await zone.selectOption({ label: '印尼峇里島' })
-  await expect(a.getByText('認不出這個地方在哪一國')).toHaveCount(0)
-  await where.fill('外婆家附近')
-  await expect(zone).toHaveValue('Asia/Makassar')
+  await expect(a.getByText('找不到這個地方')).toHaveCount(0)
   await a.getByRole('button', { name: '建立旅程' }).click()
   await a.waitForURL(/\/trip\?id=/)
   await a.getByRole('button', { name: '旅程設定' }).click()
-  await expect(where).toHaveValue('外婆家附近')
+  await expect(where).toHaveValue('外婆家')
   await expect(zone).toHaveValue('Asia/Makassar')
 })
 

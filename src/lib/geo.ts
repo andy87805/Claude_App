@@ -1,10 +1,12 @@
+import { countryName, WIDE } from './countries'
 import type { Spot } from './places'
-import { COUNTRY } from './weather'
+import { COUNTRY, zoneAt } from './weather'
+import { countryZone } from './zones'
 
 /** where 是地址，用來分辨同名的地方 */
 export type Hit = Spot & { where: string; fame: number }
 
-type Row = { name?: string; display_name?: string; lat?: string; lon?: string; importance?: number }
+type Row = { name?: string; display_name?: string; lat?: string; lon?: string; importance?: number; address?: { country_code?: string } }
 
 // 規定：每秒最多 1 次、不能邊打字邊查、要標出處；挑好的位置存進行程，不會每次重查
 // https://operations.osmfoundation.org/policies/nominatim/
@@ -40,7 +42,7 @@ export function parseHits(data: unknown): Hit[] {
 
 let last: Promise<unknown> = Promise.resolve()
 /** 排隊，一次只查一個，中間隔一秒 */
-function ask(params: Record<string, string>): Promise<Hit[]> {
+function rows(params: Record<string, string>): Promise<unknown> {
   const job = last.then(async () => {
     const get = () => fetch(`${SEARCH}?${new URLSearchParams({ format: 'jsonv2', 'accept-language': 'zh-TW,zh', limit: '5', ...params })}`, { signal: AbortSignal.timeout(TIMEOUT_MS) })
     // 它偶爾會回錯誤，等一下通常就好了
@@ -50,11 +52,12 @@ function ask(params: Record<string, string>): Promise<Hit[]> {
       res = await get()
     }
     if (!res.ok) throw new Error(`geo ${res.status}`)
-    return parseHits(await res.json())
+    return (await res.json()) as unknown
   })
   last = job.catch(() => {}).then(() => sleep(GAP_MS))
   return job
 }
+const ask = async (params: Record<string, string>): Promise<Hit[]> => parseHits(await rows(params))
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 /** 「度小月（午餐）」只查「度小月」 */
@@ -106,3 +109,14 @@ export async function searchPlaces(name: string, tz: string, near: Spot | null, 
 
 /** 只有一個地方叫這個名字（同一個地方可能有好幾筆） */
 export const unique = (hits: Hit[], hit: Hit): boolean => hits.every((h) => norm(h.name) !== norm(hit.name) || distanceKm(h, hit) < 1)
+
+/** 沒內建的城市在哪一國、用哪個時區。太冷門的多半是認錯，當作沒找到 */
+export async function findZone(city: string): Promise<{ tz: string; country: string } | null> {
+  const data = await rows({ q: plain(city), featureType: 'settlement', addressdetails: '1' })
+  const hit = Array.isArray(data) ? (data as Row[]).find((r) => (r.importance ?? 0) >= 0.4 && r.address?.country_code) : null
+  const code = hit?.address?.country_code?.toUpperCase()
+  const tz = code && countryZone(code)
+  if (!hit || !code || !tz) return null
+  const exact = WIDE.includes(code) ? await zoneAt(Number(hit.lat), Number(hit.lon)).catch(() => null) : null
+  return { tz: exact ?? tz, country: countryName(code) }
+}

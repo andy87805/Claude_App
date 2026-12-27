@@ -1,12 +1,12 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
-import { distanceKm, parseHits, searchPlaces, unique } from '@/lib/geo'
+import { distanceKm, findZone, parseHits, searchPlaces, unique } from '@/lib/geo'
 
 const TAINAN = { name: '台南', lat: 22.99, lon: 120.21 }
 const row = (name: string, lat: number, lon: number, importance = 0.05, address = '中西區, 臺南市, 700, 臺灣') =>
   ({ name, lat: String(lat), lon: String(lon), importance, display_name: `${name}, ${address}` })
 
 let asked: URL[]
-let answers: (unknown[] | number)[]
+let answers: (unknown[] | object | number)[]
 // 排隊會跨測試，所以時鐘整個檔案共用
 beforeAll(() => void vi.useFakeTimers().setTimerTickMode('nextTimerAsync'))
 afterAll(() => void vi.useRealTimers())
@@ -71,4 +71,16 @@ test('怪資料不會壞掉；距離大約對', () => {
   expect(parseHits({ error: 'x' })).toEqual([])
   expect(parseHits([{ name: 'x' }, { lat: 'a', lon: 'b' }])).toEqual([])
   expect(distanceKm({ lat: 25.048, lon: 121.517 }, { lat: 22.997, lon: 120.212 })).toBeCloseTo(264, -1)
+})
+
+test('城市在哪個時區：看查到的國家；美國這種再用位置查；太冷門的當作沒找到', async () => {
+  const city = (code: string, importance: number) => ({ ...row('某城', 42.33, -83.05, importance), address: { country_code: code } })
+  answers = [[city('cn', 0.15), city('ro', 0.76)]]
+  expect(await findZone('布加勒斯特')).toEqual({ tz: 'Europe/Bucharest', country: '羅馬尼亞' })
+  answers = [[city('us', 0.7)], { timezone: 'America/Detroit' }]
+  expect(await findZone('底特律')).toEqual({ tz: 'America/Detroit', country: '美國' })
+  answers = [[city('us', 0.7)], 503, 503]
+  expect((await findZone('底特律'))?.tz).toBe('America/New_York')
+  answers = [[city('cn', 0.15)]]
+  expect(await findZone('外婆家')).toBeNull()
 })

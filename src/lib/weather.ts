@@ -104,3 +104,11 @@ export function fetchForecast(spot: Spot, tz: string): Promise<Forecast> {
   loading.set(key, job)
   return job
 }
+
+/** 這個位置用哪個時區 */
+export async function zoneAt(lat: number, lon: number): Promise<string | null> {
+  const data = (await get('https://api.open-meteo.com/v1/forecast', {
+    latitude: lat.toFixed(2), longitude: lon.toFixed(2), timezone: 'auto', forecast_days: '1', daily: 'weather_code',
+  })) as { timezone?: string }
+  return data.timezone?.includes('/') ? data.timezone : null
+}
