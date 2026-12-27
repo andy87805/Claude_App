@@ -32,7 +32,7 @@ test('家人改名稱和時區，建立者馬上看到；最近修改有寫、�
   await expect(change).toContainText('乙改了旅程的名稱、目的地')
   await expect(change.getByRole('button', { name: '復原' })).toHaveCount(0)
   await a.goto('/')
-  await expect(a.getByText('東京五天')).toBeVisible()
+  await expect(a.locator('.ticket').getByText('東京五天')).toBeVisible()
 })
 
 test('整趟延後：天數不變，地點跟著第幾天走', async ({ phone }) => {

@@ -568,7 +568,7 @@ fieldset.who-grid { margin: 0; padding: 0; border: 0; }
 .stk .sh path, .marks .sh path { stroke: var(--ink); stroke-width: calc(var(--sw) + 9px); }
 .stk .sh path:not([fill='none']), .marks .sh path:not([fill='none']) { fill: var(--ink); }
 
-/* 主角：貓騎車去下一站 */
+/* 主角：貓開車去下一站 */
 .hero { --bar: 0px; position: relative; height: calc(284px + var(--bar)); padding: 0; overflow: hidden; isolation: isolate; background: var(--sk); }
 .hero.stampable { --bar: 72px; background: var(--ye); }
 .scene { position: absolute; inset: 0; width: 100%; height: calc(100% - var(--bar, 0px)); background: var(--sk); }
@@ -588,13 +588,13 @@ fieldset.who-grid { margin: 0; padding: 0; border: 0; }
 .when b { display: block; font-size: 27px; font-weight: 900; line-height: 1.15; }
 .landmark { position: absolute; right: 7%; bottom: calc(22px + var(--bar)); width: 118px; height: 118px; }
 .landmark .stk { width: 100%; height: 100%; }
-.cat { position: absolute; left: 3%; bottom: calc(var(--bar) - 3px); z-index: 1; width: 160px; height: 194px; }
+.cat { position: absolute; left: 3%; bottom: calc(var(--bar) - 3px); z-index: 1; width: min(214px, 57%); aspect-ratio: 258 / 212; }
 .cat > span { display: block; height: 100%; transform-origin: 50% 90%; }
 .cat .stk { height: 100%; animation: bob .5s ease-in-out infinite alternate; transform-origin: 50% 100%; }
 @keyframes bob { from { transform: rotate(-1.2deg); } to { transform: translateY(-5px) rotate(1.5deg); } }
 @media (min-width: 960px) {
   .hero { height: auto; min-height: calc(350px + var(--bar)); align-self: stretch; }
-  .cat { width: 216px; height: 262px; }
+  .cat { width: 292px; }
   .landmark { width: 170px; height: 170px; }
 }
 
@@ -682,9 +682,6 @@ fieldset.who-grid { margin: 0; padding: 0; border: 0; }
 
 /* 首頁 */
 /* 旅程是車票，家人是圓形的小牌 */
-.home-hero { height: 250px; }
-.home-hero h1 { position: relative; z-index: 2; padding: 16px 0 0 18px; }
-.home-hero .cat { left: 44%; width: 150px; height: 182px; translate: -50% 0; }
 /* 左邊留給標題 */
 .corner { position: absolute; right: 12px; top: 12px; z-index: 3; display: flex; gap: 8px; max-width: calc(100% - 184px); }
 .gear { flex: none; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: #fff; color: inherit; }
@@ -727,10 +724,7 @@ fieldset.who-grid { margin: 0; padding: 0; border: 0; }
 .past summary { min-height: 48px; align-content: center; padding: 0 6px; font-weight: 900; cursor: pointer; }
 @media (min-width: 960px) {
   .page.home { grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); align-items: start; gap: 24px; max-width: 1080px; padding: 32px 16px; }
-  .home-hero { position: sticky; top: 32px; height: min(560px, calc(100dvh - 64px)); }
-  .home-hero h1 { font-size: 40px; padding: 26px 0 0 30px; }
   .corner { max-width: calc(100% - 256px); }
-  .home-hero .cat { width: 300px; height: 364px; }
 }
 .paste { background: var(--ye); }
 .fold summary { min-height: 44px; align-content: center; font-weight: 900; cursor: pointer; }
@@ -745,6 +739,7 @@ fieldset.who-grid { margin: 0; padding: 0; border: 0; }
 /* 布偶貓 */
 .cat-art { --sw: 2.8px; --line: #33241f; }
 .cat-art .thin { stroke-width: 2.5px; }
+.cat-art .rim { stroke-width: 5.5px; }
 .cat-art .sh image { filter: brightness(0); }
 .tail { transform-origin: 37px 70px; animation: wag .5s ease-in-out infinite alternate; }
 .wheel { animation: spin .5s linear infinite; }

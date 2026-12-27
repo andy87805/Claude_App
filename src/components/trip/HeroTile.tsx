@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { CatRider } from '@/components/Cat'
+import { CatDriver } from '@/components/Cat'
 import { Scene } from '@/components/Scene'
 import { Sticker } from '@/components/Sticker'
 import { play } from '@/lib/motion'
@@ -12,7 +12,7 @@ import type { Sky } from '@/lib/weather'
 import { useTripContext } from './context'
 import { StampButton } from './StampButton'
 
-/** 布偶貓騎車去下一站 */
+/** 布偶貓開車去下一站 */
 export function HeroTile({ day, timed, sky }: { day: Day; timed: Timed[]; sky: Sky }) {
   const { trip, me } = useTripContext().view
   const today = useToday(trip.tz)
@@ -62,7 +62,7 @@ export function HeroTile({ day, timed, sky }: { day: Day; timed: Timed[]; sky: S
       {last && <Landmark id={(next ?? last).stop.id} sticker={(next ?? last).stop.sticker} />}
       {ride && <Landmark id={ride.stop.id} sticker={ride.stop.sticker} />}
       <button type="button" className="cat" aria-label="摸摸布偶貓" onClick={jump}>
-        <span ref={cat}><CatRider /></span>
+        <span ref={cat}><CatDriver /></span>
       </button>
       {stampable && <StampButton stop={next.stop} />}
     </section>

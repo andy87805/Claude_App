@@ -3,14 +3,14 @@ import { existsSync, readFileSync } from 'node:fs'
 import { cleanup, render } from '@testing-library/react'
 import { afterEach, expect, test } from 'vitest'
 import { Avatar } from '@/components/Avatar'
-import { CatInCase, CatRider } from '@/components/Cat'
+import { CatInCase, CatDriver } from '@/components/Cat'
 
 afterEach(cleanup)
 
 const pictures = (node: Element) => [...new Set([...node.querySelectorAll('image')].map((i) => i.getAttribute('href')!))]
 
 test('貓用到的圖檔都在，離線時也有存', () => {
-  const { container } = render(<><CatRider /><CatInCase /></>)
+  const { container } = render(<><CatDriver /><CatInCase /></>)
   const used = pictures(container)
   const sw = readFileSync('public/sw.js', 'utf8')
   expect(used).toHaveLength(7)

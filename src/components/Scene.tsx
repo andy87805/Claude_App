@@ -20,7 +20,7 @@ const falling = (dot: (x: number, y: number) => string) =>
 const RAIN = falling((x, y) => `M${x} ${y}l-6 18`)
 const SNOW = falling((x, y) => oval(x, y, 3))
 
-/** 貓騎車時往後退的風景：雲、兩層山、海、馬路 */
+/** 貓開車時往後退的風景：雲、兩層山、海、馬路 */
 export const Scene = memo(function Scene({ sky = 'sun' }: { sky?: Sky }) {
   return (
     <svg className="scene" viewBox="0 0 400 220" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
