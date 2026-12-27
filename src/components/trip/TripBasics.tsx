@@ -4,7 +4,7 @@ import { WhereFields } from '@/components/WhereFields'
 import { cutDays, dateProblem, overlaps } from '@/lib/redate'
 import { dateText, dayCount, dayLabel } from '@/lib/text'
 import type { Keep, TripPatch } from '@/lib/types'
-import { zoneName } from '@/lib/zones'
+import { flagsOf, zoneName } from '@/lib/zones'
 import { useTripContext } from './context'
 
 /** 旅程的名稱、日期、去哪裡。每個成員都能改，按「儲存」才送出 */
@@ -23,6 +23,7 @@ export function TripBasics() {
   // 舊的旅程沒寫過去哪裡，先放國家的名稱
   const was = trip.place || zoneName(trip.tz)
   const place = edit.place ?? was
+  const country = edit.country ?? flagsOf(trip).join(' ')
   const newDates = startDate !== trip.startDate || endDate !== trip.endDate
   const dirty = name.trim() !== trip.name || newDates || tz !== trip.tz || place.trim() !== was
   const wrongDates = dateProblem(startDate, endDate)
@@ -43,6 +44,7 @@ export function TripBasics() {
       ...(newDates && { startDate, endDate }),
       ...(tz !== trip.tz && { tz }),
       ...(place.trim() !== was && { place: place.trim() }),
+      ...((tz !== trip.tz || place.trim() !== was) && { country }),
     }
     setBusy(true)
     const result = await dispatch({
@@ -100,7 +102,7 @@ export function TripBasics() {
           </label>
         </fieldset>
       )}
-      <WhereFields place={place} tz={tz} disabled={locked} onChange={set} />
+      <WhereFields place={place} tz={tz} country={country} disabled={locked} onChange={set} />
       {error && <p className="note warn" role="alert">{error}</p>}
       <button className="btn dark" disabled={locked || !dirty}>{busy ? '儲存中…' : '儲存'}</button>
 

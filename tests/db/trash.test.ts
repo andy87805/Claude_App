@@ -32,7 +32,7 @@ test('刪掉的旅程誰都看不到，開著的手機會收到通知；家人�
   await expect(call(await newUser(), 'peek_invite', { p_code: inviteCode })).rejects.toThrow('invite_invalid')
 
   const [t] = await call(b, 'trashed_trips', {})
-  expect(t).toEqual({ id: tripId, name: '測試旅程', startDate: '2027-02-10', endDate: '2027-02-12', daysLeft: 30 })
+  expect(t).toEqual({ id: tripId, name: '測試旅程', startDate: '2027-02-10', endDate: '2027-02-12', tz: 'Asia/Taipei', place: '', country: '', daysLeft: 30 })
   await call(b, 'restore_trip', { p_trip: tripId })
   await call(b, 'restore_trip', { p_trip: tripId }) // 兩個人同時按
   expect(await names(b, 'trashed_trips')).toEqual([])

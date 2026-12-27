@@ -389,7 +389,7 @@ test('快取壞掉或存不進去時照常運作', async () => {
 test('連不上時，首頁可以列出這支手機存過的旅程', () => {
   localStorage.setItem('trip:壞掉', '{')
   localStorage.setItem('invite:t', 'x')
-  expect(cachedTrips(localStorage)).toEqual([{ id: 't', name: '測試旅程', startDate: '2027-02-10', endDate: '2027-02-11' }])
+  expect(cachedTrips(localStorage)).toMatchObject([{ id: 't', name: '測試旅程', startDate: '2027-02-10', endDate: '2027-02-11', tz: 'Asia/Taipei' }])
 })
 
 test('只有一次讀取失敗時馬上重試，不會鎖住畫面', async () => {

@@ -7,20 +7,18 @@ import { CatRider } from '@/components/Cat'
 import { PasteInvite } from '@/components/PasteInvite'
 import { Scene } from '@/components/Scene'
 import { SignIn } from '@/components/SignIn'
-import { TripTicket, whenOf } from '@/components/TripTicket'
-import { type Person, restoreTrip, sendOp, type TripSummary } from '@/lib/api'
-import { type Home, loadHome } from '@/lib/home'
+import { Flags } from '@/components/Flags'
+import { Cutout } from '@/components/Sticker'
+import { TripTickets } from '@/components/TripTickets'
+import { PACK_ART } from '@/art/pack'
+import { type Person, restoreTrip } from '@/lib/api'
+import { type Home, loadHome, renamed, splitTrips } from '@/lib/home'
+import { phoneDate } from '@/lib/next'
 import { lostText } from '@/lib/queue'
 import { errorText, rangeText } from '@/lib/text'
 import { usePeopleFaces } from '@/lib/useFaces'
 
 const NOBODY: Person[] = []
-
-/** 還沒結束的由近到遠，去過的由新到舊 */
-function sorted(trips: TripSummary[], today: string) {
-  const past = trips.filter((t) => whenOf(t, today) === 'past').reverse()
-  return { past, coming: trips.filter((t) => !past.includes(t)) }
-}
 
 /** 刪除的旅程留 30 天 */
 function Trash({ trips, onRestored }: { trips: Home['trash']; onRestored(): void }) {
@@ -38,7 +36,7 @@ function Trash({ trips, onRestored }: { trips: Home['trash']; onRestored(): void
       <ul className="trash">
         {trips.map((t) => (
           <li key={t.id}>
-            <span><b>{t.name}</b><small>{rangeText(t.startDate, t.endDate)}</small><small>還有 {t.daysLeft} 天可以救回</small></span>
+            <span><b className="flagged"><Flags trip={t} />{t.name}</b><small>{rangeText(t.startDate, t.endDate)}</small><small>還有 {t.daysLeft} 天可以救回</small></span>
             <button type="button" className="btn dark" aria-label={`救回「${t.name}」`} disabled={busy} onClick={() => restore(t.id)}>救回</button>
           </li>
         ))}
@@ -54,16 +52,8 @@ export default function HomePage() {
   useEffect(load, [load])
   const faces = usePeopleFaces(home?.family?.people ?? NOBODY)
   const me = home?.family?.people.find((p) => p.id === home.family!.me)
-  const today = new Date().toLocaleDateString('sv-SE') // 這支手機的日期，格式是 2027-02-10
-  const { past, coming } = sorted(home?.trips ?? [], today)
-  const ticket = (trip: TripSummary, first = false) => (
-    <li key={trip.id}>
-      <TripTicket trip={trip} today={today} first={first} onRename={home!.stale ? undefined : async (name, id) => {
-        await sendOp(trip.id, id, { t: 'trip.update', patch: { name } })
-        setHome((h) => h && { ...h, trips: h.trips.map((t) => (t.id === trip.id ? { ...t, name } : t)) })
-      }} />
-    </li>
-  )
+  const today = phoneDate()
+  const { past, coming } = splitTrips(home?.trips ?? [], today)
   const guest = home !== null && !home.family && home.trips.length > 0
 
   return (
@@ -98,18 +88,19 @@ export default function HomePage() {
       {home?.family && !me && <SignIn people={home.family.people} onDone={load} />}
       {(me || guest) && (
         <>
-          {home!.trips.length === 0 && <section className="blank"><h2>還沒有旅程</h2><p>建立一趟，全家打開就看得到。</p></section>}
+          {coming.length === 0 && (
+            <section className="blank"><h2>{past.length ? '接下來還沒有旅程' : '還沒有旅程'}</h2>{me && <p>建立一趟，全家打開就看得到。</p>}</section>
+          )}
           {coming.length > 0 && (
-            <ul className="tickets" aria-label="旅程">
-              {coming.map((t, i) => ticket(t, i === 0))}
-            </ul>
+            <TripTickets trips={coming} today={today} label="旅程" big onRenamed={home!.stale ? undefined : (id, name) => setHome((h) => h && renamed(h, id, name))} />
           )}
           {me && <Link className="btn main" href="/new">建立新旅程</Link>}
           {past.length > 0 && (
-            <details className="past" open={coming.length === 0}>
-              <summary>去過的旅程（{past.length}）</summary>
-              <ul className="tickets">{past.map((t) => ticket(t))}</ul>
-            </details>
+            <Link className="tile album" href="/past">
+              <span className="stk" aria-hidden="true"><Cutout shapes={PACK_ART.camera!} /></span>
+              <span><b>去過的旅程</b>{past.length} 趟，上次是「{past[0]!.name}」</span>
+              <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+            </Link>
           )}
         </>
       )}

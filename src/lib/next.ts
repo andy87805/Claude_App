@@ -6,6 +6,9 @@ import type { Day } from './types'
 /** 旅程當地今天的日期 */
 export const localDate = (tz: string, now = new Date()): string => new Intl.DateTimeFormat('sv-SE', { timeZone: tz, dateStyle: 'short' }).format(now)
 
+/** 這支手機今天的日期 */
+export const phoneDate = (): string => new Date().toLocaleDateString('sv-SE')
+
 /** 下一站是第一個還沒蓋章的地點；都蓋完了就沒有 */
 export const nextStop = (timed: Timed[]): Timed | null => timed.find((t) => t.number !== null && !t.stop.stamped) ?? null
 

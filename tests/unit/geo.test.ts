@@ -76,9 +76,9 @@ test('怪資料不會壞掉；距離大約對', () => {
 test('城市在哪個時區：看查到的國家；美國這種再用位置查；太冷門的當作沒找到', async () => {
   const city = (code: string, importance: number) => ({ ...row('某城', 42.33, -83.05, importance), address: { country_code: code } })
   answers = [[city('cn', 0.15), city('ro', 0.76)]]
-  expect(await findZone('布加勒斯特')).toEqual({ tz: 'Europe/Bucharest', country: '羅馬尼亞' })
+  expect(await findZone('布加勒斯特')).toEqual({ tz: 'Europe/Bucharest', code: 'RO', country: '羅馬尼亞' })
   answers = [[city('us', 0.7)], { timezone: 'America/Detroit' }]
-  expect(await findZone('底特律')).toEqual({ tz: 'America/Detroit', country: '美國' })
+  expect(await findZone('底特律')).toEqual({ tz: 'America/Detroit', code: 'US', country: '美國' })
   answers = [[city('us', 0.7)], 503, 503]
   expect((await findZone('底特律'))?.tz).toBe('America/New_York')
   answers = [[city('cn', 0.15)]]

@@ -38,6 +38,7 @@ test.each<[Op, Partial<Change>, string]>([
   [tripUpdate({ name: '東京五天' }), {}, '乙把旅程改名為「東京五天」'],
   [tripUpdate({ tz: 'Asia/Tokyo' }), {}, '乙把時區改成日本'],
   [tripUpdate({ place: '群馬', tz: 'Asia/Tokyo' }), {}, '乙把目的地改成「群馬」'],
+  [tripUpdate({ place: '群馬', tz: 'Asia/Tokyo', country: 'JP' }), {}, '乙把目的地改成「群馬」'],
   [tripUpdate({ startDate: '2027-02-11', endDate: '2027-02-13' }), {}, '乙把日期改成 2 月 11 日（四）到 2 月 13 日（六）'],
   [tripUpdate({ name: '東京', tz: 'Asia/Tokyo', startDate: '2027-02-11', endDate: '2027-02-13' }), {}, '乙改了旅程的名稱、日期、時區'],
   // 那一天後來被拿掉了

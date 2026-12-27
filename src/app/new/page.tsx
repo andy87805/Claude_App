@@ -20,7 +20,7 @@ export default function NewTripPage() {
   const [name, setName] = useState('')
   const [start, setStart] = useState('')
   const [end, setEnd] = useState('')
-  const [where, setWhere] = useState({ place: '', tz: '' })
+  const [where, setWhere] = useState({ place: '', tz: '', country: '' })
   const [going, setGoing] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -48,7 +48,7 @@ export default function NewTripPage() {
     if (wrong || busy) return
     setBusy(true)
     try {
-      router.replace(`/trip?id=${await createTrip({ name: name.trim(), start, end, tz: where.tz, place: where.place.trim(), going })}`)
+      router.replace(`/trip?id=${await createTrip({ name: name.trim(), start, end, tz: where.tz, place: where.place.trim(), country: where.country, going })}`)
     } catch (err) {
       setError(errorText(err))
       setBusy(false)

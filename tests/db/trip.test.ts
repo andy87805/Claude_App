@@ -146,3 +146,25 @@ test('不合理的內容一律不接受，行程不變', async () => {
   for (const op of bad) await expect(send(a, tripId, op as Op), JSON.stringify(op)).rejects.toThrow('invalid_input')
   expect(await read(a, tripId)).toEqual(before)
 })
+
+test('國旗：建立和修改時記下是哪一國；舊版的 APP 改了地方就清掉；格式不對不收', async () => {
+  const a = await newUser()
+  const { tripId, people } = await newTrip(a)
+  const country = async (id = tripId) => (await read(a, id)).trip.country
+  expect(await country()).toBe('')
+  await send(a, tripId, { t: 'trip.update', patch: { place: '德國、瑞士', tz: 'Europe/Paris', country: 'DE CH' } })
+  expect(await country()).toBe('DE CH')
+  const mine = await call<{ id: string; country: string; place: string; tz: string }[]>(a, 'my_trips', {})
+  expect(mine.find((t) => t.id === tripId)).toMatchObject({ country: 'DE CH', place: '德國、瑞士', tz: 'Europe/Paris' })
+  await send(a, tripId, { t: 'trip.update', patch: { name: '改名' } })
+  expect(await country()).toBe('DE CH')
+  for (const bad of ['jp', 'JP,KR', 'JP KR TW US', '<b>'])
+    await expect(send(a, tripId, { t: 'trip.update', patch: { country: bad } })).rejects.toThrow('invalid_input')
+  await send(a, tripId, { t: 'trip.update', patch: { place: '群馬' } })
+  expect(await country()).toBe('')
+
+  const made = await create(a, Object.values(people), { p_place: '群馬', p_tz: 'Asia/Tokyo', p_country: 'JP' })
+  expect(await country(made)).toBe('JP')
+  expect(await country(await create(a, Object.values(people), { p_place: '外婆家', p_country: '' }))).toBe('')
+  await expect(create(a, Object.values(people), { p_country: 'japan' })).rejects.toThrow('invalid_input')
+})

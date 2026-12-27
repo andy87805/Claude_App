@@ -62,7 +62,7 @@ export type PackItem = { id: string; memberId: string; name: string; done: boole
 
 export type StopPatch = Partial<Pick<Stop, 'name' | 'placeId' | 'stayMin' | 'fixedMin' | 'sticker' | 'note' | 'stamped' | 'stay' | 'flight' | 'photo'>>
 export type DayPatch = Partial<Pick<Day, 'title' | 'city' | 'startMin' | 'mode'>>
-export type TripPatch = Partial<Pick<Trip, 'name' | 'startDate' | 'endDate' | 'tz' | 'place'>>
+export type TripPatch = Partial<Pick<Trip, 'name' | 'startDate' | 'endDate' | 'tz' | 'place' | 'country'>>
 /** 改日期時地點跟著誰：order 第 1 天還是第 1 天；dates 留在原本的日期 */
 export type Keep = 'order' | 'dates'
 
@@ -118,8 +118,8 @@ export type Change = {
   undoOf: string | null
 }
 
-/** place 是家人自己寫的「去哪裡」，舊的旅程是空的；當地時間看 tz */
-export type Trip = { id: string; name: string; startDate: string; endDate: string; tz: string; place?: string; rev: number }
+/** place 是家人自己寫的「去哪裡」，舊的旅程是空的；當地時間看 tz。country 是哪幾國（兩碼，用空格隔開），空的由 flagsOf 推 */
+export type Trip = { id: string; name: string; startDate: string; endDate: string; tz: string; place?: string; country?: string; rev: number }
 
 export type Snapshot = {
   trip: Trip

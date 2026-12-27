@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { type FormEvent, useRef, useState } from 'react'
+import { Flags } from './Flags'
 import type { TripSummary } from '@/lib/api'
 import { isComposingKey } from '@/lib/ime'
 import { daysUntil } from '@/lib/next'
@@ -35,6 +36,7 @@ export function TripTicket({ trip, today, first = false, onRename }: Props) {
         {editing && onRename ? <Rename name={trip.name} onRename={onRename} onClose={close} /> : (
           <>
             <div className="ticket-name">
+              <Flags trip={trip} />
               <Link href={`/trip?id=${trip.id}`}>{trip.name}</Link>
               {onRename && (
                 <button type="button" ref={pencil} aria-label={`改「${trip.name}」的名稱`} onClick={() => setEditing(true)}>

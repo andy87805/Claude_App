@@ -11,7 +11,7 @@ import { describe } from '@/lib/describe'
 import { resendDrafts } from '@/lib/drafts'
 import { loadFamily } from '@/lib/home'
 import { calm } from '@/lib/motion'
-import { boardTime, localDate } from '@/lib/next'
+import { boardTime, localDate, phoneDate } from '@/lib/next'
 import { dayStops } from '@/lib/ops'
 import { overviewBoard } from '@/lib/overview'
 import { packBoard, packOf } from '@/lib/pack'
@@ -186,7 +186,7 @@ function Loaded({ context }: { context: TripContextValue }) {
 
   return (
     <Backdrop tz={view.trip.tz}>
-      <TopBar name={view.trip.name} onBack={page === 'pack' ? () => turnTo('all') : undefined} />
+      <TopBar trip={view.trip} past={view.trip.endDate < phoneDate()} onBack={page === 'pack' ? () => turnTo('all') : undefined} />
       <main className={page === 'pack' ? 'grid packing' : page === 'all' ? 'grid whole' : 'grid'}>
         <div className="head">
           <StatusBanner />

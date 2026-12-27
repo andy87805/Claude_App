@@ -1,7 +1,7 @@
 // 讓看過的旅程在沒有網路時也打得開：把網頁本身存在手機裡。
 // 行程內容由 src/lib/tripStore.ts 另外存，這裡不碰 Supabase 的請求。
 const CACHE = 'shell'
-const PAGES = ['/', '/trip', '/settings']
+const PAGES = ['/', '/trip', '/settings', '/past']
 const PICTURES = ['/cat/body.webp', '/cat/bodyw.webp', '/cat/tail.webp', '/cat/tailw.webp', '/cat/eyes.webp', '/cat/peek.webp', '/cat/peekw.webp']
 // 行程裡的照片在別的網站，另外存。最多留這麼多張，超過就丟最舊的
 const PHOTOS = 'photos'
@@ -41,6 +41,16 @@ async function page(request, path) {
   return Promise.race([live.catch(() => saved), slow])
 }
 
+/** 看過的國旗存起來 */
+async function flag(request) {
+  const cache = await caches.open('flags')
+  const saved = await cache.match(request.url)
+  if (saved) return saved
+  const live = await fetch(request)
+  if (live.ok) await cache.put(request.url, live.clone())
+  return live
+}
+
 self.addEventListener('install', (e) => {
   self.skipWaiting()
   e.waitUntil(saveShell())
@@ -61,6 +71,7 @@ self.addEventListener('fetch', (e) => {
     return
   }
   if (e.request.mode === 'navigate' && PAGES.includes(url.pathname)) e.respondWith(page(e.request, url.pathname))
+  else if (url.pathname.startsWith('/flags/')) e.respondWith(flag(e.request))
   else if (url.pathname.startsWith('/_next/static/') || PICTURES.includes(url.pathname)) e.respondWith(caches.match(e.request).then((r) => r ?? fetch(e.request)))
 })
 

@@ -57,7 +57,7 @@ test('客人只看得到被邀請的那一趟', async () => {
   const secret = await create(a, Object.values(people), { p_name: '不給看' })
   const g = await newUser()
   await join(g, inviteCode, { name: '朋友' })
-  expect(await call(g, 'my_trips', {})).toEqual([{ id: tripId, name: '測試旅程', startDate: '2027-02-10', endDate: '2027-02-12' }])
+  expect(await call(g, 'my_trips', {})).toEqual([{ id: tripId, name: '測試旅程', startDate: '2027-02-10', endDate: '2027-02-12', tz: 'Asia/Taipei', place: '', country: '' }])
   await expect(call(g, 'get_trip', { p_trip: secret })).rejects.toThrow('not_member')
   expect((await g.from('trips').select('id')).data).toEqual([{ id: tripId }])
   const s = await call(g, 'get_trip', { p_trip: tripId })

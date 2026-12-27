@@ -111,12 +111,12 @@ export async function searchPlaces(name: string, tz: string, near: Spot | null, 
 export const unique = (hits: Hit[], hit: Hit): boolean => hits.every((h) => norm(h.name) !== norm(hit.name) || distanceKm(h, hit) < 1)
 
 /** 沒內建的城市在哪一國、用哪個時區。太冷門的多半是認錯，當作沒找到 */
-export async function findZone(city: string): Promise<{ tz: string; country: string } | null> {
+export async function findZone(city: string): Promise<{ tz: string; code: string; country: string } | null> {
   const data = await rows({ q: plain(city), featureType: 'settlement', addressdetails: '1' })
   const hit = Array.isArray(data) ? (data as Row[]).find((r) => (r.importance ?? 0) >= 0.4 && r.address?.country_code) : null
   const code = hit?.address?.country_code?.toUpperCase()
   const tz = code && countryZone(code)
   if (!hit || !code || !tz) return null
   const exact = WIDE.includes(code) ? await zoneAt(Number(hit.lat), Number(hit.lon)).catch(() => null) : null
-  return { tz: exact ?? tz, country: countryName(code) }
+  return { tz: exact ?? tz, code, country: countryName(code) }
 }

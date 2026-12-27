@@ -230,7 +230,7 @@ test('旅程設定點一下打開，再點一下收合，也可以從最下面�
   await expect(head).toBeInViewport()
 })
 
-test('首頁：旅程是車票，寫還有幾天；去過的收在一起；自己在右上角', async ({ phone }) => {
+test('首頁：旅程是車票，寫還有幾天；去過的收在另一頁；自己在右上角', async ({ phone }) => {
   const [a, wide] = [await phone({ width: 360 }), await phone({ width: 1280, height: 900 })]
   const { family } = await makeTrip(a, { name: '下一趟旅程名稱很長很長很長很長也不會壞掉', start: taiwan(12), end: taiwan(14) })
   const another = async (name: string, start: string, end: string) => {
@@ -250,13 +250,66 @@ test('首頁：旅程是車票，寫還有幾天；去過的收在一起；自�
     if (p === wide) await p.getByLabel('家庭密碼', { exact: true }).waitFor().then(() => p.getByLabel('家庭密碼', { exact: true }).fill(family.password)).then(() => p.getByRole('button', { name: '進入', exact: true }).click()).then(() => p.getByRole('button', { name: '甲', exact: true }).click())
     const tickets = p.getByRole('list', { name: '旅程' }).getByRole('listitem')
     await expect(tickets).toHaveText([/正在玩.*第2天/, /下一趟旅程名稱很長.*還有12天/])
-    await expect(p.getByText('去過的旅程（1）')).toBeVisible()
-    await expect(p.getByRole('link', { name: '去過的' })).toBeHidden()
-    await p.getByText('去過的旅程（1）').click()
-    await expect(p.getByRole('listitem').filter({ has: p.getByRole('link', { name: '去過的' }) })).toHaveText(/玩了3天/)
+    await expect(p.getByRole('link', { name: '去過的', exact: true })).toHaveCount(0)
     await expect(p.getByRole('link', { name: /^甲，換人/ })).toHaveAttribute('href', '/family')
     await expectNoSideScroll(p)
+    await p.getByRole('link', { name: /去過的旅程.*1 趟，上次是「去過的」/ }).click()
+    await expect(p).toHaveURL(/\/past$/)
+    await expect(p.getByText('一共 1 趟，玩了 3 天。')).toBeVisible()
+    await expect(p.getByRole('region', { name: `${taiwan(-9).slice(0, 4)} 年` }).getByRole('listitem')).toHaveText(/去過的.*玩了3天/)
+    await expectNoSideScroll(p)
   }
+})
+
+test('旅程名稱前面有國旗：首頁、旅程裡、填「去哪裡」時都看得到；改了地方跟著換', async ({ phone }) => {
+  const a = await phone({ width: 360 })
+  const { tripUrl } = await makeTrip(a, { name: '名稱很長很長很長很長很長很長的旅程', start: taiwan(5), end: taiwan(7) })
+  const top = a.getByRole('banner')
+  await expect(top.getByRole('img', { name: '台灣' })).toBeVisible()
+  await a.getByRole('button', { name: '旅程設定' }).click()
+  await a.getByLabel('去哪裡').fill('德國、瑞士、法國')
+  for (const n of ['德國', '瑞士', '法國']) await expect(a.locator('form .flags').getByRole('img', { name: n })).toBeVisible()
+  await expectNoSideScroll(a)
+  await a.getByRole('button', { name: '儲存' }).click()
+  await expect(top.getByRole('img')).toHaveCount(3)
+  await a.goto('/')
+  const flags = a.getByRole('list', { name: '旅程' }).getByRole('img')
+  await expect(flags).toHaveCount(3)
+  // 圖真的有載入，不是破圖
+  for (const f of await flags.all()) expect(await f.evaluate((i: HTMLImageElement) => i.decode().then(() => i.naturalWidth))).toBeGreaterThan(0)
+  await expectNoSideScroll(a)
+  // 看過的國旗沒有網路也在
+  await a.evaluate(() => navigator.serviceWorker.ready)
+  await a.goto(tripUrl)
+  await a.goto('/')
+  await expect.poll(() => a.evaluate(async () => !!(await caches.match('/flags/de.svg')))).toBe(true)
+})
+
+test('去過的旅程：從裡面返回會回到這一頁，沒有網路也打得開；日期改到以後就回首頁', async ({ phone }) => {
+  const a = await phone({ width: 360 })
+  const { tripUrl } = await makeTrip(a, { name: '名稱很長很長很長很長很長很長看看會不會壞掉', start: taiwan(-3), end: taiwan(-1), whole: true })
+  await a.getByRole('link', { name: '回到去過的旅程' }).click()
+  await expect(a).toHaveURL(/\/past$/)
+  await expect(a.getByRole('link', { name: /名稱很長/ })).toBeVisible()
+  await expectNoSideScroll(a)
+  await a.evaluate(() => navigator.serviceWorker.ready)
+  await expect.poll(() => a.evaluate(async () => !!(await caches.match('/past')))).toBe(true)
+  await a.context().setOffline(true)
+  await a.reload()
+  await expect(a.getByText('現在連不上，先顯示這支手機存過的旅程')).toBeVisible()
+  await expect(a.getByRole('link', { name: /名稱很長/ })).toBeVisible()
+  await a.context().setOffline(false)
+
+  await a.goto('/')
+  await expect(a.getByRole('heading', { name: '接下來還沒有旅程' })).toBeVisible()
+  await expectNoSideScroll(a)
+  await a.goto(tripUrl)
+  await a.getByRole('button', { name: '旅程設定' }).click()
+  await a.getByLabel('結束日期').fill(taiwan(1))
+  await a.getByRole('button', { name: '儲存' }).click()
+  await a.getByRole('link', { name: '回到旅程列表' }).click()
+  await expect(a.getByRole('list', { name: '旅程' }).getByRole('listitem')).toHaveText(/正在玩/)
+  await expect(a.getByRole('link', { name: /去過的旅程/ })).toHaveCount(0)
 })
 
 test('首頁按鉛筆直接改旅程名稱：Enter 儲存、Esc 取消、存不到會說；整張車票還是能點', async ({ phone }) => {

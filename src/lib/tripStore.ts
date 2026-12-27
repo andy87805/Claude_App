@@ -83,7 +83,7 @@ export function cachedTrips(storage: Storage): Api.TripSummary[] {
     .flatMap((k) => {
       try {
         const { trip } = JSON.parse(storage.getItem(k)!).snapshot as Snapshot
-        return [{ id: trip.id, name: trip.name, startDate: trip.startDate, endDate: trip.endDate }]
+        return [{ id: trip.id, name: trip.name, startDate: trip.startDate, endDate: trip.endDate, tz: trip.tz, place: trip.place, country: trip.country }]
       } catch {
         return []
       }

@@ -35,3 +35,11 @@ function forget(trips: TripSummary[]) {
   }
   if (trips.length === 0 && !localStorage.getItem(KEY)) localStorage.removeItem('faces')
 }
+
+/** 還沒結束的由近到遠；結束的隔天起算去過，由新到舊 */
+export function splitTrips(trips: TripSummary[], today: string): { coming: TripSummary[]; past: TripSummary[] } {
+  return { coming: trips.filter((t) => t.endDate >= today), past: trips.filter((t) => t.endDate < today).sort((a, b) => b.startDate.localeCompare(a.startDate)) }
+}
+
+/** 改好名稱後，畫面上的也換掉 */
+export const renamed = (home: Home, id: string, name: string): Home => ({ ...home, trips: home.trips.map((t) => (t.id === id ? { ...t, name } : t)) })

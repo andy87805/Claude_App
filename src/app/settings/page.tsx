@@ -1,11 +1,13 @@
 'use client'
 
 import Link from 'next/link'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { Flags } from '@/components/Flags'
 import { PushSwitches } from '@/components/PushSwitches'
 import { getTrip } from '@/lib/api'
 import { saveBackup } from '@/lib/backup'
-import { type Home, loadHome } from '@/lib/home'
+import { type Home, loadHome, splitTrips } from '@/lib/home'
+import { phoneDate } from '@/lib/next'
 import { lostText } from '@/lib/queue'
 import { rangeText } from '@/lib/text'
 import { savedTrip, withWaiting } from '@/lib/tripStore'
@@ -15,6 +17,8 @@ import type { Snapshot } from '@/lib/types'
 export default function SettingsPage() {
   const [home, setHome] = useState<Home | null>(null)
   useEffect(() => void loadHome().then(setHome), [])
+  // 還沒結束的在前面
+  const trips = useMemo(() => Object.values(splitTrips(home?.trips ?? [], phoneDate())).flat(), [home])
   const known = home !== null && (home.trips.length > 0 || !!home.family?.me)
 
   return (
@@ -27,7 +31,7 @@ export default function SettingsPage() {
       {known && (
         <>
           <PushSwitches people={home.family?.people.filter((p) => p.id !== home.family!.me) ?? []} />
-          {home.trips.length > 0 && <Backups trips={home.trips} />}
+          {home.trips.length > 0 && <Backups trips={trips} />}
         </>
       )}
     </main>
@@ -52,7 +56,7 @@ function Backups({ trips }: { trips: Home['trips'] }) {
       <ul className="trash">
         {trips.map((t) => (
           <li key={t.id}>
-            <span><b>{t.name}</b><small>{ready[t.id] === null ? '現在讀不到，連上網路再試' : rangeText(t.startDate, t.endDate)}</small></span>
+            <span><b className="flagged"><Flags trip={t} />{t.name}</b><small>{ready[t.id] === null ? '現在讀不到，連上網路再試' : rangeText(t.startDate, t.endDate)}</small></span>
             <button type="button" className="btn dark" aria-label={`下載「${t.name}」的備份`} disabled={!ready[t.id]} onClick={() => void saveBackup(ready[t.id]!)}>下載備份</button>
           </li>
         ))}

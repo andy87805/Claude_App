@@ -37,5 +37,6 @@ export const COUNTRY_ZONES: [code: string, tz: string][] = TABLE.trim().split(/\
 /** 有好幾個時區的國家：只寫國家不夠，寫城市才準 */
 export const WIDE = ['US', 'CA', 'AU', 'BR', 'RU', 'MX', 'ID']
 
+const SHORT: Record<string, string> = { HK: '香港', MO: '澳門' }
 const names = new Intl.DisplayNames(['zh-TW'], { type: 'region' })
-export const countryName = (code: string): string => names.of(code) ?? code
+export const countryName = (code: string): string => SHORT[code] ?? names.of(code) ?? code
