@@ -31,6 +31,7 @@ import { DayTabs } from './DayTabs'
 import { HeroTile } from './HeroTile'
 import { MoneyTile } from './MoneyTile'
 import { PackPage } from './PackPage'
+import { PackTile } from './PackTile'
 import { Backdrop, Landmarks } from './Backdrop'
 import { PassportTile } from './PassportTile'
 import { RecentChanges } from './RecentChanges'
@@ -47,6 +48,7 @@ import { WeatherTile } from './WeatherTile'
 import { WhoTile } from './WhoTile'
 import { WishTile } from './WishTile'
 
+/** pack 是「整趟」裡面的一頁 */
 type Page = 'all' | 'day' | 'pack'
 
 const NOBODY: Member[] = []
@@ -184,7 +186,7 @@ function Loaded({ context }: { context: TripContextValue }) {
 
   return (
     <Backdrop tz={view.trip.tz}>
-      <TopBar name={view.trip.name} />
+      <TopBar name={view.trip.name} onBack={page === 'pack' ? () => turnTo('all') : undefined} />
       <main className={page === 'pack' ? 'grid packing' : page === 'all' ? 'grid whole' : 'grid'}>
         <div className="head">
           <StatusBanner />
@@ -201,6 +203,7 @@ function Loaded({ context }: { context: TripContextValue }) {
           <>
             <MoneyTile />
             <WishTile />
+            <PackTile onOpen={() => turnTo('pack')} />
             <TripDays onPick={chooseDay} />
           </>
         )}
@@ -233,7 +236,7 @@ function Loaded({ context }: { context: TripContextValue }) {
             <TripSettings open={settings} onToggle={setSettings} />
           </>
         )}
-        <DayTabs days={view.days} current={page === 'day' ? day.id : page} onSelect={chooseDay} onAll={() => turnTo('all')} onPack={() => turnTo('pack')} />
+        <DayTabs days={view.days} current={page === 'day' ? day.id : page === 'pack' ? 'inside' : 'all'} onSelect={chooseDay} onAll={() => turnTo('all')} />
       </main>
     </Backdrop>
   )

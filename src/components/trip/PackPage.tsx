@@ -134,11 +134,11 @@ function TheirList({ items, rain }: { items: PackItem[]; rain: string }) {
   )
 }
 
-/** 東西飛進行李箱，箱子縮一下，貓縮頭再探出來。箱子捲到畫面外時，飛進下方的「打包」 */
+/** 東西飛進行李箱，箱子縮一下，貓縮頭再探出來。箱子捲到畫面外時，飛進下方的「整趟」 */
 function packInto(icon: Element, bag: HTMLElement) {
   const box = bag.getBoundingClientRect()
   const visible = box.bottom > 80 && box.top < innerHeight - 80
-  const goal = visible ? bag : document.querySelector<HTMLElement>('.to-pack')!
+  const goal = visible ? bag : document.querySelector<HTMLElement>('.to-all')!
   const node = document.createElement('div')
   node.append(icon.cloneNode(true))
   flyTo(node, icon.getBoundingClientRect(), goal.getBoundingClientRect(), {

@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { addStops, expect, expectNoSideScroll, makeTrip, openDay, taiwan, test, toDays } from './helpers'
+import { addStops, expect, expectNoSideScroll, makeTrip, openDay, taiwan, test, toDays, goPack } from './helpers'
 
 const tile = (p: Page) => p.getByRole('region', { name: '天氣' })
 const hero = (p: Page) => p.locator('.hero')
@@ -118,7 +118,7 @@ test('會下雨的話，打包頁提醒帶雨具', async ({ phone }) => {
   await makeTrip(a, { start: taiwan(0), end: taiwan(1) })
   await setCity(a, '台南')
   await expect(tile(a)).toContainText('降雨 70%')
-  await a.getByRole('button', { name: '打包', exact: true }).click()
+  await goPack(a)
   await a.getByRole('button', { name: '第 1 天會下雨，加入雨傘' }).click()
   await expect(a.getByRole('checkbox', { name: '雨傘' })).toContainText('第 1 天會下雨')
   await expect(a.getByRole('checkbox', { name: '證件' })).not.toContainText('下雨')

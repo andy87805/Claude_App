@@ -1,6 +1,6 @@
 import { LANDMARKS } from '../../src/art/landmarks'
 import type { Page } from '@playwright/test'
-import { addStops, expect, expectNoSideScroll, joinAs, makeTrip, order, taiwan, test, openChanges } from './helpers'
+import { addStops, expect, expectNoSideScroll, joinAs, makeTrip, order, taiwan, test, openChanges, goPack } from './helpers'
 
 const settings = async (page: Page) => {
   await page.getByRole('button', { name: '旅程設定' }).click()
@@ -117,7 +117,7 @@ test('寫錯時說明原因，不會送出；打包和蓋過的章不受影響',
   await form.getByRole('button', { name: '儲存' }).click()
   await expect(tabs(a)).toHaveCount(3)
   await expect(a.getByRole('region', { name: '蓋章護照' })).toContainText('1 / 1')
-  await a.getByRole('button', { name: '打包', exact: true }).click()
+  await goPack(a)
   await expect(a.getByText('0 / 3').first()).toBeVisible()
 })
 

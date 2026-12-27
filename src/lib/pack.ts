@@ -10,6 +10,13 @@ export function packBoard(items: PackItem[]): string {
   return left ? `還有${left}樣沒裝` : '全部裝好了'
 }
 
+/** 「整趟」裡那一格的說明 */
+export function packText(items: PackItem[]): string {
+  if (items.length === 0) return '清單還是空的'
+  const left = items.filter((p) => !p.done).length
+  return left ? `還有 ${left} 樣沒裝` : '都裝好了'
+}
+
 /** 由上往下找第一個符合的，所以越明確的放越前面 */
 const ICONS: [icon: string, match: RegExp][] = [
   ['umbrella', /傘|雨衣|雨鞋/],

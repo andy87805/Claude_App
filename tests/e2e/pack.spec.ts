@@ -1,15 +1,11 @@
 import type { Page } from '@playwright/test'
-import { addStops, doubleTap, expect, expectNoSideScroll, joinAs, makeTrip, test } from './helpers'
+import { addStops, doubleTap, expect, expectNoSideScroll, goPack, joinAs, makeTrip, settled, test } from './helpers'
 
 const board = (p: Page) => p.locator('.board')
 const luggage = (p: Page) => p.locator('.luggage')
 const item = (p: Page, name: string) => p.getByRole('checkbox', { name, exact: true })
 const items = (p: Page) => p.getByRole('checkbox').allTextContents()
 const common = (p: Page, name: string) => p.getByRole('group', { name: '常帶的東西' }).getByRole('button', { name, exact: true })
-const goPack = async (p: Page) => {
-  await p.getByRole('button', { name: '打包', exact: true }).click()
-  await expect(luggage(p)).toBeVisible()
-}
 const add = async (p: Page, ...names: string[]) => {
   for (const name of names) {
     await p.getByLabel('想帶什麼？').fill(name)
@@ -148,16 +144,50 @@ test('連點兩下刪除，只刪一樣', async ({ phone }) => {
   expect(await items(a)).toEqual(['充電器', '換洗衣物'])
 })
 
+test('打包放在整趟裡：看得到還剩幾樣，進去後可以按返回或「整趟」回來', async ({ phone }) => {
+  const a = await phone({ width: 360 })
+  await makeTrip(a, { whole: true })
+  const all = a.getByRole('button', { name: '整趟', exact: true })
+  const tile = a.getByRole('button', { name: /^打包行李/ })
+  await expect(a.getByRole('navigation', { name: /選擇/ }).getByRole('button', { name: /打包/ })).toHaveCount(0)
+  await expect(tile).toContainText('還有 3 樣沒裝')
+  await expect(tile).toContainText('0 / 3')
+  await expectNoSideScroll(a)
+  await tile.click()
+  await expect(all).toHaveAttribute('aria-current')
+  await item(a, '充電器').click()
+  await a.getByRole('button', { name: '回到整趟' }).click()
+  await expect(tile).toContainText('還有 2 樣沒裝')
+  await expect(a.getByRole('link', { name: '回到旅程列表' })).toBeVisible()
+  await tile.click()
+  for (const name of ['證件', '換洗衣物']) await item(a, name).click()
+  await all.click()
+  await expect(tile).toContainText('都裝好了')
+})
+
 for (const calm of [false, true]) {
-  test(`十天的旅程，切到打包也看得到選了哪一格${calm ? '（減少動態效果）' : ''}`, async ({ phone }) => {
+  test(`十天的旅程，左右滑時「整趟」固定，天數不會疊到它下面${calm ? '（減少動態效果）' : ''}`, async ({ phone }) => {
     const a = await phone({ calm })
-    await makeTrip(a, { end: '2027-02-19' })
-    await goPack(a)
+    await makeTrip(a, { end: '2027-02-19', whole: true })
+    const all = a.getByRole('button', { name: '整趟', exact: true })
+    const still = (await all.boundingBox())!
+    const rail = a.locator('.rail')
+    for (const pick of ['整趟', '第 2 天']) {
+      await a.getByRole('button', { name: new RegExp(`^${pick}`) }).first().click()
+      await settled(a)
+      await rail.evaluate((el) => (el.scrollLeft = 130))
+      expect(await all.boundingBox()).toEqual(still)
+      // 會滑的那一區從「整趟」右邊才開始，超出的部分切掉
+      const box = (await rail.boundingBox())!
+      expect(box.x).toBeGreaterThanOrEqual(still.x + still.width)
+      expect(await rail.evaluate((el) => getComputedStyle(el).overflowX)).toBe('auto')
+    }
+    await a.getByRole('button', { name: /^第 10 天/ }).click()
+    await settled(a)
     await expect.poll(() => a.evaluate(() => {
-      const [puck, tab] = ['.puck', '.to-pack'].map((s) => document.querySelector(s)!.getBoundingClientRect().left)
+      const [puck, tab] = ['.puck', '.rail [aria-current]'].map((s) => document.querySelector(s)!.getBoundingClientRect().left)
       return Math.abs(puck! - tab!)
     })).toBeLessThan(2)
-    await a.getByRole('button', { name: /^第 10 天/ }).click()
-    await expect(a.locator('.luggage')).toHaveCount(0)
+    await expect(all).not.toHaveAttribute('aria-current')
   })
 }

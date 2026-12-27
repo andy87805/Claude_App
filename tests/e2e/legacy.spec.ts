@@ -1,4 +1,4 @@
-import { addStops, expect, makeTrip, test, toDays } from './helpers'
+import { addStops, expect, makeTrip, test, toDays, goPack } from './helpers'
 
 test('更新前存在手機裡的行程，沒有打包和蓋章的欄位，離線打開也不會壞', async ({ phone }) => {
   const a = await phone()
@@ -21,6 +21,6 @@ test('更新前存在手機裡的行程，沒有打包和蓋章的欄位，離�
   await toDays(a)
   await expect(a.locator('.hero').getByTestId('next')).toHaveText('安平古堡')
   await expect(a.getByText('0 / 1')).toBeVisible()
-  await a.getByRole('button', { name: '打包', exact: true }).click()
+  await goPack(a)
   await expect(a.locator('.luggage')).toContainText('0 / 0')
 })

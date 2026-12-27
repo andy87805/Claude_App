@@ -245,20 +245,17 @@ fieldset.who-grid { margin: 0; padding: 0; border: 0; }
 }
 
 /* 日期：手機固定在下方，寬螢幕在上方 */
-.days { position: fixed; left: 50%; bottom: var(--dock); translate: -50% 0; z-index: 9; max-width: calc(100vw - 24px); padding: 6px; border-radius: 32px; background: var(--ink); color: #fff; box-shadow: 0 8px 22px rgb(20 22 29 / .28); }
-.rail { --w: 84px; --e: 70px; position: relative; display: flex; overflow-x: auto; border-radius: 26px; scrollbar-width: none; }
-.rail button { position: relative; flex: none; display: grid; align-content: center; justify-items: center; width: var(--w); height: 52px; border-radius: 26px; line-height: 1.2; transition: color .25s; }
-.rail b { font-weight: 900; }
+.days { display: flex; gap: 4px; position: fixed; left: 50%; bottom: var(--dock); translate: -50% 0; z-index: 9; max-width: calc(100vw - 24px); padding: 6px; border-radius: 32px; background: var(--ink); color: #fff; box-shadow: 0 8px 22px rgb(20 22 29 / .28); }
+.days button { position: relative; flex: none; display: grid; align-content: center; justify-items: center; height: 52px; border-radius: 26px; line-height: 1.2; transition: color .25s, background-color .25s; }
+.days b { font-weight: 900; }
+.days [aria-current] { color: var(--ink); }
+.days :focus-visible { outline-color: #fff; outline-offset: -4px; }
+.to-all { width: 70px; }
+.to-all[aria-current] { background: var(--ye); }
+.rail { --w: 84px; position: relative; display: flex; overflow-x: auto; border-radius: 26px; scrollbar-width: none; }
+.rail button { width: var(--w); }
 .rail span { font-size: 13px; font-variant-numeric: tabular-nums; }
-.rail [aria-current] { color: var(--ink); }
-.rail :focus-visible { outline-color: #fff; outline-offset: -4px; }
-/* 天數多到要左右滑時，「整趟」和「打包」固定在兩頭 */
-.rail .to-all, .rail .to-pack { position: sticky; z-index: 1; width: var(--e); background: var(--ink); }
-.rail .to-all { left: 0; box-shadow: 6px 0 9px 3px var(--ink); }
-.rail .to-pack { right: 0; box-shadow: -6px 0 9px 3px var(--ink); }
-.rail .to-all[aria-current], .rail .to-pack[aria-current] { background: none; box-shadow: none; }
-.puck { position: absolute; left: 0; top: 0; width: var(--w); height: 52px; border-radius: 26px; background: var(--ye); transform: translateX(calc(min(var(--i), 1) * var(--e) + max(var(--i) - 1, 0) * var(--w))); transition: transform .45s cubic-bezier(.3, 1.5, .5, 1), width .3s; }
-.puck.end { width: var(--e); }
+.puck { position: absolute; left: 0; top: 0; width: var(--w); height: 52px; border-radius: 26px; background: var(--ye); transform: translateX(calc(var(--i) * var(--w))); transition: transform .45s cubic-bezier(.3, 1.5, .5, 1); }
 @media (max-width: 380px) { .rail { --w: 76px; } }
 
 @media (min-width: 960px) {
@@ -306,18 +303,20 @@ fieldset.who-grid { margin: 0; padding: 0; border: 0; }
       'faces faces faces faces bag bag bag bag items items items items';
   }
   .grid.whole {
-    grid-template-rows: auto auto auto auto auto auto 1fr;
+    grid-template-rows: auto auto auto auto auto auto auto 1fr;
     grid-template-areas:
       'top top top top top top top top top top top top'
       'board board board board board bases bases bases bases bases bases bases'
       'purse purse purse purse purse bases bases bases bases bases bases bases'
       'wish wish wish wish wish bases bases bases bases bases bases bases'
+      'pack pack pack pack pack bases bases bases bases bases bases bases'
       'changes changes changes changes changes bases bases bases bases bases bases bases'
       'setup setup setup setup setup bases bases bases bases bases bases bases'
       '. . . . . bases bases bases bases bases bases bases';
   }
   .purse { grid-area: purse; }
   .wish { grid-area: wish; }
+  .pack-tile { grid-area: pack; }
   .bases { grid-area: bases; }
   .luggage { grid-area: bag; }
   .faces { grid-area: faces; }
@@ -627,6 +626,11 @@ fieldset.who-grid { margin: 0; padding: 0; border: 0; }
 @keyframes mist { from { transform: translateX(-30px); } to { transform: translateX(30px); } }
 
 /* 打包 */
+.pack-tile { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px 14px 8px 12px; background: #fbdf9d; text-align: left; }
+.pack-tile .stk { flex: none; width: 62px; height: 76px; }
+.pack-tile > span:not(.stk, .pill) { flex: 1; }
+.pack-tile b { display: block; font-size: 18px; font-weight: 900; line-height: 1.3; }
+.pack-tile > .pill, .pack-tile > svg { flex: none; }
 .luggage { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 0 10px; background: #fbdf9d; }
 .luggage > b { font-size: 28px; font-weight: 900; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .bag { grid-column: 1 / -1; width: min(100%, 190px); margin: -6px auto 0; transform-origin: 50% 95%; }

@@ -51,6 +51,13 @@ export async function toDays(page: Page) {
   if (await rail.getByRole('button', { name: '整趟' }).getAttribute('aria-current')) await rail.getByRole('button', { name: /^第 1 天/ }).click()
 }
 
+/** 打包在「整趟」裡面 */
+export async function goPack(page: Page) {
+  await page.getByRole('button', { name: '整趟', exact: true }).click()
+  await page.getByRole('button', { name: /^打包行李/ }).click()
+  await expect(page.locator('.luggage')).toBeVisible()
+}
+
 /** 新的家庭，用畫面登入並建立一趟 2027-02-10 開始、預設三天的旅程，最後停在第 1 天；whole 則停在「整趟」 */
 export async function makeTrip(page: Page, opts: { name?: string; me?: string; others?: string[]; start?: string; end?: string; whole?: boolean } = {}): Promise<Made> {
   const { name = '測試旅程', whole = false, me = '甲', others = ['乙', '丙'], start = '2027-02-10', end = '2027-02-12' } = opts
