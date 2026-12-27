@@ -1,16 +1,19 @@
-import { useId, useState } from 'react'
+import { useCallback, useId, useState } from 'react'
 import { clock } from '@/lib/schedule'
 import { shortDate, staysOn, stayText, plusDays } from '@/lib/stays'
 import type { Stop } from '@/lib/types'
 import { useTripContext } from './context'
+import { EditStop } from './EditStop'
 import { FoldHead } from './FoldHead'
 import { Snap } from './PhotoBox'
 import { Riders } from './Riders'
 
-/** 整趟訂好的航班和住宿，照日期排；還沒訂住宿的晚上也列出來 */
-export function BookingTile({ onPick }: { onPick(stop: Stop): void }) {
+/** 整趟訂好的航班和住宿，照日期排；還沒訂住宿的晚上也列出來。點了直接修改 */
+export function BookingTile() {
   const { view } = useTripContext()
   const [open, setOpen] = useState(false)
+  const [editId, setEditId] = useState<string | null>(null)
+  const close = useCallback(() => setEditId(null), [])
   const panel = useId()
   const dateOf = (s: Stop) => view.days.find((d) => d.id === s.dayId)?.date ?? ''
   const booked = view.stops
@@ -26,7 +29,7 @@ export function BookingTile({ onPick }: { onPick(stop: Stop): void }) {
           <ul>
             {booked.map((s) => (
               <li key={s.id}>
-                <button type="button" onClick={() => onPick(s)}>
+                <button type="button" onClick={() => setEditId(s.id)}>
                   <Snap stop={s} size={46} />
                   <span>
                     <b>{s.name}</b>
@@ -42,6 +45,7 @@ export function BookingTile({ onPick }: { onPick(stop: Stop): void }) {
           {empty.length > 0 && <p className="note warn">還沒有住宿的晚上：{empty.map((d) => shortDate(d.date)).join('、')}</p>}
         </div>
       )}
+      {editId && <EditStop key={editId} id={editId} onClose={close} />}
     </section>
   )
 }

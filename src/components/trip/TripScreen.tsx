@@ -48,7 +48,7 @@ import { WeatherTile } from './WeatherTile'
 import { WhoTile } from './WhoTile'
 import { WishTile } from './WishTile'
 
-/** pack 是「整趟」裡面的一頁 */
+/** pack 是「旅程」裡面的一頁 */
 type Page = 'all' | 'day' | 'pack'
 
 const NOBODY: Member[] = []
@@ -149,7 +149,7 @@ function Loaded({ context }: { context: TripContextValue }) {
   // 看板先顯示家人改了什麼，選日期後改回說明那一天
   const [readId, setReadId] = useState<string | null>(null)
   const headline = news && news.change.id !== readId ? news.change : null
-  // 旅程期間打開先看今天，其他時候先看整趟
+  // 旅程期間打開先看今天，其他時候先看「旅程」
   const [page, setPage] = useState<Page>(() => (today(view.trip) ? 'day' : 'all'))
   const turnTo = (next: Page) => {
     setPage(next)
@@ -195,7 +195,7 @@ function Loaded({ context }: { context: TripContextValue }) {
         </div>
         {page === 'pack'
           ? <FlipBoard title="打包行李" message={view.members.some((m) => m.id === view.me) ? packBoard(packOf(view, view.me)) : '看看大家的行李'} spoken="" />
-          : <FlipBoard title={page === 'all' ? '整趟行程' : day.title || day.city || view.trip.name}
+          : <FlipBoard title={page === 'all' ? '旅程總覽' : day.title || day.city || view.trip.name}
               message={headline ? shortNews(headline, view) : page === 'all' ? overviewBoard(view) : `第${dayIndex + 1}天${boardTime(day, timed, view.me)}`}
               spoken={headline ? describe(headline, view) : ''} />}
         {page === 'pack' && <PackPage rainy={weather.rainy} />}
@@ -226,7 +226,7 @@ function Loaded({ context }: { context: TripContextValue }) {
               {adding && <StopForm dayId={day.id} onClose={() => setAdding(false)} onAdded={showDay} />}
             </section>
             {timed.some((t) => t.number !== null) && <RouteTile day={day} timed={timed} near={near} />}
-            <BookingTile onPick={(stop) => pick(stop.id, stop.dayId)} />
+            <BookingTile />
             <PassportTile onPick={(stop) => pick(stop.id, stop.dayId)} />
           </>
         )}

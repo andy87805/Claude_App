@@ -2,7 +2,7 @@ import { CatInCase } from '@/components/Cat'
 import { packOf, packText } from '@/lib/pack'
 import { useTripContext } from './context'
 
-/** 「整趟」裡的一格：我的行李裝了多少，點進去是清單 */
+/** 「旅程」裡的一格：我的行李裝了多少，點進去是清單 */
 export function PackTile({ onOpen }: { onOpen(): void }) {
   const { view } = useTripContext()
   const going = view.members.some((m) => m.id === view.me)

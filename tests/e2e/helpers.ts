@@ -44,21 +44,21 @@ export async function signIn(page: Page, password: string, who: string) {
   await page.getByRole('list', { name: '家人' }).getByRole('button', { name: who, exact: true }).first().click()
 }
 
-/** 還沒出發的旅程打開時先看到「整趟」，切到第 1 天。旅行期間本來就停在今天，不動 */
+/** 還沒出發的旅程打開時先看到「旅程」，切到第 1 天。旅行期間本來就停在今天，不動 */
 export async function toDays(page: Page) {
   const rail = page.getByRole('navigation', { name: /選擇/ })
   await expect(rail.locator('[aria-current]')).toBeVisible()
-  if (await rail.getByRole('button', { name: '整趟' }).getAttribute('aria-current')) await rail.getByRole('button', { name: /^第 1 天/ }).click()
+  if (await rail.getByRole('button', { name: '旅程' }).getAttribute('aria-current')) await rail.getByRole('button', { name: /^第 1 天/ }).click()
 }
 
-/** 打包在「整趟」裡面 */
+/** 打包在「旅程」裡面 */
 export async function goPack(page: Page) {
-  await page.getByRole('button', { name: '整趟', exact: true }).click()
+  await page.getByRole('button', { name: '旅程', exact: true }).click()
   await page.getByRole('button', { name: /^打包行李/ }).click()
   await expect(page.locator('.luggage')).toBeVisible()
 }
 
-/** 新的家庭，用畫面登入並建立一趟 2027-02-10 開始、預設三天的旅程，最後停在第 1 天；whole 則停在「整趟」 */
+/** 新的家庭，用畫面登入並建立一趟 2027-02-10 開始、預設三天的旅程，最後停在第 1 天；whole 則停在「旅程」 */
 export async function makeTrip(page: Page, opts: { name?: string; me?: string; others?: string[]; start?: string; end?: string; whole?: boolean } = {}): Promise<Made> {
   const { name = '測試旅程', whole = false, me = '甲', others = ['乙', '丙'], start = '2027-02-10', end = '2027-02-12' } = opts
   const password = makeFamily([me, ...others])

@@ -109,10 +109,13 @@ test('兩班飛機各有誰搭：總覽一次看完，點了到那一天', async
   await expect(all.getByRole('listitem')).toHaveCount(2)
   await expect(all).toContainText('還沒有住宿的晚上：2/10、2/11')
   await expectNoSideScroll(a)
+  // 點了直接修改，不用先切到那一天
   await day(a, '2/12').click()
   await expect(a.getByTestId('next')).toHaveText('這天還沒有地點')
   await all.getByRole('button', { name: /CI 108/ }).click()
-  await expect(card(a, 'CI 108 桃園到成田').getByRole('button', { name: /收起詳細/ })).toBeFocused()
+  await expect(a.getByRole('dialog', { name: '修改航班' }).getByLabel('航班編號')).toHaveValue('CI 108')
+  await a.getByRole('button', { name: '關閉' }).click()
+  await expect(a.getByTestId('next')).toHaveText('這天還沒有地點')
 })
 
 test('待辦可以打勾，票券和備註不影響時間；交通有出發和抵達', async ({ phone }) => {

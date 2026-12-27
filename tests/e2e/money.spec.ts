@@ -134,7 +134,7 @@ test('客人能記、能看，只能改自己記的；台灣的旅程只有台�
   await add(a, '很長的名稱'.repeat(8), '123456789.5', async (form) => expect(form.getByText('日圓')).toHaveCount(0))
   await expectNoSideScroll(a)
   await visit(g, link, '客人')
-  await g.getByRole('button', { name: '整趟' }).click()
+  await g.getByRole('button', { name: '旅程', exact: true }).click()
   await add(g, '飲料', '100')
   await tile(g).getByRole('button', { name: '看帳目' }).click()
   await settled(g)

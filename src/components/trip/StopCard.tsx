@@ -55,12 +55,13 @@ export function StopCard({ timed, badge, open, onToggle, grip }: Props) {
         {grip}
       </div>
       {lateBy > 0 && <p className="late">會晚到 {durationText(lateBy)}</p>}
-      {open && <Details id={panel} timed={timed} />}
+      {open && <StopDetails id={panel} timed={timed} />}
     </div>
   )
 }
 
-function Details({ id, timed: { stop, arrive, leave } }: { id: string; timed: Timed }) {
+/** 一站的詳細，直接在上面修改 */
+export function StopDetails({ id, timed: { stop, arrive, leave } }: { id: string; timed: Timed }) {
   const { view, dispatch, connected, notify } = useTripContext()
   const update = (patch: StopPatch) => dispatch({ t: 'stop.update', id: stop.id, patch })
   const today = useToday(view.trip.tz)

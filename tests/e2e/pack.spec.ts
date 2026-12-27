@@ -144,10 +144,10 @@ test('連點兩下刪除，只刪一樣', async ({ phone }) => {
   expect(await items(a)).toEqual(['充電器', '換洗衣物'])
 })
 
-test('打包放在整趟裡：看得到還剩幾樣，進去後可以按返回或「整趟」回來', async ({ phone }) => {
+test('打包放在「旅程」裡：看得到還剩幾樣，進去後可以按返回或「旅程」回來', async ({ phone }) => {
   const a = await phone({ width: 360 })
   await makeTrip(a, { whole: true })
-  const all = a.getByRole('button', { name: '整趟', exact: true })
+  const all = a.getByRole('button', { name: '旅程', exact: true })
   const tile = a.getByRole('button', { name: /^打包行李/ })
   await expect(a.getByRole('navigation', { name: /選擇/ }).getByRole('button', { name: /打包/ })).toHaveCount(0)
   await expect(tile).toContainText('還有 3 樣沒裝')
@@ -156,7 +156,7 @@ test('打包放在整趟裡：看得到還剩幾樣，進去後可以按返回�
   await tile.click()
   await expect(all).toHaveAttribute('aria-current')
   await item(a, '充電器').click()
-  await a.getByRole('button', { name: '回到整趟' }).click()
+  await a.getByRole('button', { name: '回到旅程' }).click()
   await expect(tile).toContainText('還有 2 樣沒裝')
   await expect(a.getByRole('link', { name: '回到旅程列表' })).toBeVisible()
   await tile.click()
@@ -166,18 +166,18 @@ test('打包放在整趟裡：看得到還剩幾樣，進去後可以按返回�
 })
 
 for (const calm of [false, true]) {
-  test(`十天的旅程，左右滑時「整趟」固定，天數不會疊到它下面${calm ? '（減少動態效果）' : ''}`, async ({ phone }) => {
+  test(`十天的旅程，左右滑時「旅程」固定，天數不會疊到它下面${calm ? '（減少動態效果）' : ''}`, async ({ phone }) => {
     const a = await phone({ calm })
     await makeTrip(a, { end: '2027-02-19', whole: true })
-    const all = a.getByRole('button', { name: '整趟', exact: true })
+    const all = a.getByRole('button', { name: '旅程', exact: true })
     const still = (await all.boundingBox())!
     const rail = a.locator('.rail')
-    for (const pick of ['整趟', '第 2 天']) {
+    for (const pick of ['旅程', '第 2 天']) {
       await a.getByRole('button', { name: new RegExp(`^${pick}`) }).first().click()
       await settled(a)
       await rail.evaluate((el) => (el.scrollLeft = 130))
       expect(await all.boundingBox()).toEqual(still)
-      // 會滑的那一區從「整趟」右邊才開始，超出的部分切掉
+      // 會滑的那一區從「旅程」右邊才開始，超出的部分切掉
       const box = (await rail.boundingBox())!
       expect(box.x).toBeGreaterThanOrEqual(still.x + still.width)
       expect(await rail.evaluate((el) => getComputedStyle(el).overflowX)).toBe('auto')
