@@ -6,13 +6,13 @@ import { Sticker } from '@/components/Sticker'
 import { isComposingKey } from '@/lib/ime'
 import { balances, costText, currencies, EVEN, inTwd, moneyName, type Payment, rateText, refreshRates, savedRate, settle, spent, twd } from '@/lib/money'
 import { localDate } from '@/lib/next'
+import { everyone } from '@/lib/people'
 import { shortDate } from '@/lib/stays'
 import { guessSticker } from '@/lib/stickers'
 import { dayLabel } from '@/lib/text'
-import type { Cost, Currency, Member, Snapshot } from '@/lib/types'
+import type { Cost, Currency, Snapshot } from '@/lib/types'
 import { useTripContext } from './context'
 
-const everyone = (s: Snapshot): Member[] => [...s.members, ...(s.away ?? []), ...(s.others ?? [])]
 /** 記帳時先選好的日子：旅行期間是今天，還沒出發是出發前，回來後是最後一天 */
 function dateNow({ trip }: Snapshot): string | null {
   const today = localDate(trip.tz)

@@ -334,7 +334,7 @@ fieldset.who-grid { margin: 0; padding: 0; border: 0; }
 .settle h3 { margin: 0; font-size: 19px; font-weight: 900; }
 .settle ul { display: grid; gap: 8px; margin-top: 10px; }
 .settle li { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px auto; align-items: center; gap: 8px; padding: 9px 10px; border-radius: 18px; background: #fff; }
-.settle li .btn { min-height: 44px; margin-left: 6px; padding: 4px 16px; border-radius: 22px; background: var(--ye); font-size: 15px; }
+.ledger .settle li .btn:not(.dark) { min-height: 44px; margin-left: 6px; padding: 4px 16px; border-radius: 22px; background: var(--ye); font-size: 15px; }
 .give { display: grid; justify-items: center; line-height: 1.2; text-align: center; }
 .give b { font-size: 21px; font-weight: 900; font-variant-numeric: tabular-nums; }
 .give small { font-size: 14px; font-weight: 700; color: var(--mut); overflow-wrap: anywhere; }
@@ -364,6 +364,29 @@ fieldset.who-grid { margin: 0; padding: 0; border: 0; }
 .five .who { padding: 8px 0; font-size: 14px; }
 .five .who:has([type='radio']:checked) { background: var(--sk); }
 .five .who:has([type='checkbox']:checked) { background: none; }
+.five .who:has([type='checkbox']:checked)::after { left: auto; right: 0; width: 24px; height: 24px; }
+
+/* 手機通知 */
+.push { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 14px; }
+.push > .note { padding: 0 6px; }
+.push > .warn { padding: 14px 16px; border-radius: 20px; background: var(--ye); font-weight: 700; line-height: 1.5; }
+.lock { display: grid; gap: 8px; padding: 14px; border-radius: 26px; background: #2c3f7a; color: #fff; }
+.lock > time { font-size: 44px; font-weight: 900; line-height: 1.1; text-align: center; }
+.bubble { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 20px; background: #fff; color: var(--ink); font-size: 15px; line-height: 1.4; }
+.bubble b { display: block; font-size: 17px; font-weight: 900; }
+.switches { padding: 2px 16px; border-radius: 22px; background: var(--tile); }
+.switch { display: flex; align-items: center; gap: 14px; min-height: 76px; padding: 10px 0; cursor: pointer; }
+.switch + .switch { border-top: 1.5px solid #dfe2e9; }
+.switch span { flex: 1; }
+.switch b { display: block; font-size: 18px; font-weight: 900; }
+.switch small { display: block; color: var(--mut); font-size: 14px; line-height: 1.4; }
+.switch input { appearance: none; flex: none; position: relative; width: 58px; height: 34px; margin: 0; border-radius: 17px; background: #7d8496; cursor: pointer; transition: background .2s; }
+.switch input::after { content: ''; position: absolute; left: 4px; top: 4px; width: 26px; height: 26px; border-radius: 50%; background: #fff; transition: transform .2s; }
+.switch input:checked { background: #128a56; }
+.switch input:checked::after { transform: translateX(24px); }
+.switch input:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.switch:has(:disabled) { cursor: default; }
+.switch input:disabled { opacity: .5; cursor: default; }
 
 /* 想去清單 */
 .wish { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; background: var(--pk); }

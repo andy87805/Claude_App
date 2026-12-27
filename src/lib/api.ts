@@ -14,6 +14,8 @@ export type InviteInfo = {
   alreadyMember: boolean
   guests: { id: string; name: string; avatar: string | null }[]
 }
+/** 這支手機要收哪些通知 */
+export type PushOn = { tomorrow: boolean; soon: boolean; edits: boolean }
 export type Person = { id: string; name: string; avatarRev: number }
 /** me 為 null 表示還沒選自己是誰 */
 export type Family = { me: string | null; people: Person[] }
@@ -115,6 +117,13 @@ export const saveGuest = (tripId: string, memberId: string, name: string | null,
   call<void>('save_member', { p_trip: tripId, p_member: memberId, p_name: name, p_avatar: avatar })
 /** 移除客人。回傳新的邀請碼：舊連結同時失效，被移除的人才不能再進來 */
 export const removeGuest = (tripId: string, memberId: string) => call<string>('remove_member', { p_trip: tripId, p_member: memberId })
+
+/** 手機通知：給手機訂閱用的公開金鑰 */
+export const pushKey = () => call<string | null>('push_public_key')
+export const getPush = (endpoint: string) => call<PushOn>('get_push', { p_endpoint: endpoint })
+/** 三個都關就刪掉這支手機 */
+export const setPush = (sub: { endpoint: string; p256dh: string; auth: string }, on: PushOn) =>
+  call<void>('set_push', { p_endpoint: sub.endpoint, p_p256dh: sub.p256dh, p_auth: sub.auth, p_tomorrow: on.tomorrow, p_soon: on.soon, p_edits: on.edits })
 
 export const sendOp = (tripId: string, id: string, op: Op) => call<number>('apply_op', { p_trip: tripId, p_id: id, p_op: op })
 export const undoChange = (tripId: string, changeId: string, id: string, force: boolean) =>

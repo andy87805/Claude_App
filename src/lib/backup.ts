@@ -1,8 +1,10 @@
+import { costText, inTwd, settle, spent, twd } from './money'
 import { clock } from './schedule'
 import { dayStops } from './ops'
 import { MEALS, staysOn, stayText } from './stays'
 import { dayLabel, rangeText } from './text'
 import type { Snapshot, Stop } from './types'
+import { everyone } from './people'
 import { wishesLeft } from './wishes'
 
 const esc = (text: string) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
@@ -25,6 +27,10 @@ export function backupHtml(view: Snapshot, now = new Date()): string {
     return `<section><h2>${dayLabel(d.date, i)}${d.title ? ` ${esc(d.title)}` : ''}</h2>${stops.length ? `<ol>${stops.map(item).join('')}</ol>` : '<p>還沒排</p>'}${bed(d.date)}</section>`
   }).join('\n')
   const wishes = wishesLeft(view).map((w) => `<li>${esc(w.name)}</li>`).join('')
+  const costs = view.costs ?? []
+  const who = (id: string) => esc(everyone(view).find((m) => m.id === id)?.name ?? '已移除的人')
+  const money = costs.map((c) => `<li>${c.repay ? `${who(c.payer)}還給${who(c.split[0]!)} ${costText(c.amount, c.currency)}` : `<b>${esc(c.name)}</b> ${costText(c.amount, c.currency)}${c.currency === 'TWD' ? '' : `（約 ${twd(inTwd(c))} 元）`}，${who(c.payer)}先付，分給${c.split.map(who).join('、')}`}</li>`).join('')
+  const owed = settle(costs).map((p) => `<p>${who(p.from)}要給${who(p.to)} ${twd(p.amount)} 元</p>`).join('')
   return `<!doctype html>
 <html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(trip.name)}</title>
@@ -34,6 +40,7 @@ export function backupHtml(view: Snapshot, now = new Date()): string {
 <p>${now.getFullYear()}/${now.getMonth() + 1}/${now.getDate()} 存的備份</p>
 ${day}
 ${wishes ? `<section><h2>想去清單</h2><ul>${wishes}</ul></section>` : ''}
+${money ? `<section><h2>帳目</h2><p>大家花了 ${twd(spent(costs))} 元</p><ul>${money}</ul>${owed}</section>` : ''}
 </main><script type="application/json">${JSON.stringify(view).replaceAll('<', '\\u003c')}</script></body></html>
 `
 }

@@ -63,3 +63,19 @@ self.addEventListener('fetch', (e) => {
   if (e.request.mode === 'navigate' && PAGES.includes(url.pathname)) e.respondWith(page(e.request, url.pathname))
   else if (url.pathname.startsWith('/_next/static/') || PICTURES.includes(url.pathname)) e.respondWith(caches.match(e.request).then((r) => r ?? fetch(e.request)))
 })
+
+// 手機通知。內容由 supabase/functions/push 送來。每次都要顯示，否則 iPhone 會取消訂閱
+self.addEventListener('push', (e) => {
+  const { title, body, tag, url } = e.data?.json() ?? {}
+  e.waitUntil(self.registration.showNotification(title ?? '家庭旅遊', { body, tag, data: { url }, icon: '/icons/icon-192.png', badge: '/icons/icon-192.png' }))
+})
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close()
+  const url = new URL(e.notification.data?.url ?? '/', location.origin).href
+  e.waitUntil((async () => {
+    const [open] = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+    if (!open) return self.clients.openWindow(url)
+    await open.focus()
+    if (open.url !== url) await open.navigate(url).catch(() => self.clients.openWindow(url))
+  })())
+})
