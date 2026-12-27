@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { addStops, card, expect, expectNoSideScroll, inviteLink, joinAs, makeTrip, openChanges, taiwan, test, toDays, visit } from './helpers'
 
@@ -163,6 +163,28 @@ test('首頁的齒輪打開整體設定：每趟旅程都能下載備份，沒�
   await a.reload()
   expect(await save()).toContain('安平古堡')
   await a.context().setOffline(false)
+})
+
+test('齒輪在大頭貼右邊，名字再長也不會蓋到標題', async ({ phone }) => {
+  const a = await phone({ width: 360 })
+  await makeTrip(a, { me: '名字很長很長的一位家人', whole: true })
+  await a.goto('/')
+  const box = async (l: Locator) => (await l.boundingBox())!
+  for (const width of [360, 1280]) {
+    await a.setViewportSize({ width, height: 800 })
+    await expectNoSideScroll(a)
+    const [title, me, gear] = [await box(a.getByRole('heading', { level: 1 })), await box(a.getByRole('link', { name: /換人/ })), await box(a.getByRole('link', { name: '設定', exact: true }))]
+    expect(gear.x).toBeGreaterThanOrEqual(me.x + me.width)
+    expect(gear.y).toBe(me.y)
+    expect(gear.width).toBe(gear.height)
+    const words = await a.getByRole('heading', { level: 1 }).evaluate((el) => {
+      const r = document.createRange()
+      r.selectNodeContents(el)
+      return r.getBoundingClientRect().right
+    })
+    expect(me.x).toBeGreaterThanOrEqual(words)
+    expect(title.height).toBeLessThan(90) // 標題還是一行
+  }
 })
 
 test('朋友也有齒輪；還沒登入的人沒有', async ({ phone }) => {
