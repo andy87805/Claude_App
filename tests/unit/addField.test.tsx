@@ -6,7 +6,7 @@ afterEach(cleanup)
 
 function setup() {
   const onAdd = vi.fn()
-  render(<AddField label="加一個地點" placeholder="例如：安平古堡" onAdd={onAdd} disabled={false} />)
+  render(<AddField label="加一個地點" placeholder="例如：安平古堡" onAdd={onAdd} />)
   return { onAdd, input: screen.getByLabelText<HTMLInputElement>('加一個地點') }
 }
 

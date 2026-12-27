@@ -24,7 +24,7 @@ const MAX_WISHES = 100
 
 /** 想去清單：先說想去，之後再決定哪一天 */
 export function WishTile() {
-  const { view, editable, notify } = useTripContext()
+  const { view, notify } = useTripContext()
   const [all, setAll] = useState(false)
   const [adding, setAdding] = useState(false)
   const [placing, setPlacing] = useState<string | null>(null)
@@ -39,7 +39,7 @@ export function WishTile() {
       {list.length === 0 && <p>看到想去的地方先加進來，全家一起按愛心，之後再決定哪一天去。</p>}
       {list.length > 0 && <ul>{(all ? list : list.slice(0, FIRST)).map((w) => <Row key={w.id} wish={w} onPlace={() => setPlacing(w.id)} />)}</ul>}
       {list.length > FIRST && <button type="button" className="btn more" aria-expanded={all} onClick={() => setAll(!all)}>{all ? `只看前 ${FIRST} 個` : `看全部 ${list.length} 個`}</button>}
-      <button type="button" className="btn dark" disabled={!editable} onClick={() => ((view.wishes?.length ?? 0) >= MAX_WISHES ? notify(`清單最多放 ${MAX_WISHES} 個`) : setAdding(true))}>加一個想去的地方</button>
+      <button type="button" className="btn dark" onClick={() => ((view.wishes?.length ?? 0) >= MAX_WISHES ? notify(`清單最多放 ${MAX_WISHES} 個`) : setAdding(true))}>加一個想去的地方</button>
       {adding && <AddWish onClose={() => setAdding(false)} onAdded={() => setAll(true)} />}
       {chosen && <ChooseDay wish={chosen} onClose={() => setPlacing(null)} />}
     </section>
@@ -47,7 +47,7 @@ export function WishTile() {
 }
 
 function Row({ wish, onPlace }: { wish: Wish; onPlace(): void }) {
-  const { view, avatars, editable, dispatch } = useTripContext()
+  const { view, avatars, unsent, dispatch } = useTripContext()
   const on = wish.likes.includes(view.me)
   const nearest = nearDays(view, wish, localDate(view.trip.tz)).find((r) => r.best)
   // 客人看不到沒去的家人是誰，只算在數字裡
@@ -58,9 +58,10 @@ function Row({ wish, onPlace }: { wish: Wish; onPlace(): void }) {
       <Sticker id={guessSticker(wish.name)} size={50} />
       <span>
         <b>{wish.name}</b>
+        {unsent.has(wish.id) && <small className="wait">等著送出</small>}
         {nearest && <small>離 {shortDate(nearest.day.date)} 的住宿最近</small>}
       </span>
-      <button type="button" className={on ? 'heart on' : 'heart'} aria-pressed={on} aria-label={`我也想去${wish.name}，${wish.likes.length} 個人想去`} disabled={!editable} onClick={(e) => {
+      <button type="button" className={on ? 'heart on' : 'heart'} aria-pressed={on} aria-label={`我也想去${wish.name}，${wish.likes.length} 個人想去`} onClick={(e) => {
         if (!on && !calm()) play(e.currentTarget.querySelector('svg')!, [{ transform: 'scale(.6)' }, { transform: 'scale(1.35) rotate(-10deg)' }, { transform: 'none' }], { duration: 420, easing: SPRING })
         void dispatch({ t: 'wish.like', id: wish.id, on: !on })
       }}>
@@ -69,7 +70,7 @@ function Row({ wish, onPlace }: { wish: Wish; onPlace(): void }) {
       </button>
       <div className="foot">
         <span className="riders">{fans.map((m) => <span key={m.id}><Avatar memberId={m.id} name={m.name} src={avatars[m.id]} size={32} /><span className="sr">{m.name}</span></span>)}</span>
-        <button type="button" className="btn" disabled={!editable} onClick={onPlace}>排進哪一天</button>
+        <button type="button" className="btn" onClick={onPlace}>排進哪一天</button>
       </div>
     </li>
   )

@@ -28,7 +28,7 @@ const EDGE = 90
 type Props = { day: Day; stops: Stop[]; timed: Timed[]; openId: string | null; onOpen(id: string | null): void; badge: Badge | null }
 
 export function StopList({ day, stops, timed, openId, onOpen, badge }: Props) {
-  const { view, dispatch, editable } = useTripContext()
+  const { view, dispatch } = useTripContext()
   // 快速放開時，最後一次移動可能還沒重新繪製，所以用 ref 保存最新的拖曳狀態
   const held = useRef<Drag | null>(null)
   const [drag, showDrag] = useState<Drag | null>(null)
@@ -64,13 +64,13 @@ export function StopList({ day, stops, timed, openId, onOpen, badge }: Props) {
     const to = index + (e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0)
     if (to === index) return
     e.preventDefault()
-    if (!editable || to < 0 || to >= stops.length) return
+    if (to < 0 || to >= stops.length) return
     refocus.current = stops[index]!.id
     move(stops[index]!.id, to)
   }
 
   function onPointerDown(e: ReactPointerEvent, index: number) {
-    if (!editable || e.button !== 0 || held.current) return
+    if (e.button !== 0 || held.current) return
     pointerId.current = e.pointerId
     const id = stops[index]!.id
     const seen = items.current.get(id)!.getBoundingClientRect().top
@@ -185,7 +185,7 @@ export function StopList({ day, stops, timed, openId, onOpen, badge }: Props) {
               {t.from && <LegRow key={`${t.from.id}:${stop.id}`} from={t.from} to={stop} leg={t.leg} dayMode={day.mode} />}
               <StopCard timed={t} badge={badge?.stopId === stop.id ? badge : null} open={openId === stop.id} onToggle={() => onOpen(openId === stop.id ? null : stop.id)}
                 grip={
-                  <button type="button" className="grip" disabled={!editable} aria-label={`移動${stop.name}，可以拖曳，或用上下鍵`}
+                  <button type="button" className="grip" aria-label={`移動${stop.name}，可以拖曳，或用上下鍵`}
                     ref={(el) => {
                       if (el) grips.current.set(stop.id, el)
                       else grips.current.delete(stop.id)

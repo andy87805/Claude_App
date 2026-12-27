@@ -77,22 +77,28 @@ test('復原後來又被改過的項目，先跳出確認', async ({ phone }) =>
   await expect(stay(b)).toHaveValue('60')
 })
 
-test('斷線時顯示「離線」與存檔時間、按鈕停用；恢復後看到這段期間的修改', async ({ phone }) => {
+test('斷線時照樣能改，標「等著送出」；恢復後自動送出，也看到這段期間的修改', async ({ phone }) => {
   const { a, b } = await two(phone)
   await addStops(a, '安平古堡')
   await expect(card(b, '安平古堡')).toBeVisible()
   await b.context().setOffline(true)
-  await expect(b.getByText(/離線中，現在看到的是.*\d{2}:\d{2} 存下來的行程/)).toBeVisible()
-  await expect(b.getByRole('button', { name: '新增行程' })).toBeDisabled()
-  await openCard(b, '安平古堡') // 離線仍然可以看詳細
-  await expect(card(b, '安平古堡').getByLabel('停留')).toBeDisabled()
+  await expect(b.getByText(/沒有網路，照樣可以改.*\d{2}:\d{2} 的行程/)).toBeVisible()
+  await openCard(b, '安平古堡')
+  await card(b, '安平古堡').getByLabel('停留').selectOption('90')
+  await expect(card(b, '安平古堡')).toContainText('等著送出')
+  await expect(card(b, '安平古堡').getByRole('button', { name: '在地圖上標出位置' })).toBeDisabled()
+  await addStops(b, '林百貨')
+  await expect(b.getByText(/有 2 項等著送出/)).toBeVisible()
+  await expectNoSideScroll(b)
   await addStops(a, '赤崁樓')
   await b.waitForTimeout(500)
   await expect(card(b, '赤崁樓')).toBeHidden()
   await b.context().setOffline(false)
   await expect(card(b, '赤崁樓')).toBeVisible()
-  await expect(b.getByText(/離線中/)).toBeHidden()
-  await expect(b.getByRole('button', { name: '新增行程' })).toBeEnabled()
+  await expect(b.getByText(/照樣可以改|等著送出/)).toHaveCount(0)
+  await expect(card(a, '林百貨')).toBeVisible()
+  await openCard(a, '安平古堡')
+  await expect(card(a, '安平古堡').getByLabel('停留')).toHaveValue('90')
 })
 
 test('乙進來時甲看到乙在線，乙離開後消失', async ({ phone }) => {

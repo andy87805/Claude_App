@@ -8,7 +8,7 @@ import { useTripContext } from './context'
 
 /** 旅程的名稱、日期、時區。每個成員都能改，按「儲存」才送出 */
 export function TripBasics() {
-  const { view, dispatch, notify, editable } = useTripContext()
+  const { view, dispatch, notify, connected } = useTripContext()
   const { trip } = view
   // 只記改過的格子，沒改的會跟著家人的修改更新
   const [edit, setEdit] = useState<TripPatch>({})
@@ -16,7 +16,7 @@ export function TripBasics() {
   const [asking, setAsking] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const locked = !editable || busy
+  const locked = !connected || busy
 
   const { name, startDate, endDate, tz } = { ...trip, ...edit }
   const newDates = startDate !== trip.startDate || endDate !== trip.endDate

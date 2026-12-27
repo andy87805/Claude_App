@@ -73,7 +73,7 @@ test('想去清單：全家一起加、按愛心，愛心多的在前；排進�
   await expect(a.getByRole('region', { name: '最近修改' })).not.toContainText('安平古堡')
 })
 
-test('清單很長時先看三個；同一個地方不會加兩次；離線時不能按', async ({ phone }) => {
+test('清單很長時先看三個；同一個地方不會加兩次；離線時照樣能按', async ({ phone }) => {
   const a = await phone()
   await makeTrip(a, { whole: true })
   for (const n of ['一', '二', '三']) await addWish(a, n)
@@ -88,8 +88,13 @@ test('清單很長時先看三個；同一個地方不會加兩次；離線時�
   await a.getByRole('dialog').getByRole('button', { name: '下一步：選位置' }).click()
   await expect(a.getByText('「二」已經在清單裡了')).toBeVisible()
   await a.context().setOffline(true)
-  await expect(list(a).getByRole('button', { name: /我也想去二/ })).toBeDisabled()
-  await expect(list(a).getByRole('button', { name: '加一個想去的地方' })).toBeDisabled()
+  await list(a).getByRole('button', { name: /我也想去二/ }).click()
+  await expect(list(a).getByRole('listitem', { name: '二' })).toContainText('等著送出')
+  await a.context().setOffline(false)
+  await expect(list(a).getByText('等著送出')).toHaveCount(0)
+  await a.reload()
+  await list(a).getByRole('button', { name: '看全部 4 個' }).click()
+  await expect(list(a).getByRole('button', { name: '我也想去二，0 個人想去' })).toBeVisible()
 })
 
 test('整趟一頁：照住宿分段，缺什麼直接寫出來；換住宿那天可以直接加交通，點一天就到那天', async ({ phone }) => {

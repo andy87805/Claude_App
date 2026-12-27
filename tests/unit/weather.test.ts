@@ -1,7 +1,6 @@
 import { expect, test } from 'vitest'
 import { knownPlace } from '@/lib/places'
-import { cities, parseForecast, rainText, skyOf, willRain, type DayWeather } from '@/lib/weather'
-import { day as baseDay } from './fixtures'
+import { parseForecast, rainText, skyOf, willRain, type DayWeather } from '@/lib/weather'
 
 test.each([
   ['台南', '台南'], ['臺南市', '台南'], [' 台南 ', '台南'], ['台南安平', '安平'], ['墾丁', '墾丁'], ['花蓮縣', '花蓮'], ['台北101', '台北'],
@@ -38,12 +37,6 @@ test('整理預報：四捨五入，缺資料的日子略過', () => {
   }
   expect(parseForecast(data)).toEqual([{ date: '2027-02-10', sky: 'rain', high: 27, low: 21, rain: 70 }])
   for (const bad of [null, {}, { daily: {} }, { daily: { time: ['2027-02-10'] } }, 'x']) expect(parseForecast(bad)).toEqual([])
-})
-
-const trip = (...cities: string[]) => cities.map((city, i) => day0(`d${i + 1}`, city))
-const day0 = (id: string, city: string) => baseDay(id, { city })
-test('沒填城市就沿用前面最近一天的', () => {
-  expect(cities(trip('', '台南', '', '高雄', ''))).toEqual([null, '台南', '台南', '高雄', '高雄'])
 })
 
 test('雨天寫成一句話', () => {

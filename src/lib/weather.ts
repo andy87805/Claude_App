@@ -1,5 +1,4 @@
 import { knownPlace, type Spot } from './places'
-import type { Day } from './types'
 
 export type Sky = 'sun' | 'cloud' | 'fog' | 'rain' | 'snow' | 'storm'
 export type DayWeather = { date: string; sky: Sky; high: number; low: number; rain: number | null }
@@ -24,12 +23,6 @@ export function skyOf(code: number): Sky {
 }
 
 export const willRain = (w: DayWeather): boolean => w.sky === 'rain' || w.sky === 'storm' || (w.rain ?? 0) >= 50
-
-/** 每天看哪個城市的天氣：沒填就沿用前面最近一天的 */
-export function cities(days: Pick<Day, 'city'>[]): (string | null)[] {
-  let last: string | null = null
-  return days.map((d) => (last = d.city.trim() || last))
-}
 
 export const rainText = (days: number[]): string => (days.length ? `第 ${days.join('、')} 天會下雨` : '')
 

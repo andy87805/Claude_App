@@ -16,7 +16,7 @@ type Props = { day: Day; openId: string | null; onOpen(id: string | null): void;
 
 /** 這一天的住宿：今天要退房的，和今晚要住的 */
 export function StayTile({ day, openId, onOpen, onAdded }: Props) {
-  const { view, editable } = useTripContext()
+  const { view } = useTripContext()
   const title = useId()
   const [adding, setAdding] = useState(false)
   const nights = staysOn(view, day.date)
@@ -25,7 +25,7 @@ export function StayTile({ day, openId, onOpen, onAdded }: Props) {
     <section className="tile stays" aria-labelledby={title}>
       <header className="tile-head">
         <h2 id={title}>住宿</h2>
-        <button type="button" className="btn" disabled={!editable} onClick={() => setAdding(true)}>新增住宿</button>
+        <button type="button" className="btn" onClick={() => setAdding(true)}>新增住宿</button>
       </header>
       {nights.length > 0 && (
         <ul>
@@ -40,6 +40,7 @@ export function StayTile({ day, openId, onOpen, onAdded }: Props) {
 }
 
 function StayCard({ night: { stop, stay, from, to, night }, open, onToggle }: { night: Night; open: boolean; onToggle(): void }) {
+  const { unsent } = useTripContext()
   const panel = useId()
   const when = night === 0 ? `今天退房${stay.outMin === null ? '' : `，${toTime(stay.outMin)} 前`}` : stay.nights === 1 ? '今晚住這裡' : `今晚住這裡，第 ${night} 晚，共 ${stay.nights} 晚`
   return (
@@ -50,6 +51,7 @@ function StayCard({ night: { stop, stay, from, to, night }, open, onToggle }: { 
           <span className="card-name">
             <small>{when}</small>
             <b>{stop.name}</b>
+            {unsent.has(stop.id) && <small className="wait">等著送出</small>}
             <span className="tags">
               {stay.meals && <i>{MEALS[stay.meals]}</i>}
               {stay.paid !== null && <i className={stay.paid ? 'paid' : 'unpaid'}>{stay.paid ? '已付款' : '還沒付款'}</i>}
@@ -65,7 +67,7 @@ function StayCard({ night: { stop, stay, from, to, night }, open, onToggle }: { 
 }
 
 function Details({ id, night: { stop, stay, from, to } }: { id: string; night: Night }) {
-  const { view, dispatch, editable, notify, avatars } = useTripContext()
+  const { view, dispatch, connected, notify, avatars } = useTripContext()
   const [form, setForm] = useState<'edit' | 'place' | null>(null)
   const booker = [...view.members, ...(view.away ?? [])].find((m) => m.id === stay.booker)
   return (
@@ -85,10 +87,10 @@ function Details({ id, night: { stop, stay, from, to } }: { id: string; night: N
       </dl>
       {stop.note && <p className="words">{stop.note}</p>}
       <a className="btn dark" href={placeUrl(stop)} target="_blank" rel="noopener noreferrer">用 Google 地圖打開</a>
-      <button type="button" className="btn" disabled={!editable} onClick={() => setForm('edit')}>修改住宿</button>
-      <button type="button" className="btn" disabled={!editable} onClick={() => setForm('place')}>{stop.lat == null ? '在地圖上標出位置' : '改地圖上的位置'}</button>
+      <button type="button" className="btn" onClick={() => setForm('edit')}>修改住宿</button>
+      <button type="button" className="btn" disabled={!connected} onClick={() => setForm('place')}>{stop.lat == null ? '在地圖上標出位置' : '改地圖上的位置'}</button>
       {!stop.photo && <PhotoBox stop={stop} />}
-      <button type="button" className="btn" disabled={!editable} onClick={() => {
+      <button type="button" className="btn" onClick={() => {
         void dispatch({ t: 'stop.remove', id: stop.id })
         notify(`「${stop.name}」刪除了，可以在「最近修改」復原`)
       }}>刪除住宿</button>

@@ -13,7 +13,7 @@ const MOST = 4
 
 /** 整趟每一天，照當晚的住宿分段。缺什麼直接寫在那個位置 */
 export function TripDays({ onPick }: { onPick(dayId: string): void }) {
-  const { view, editable } = useTripContext()
+  const { view } = useTripContext()
   const [ride, setRide] = useState<string | null>(null)
   return (
     <section className="bases" aria-label="每一天">
@@ -22,7 +22,7 @@ export function TripDays({ onPick }: { onPick(dayId: string): void }) {
           {g.move && (
             <div className="move">
               <span>這天要換住宿，還沒排怎麼去</span>
-              <button type="button" className="btn" disabled={!editable} aria-label={`加 ${shortDate(g.days[0]!.day.date)} 的交通`} onClick={() => setRide(g.days[0]!.day.id)}>加交通</button>
+              <button type="button" className="btn" aria-label={`加 ${shortDate(g.days[0]!.day.date)} 的交通`} onClick={() => setRide(g.days[0]!.day.id)}>加交通</button>
             </div>
           )}
           <Base segment={g} onPick={onPick} />

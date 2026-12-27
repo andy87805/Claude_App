@@ -58,7 +58,7 @@ export function PackPage({ rainy }: { rainy: number[] }) {
 }
 
 function MyList({ items, rain, onPacked }: { items: PackItem[]; rain: string; onPacked(icon: Element): void }) {
-  const { dispatch, notify, editable } = useTripContext()
+  const { dispatch, notify } = useTripContext()
   const [added, setAdded] = useState<string[]>([])
   // 刪掉一樣，下一樣會補到手指下面
   const paused = usePause(items.length, 500)
@@ -79,26 +79,26 @@ function MyList({ items, rain, onPacked }: { items: PackItem[]; rain: string; on
   return (
     <>
       {rain && !items.some((p) => isRainGear(p.name)) && (
-        <button type="button" className="btn rain-tip" disabled={!editable} onClick={() => add('雨傘')}>{rain}，加入雨傘</button>
+        <button type="button" className="btn rain-tip" onClick={() => add('雨傘')}>{rain}，加入雨傘</button>
       )}
       <ul>
         {items.map((p) => (
           <li key={p.id} className={`${p.done ? 'done' : ''} ${added.includes(p.id) ? 'new' : ''}`}>
-            <button type="button" role="checkbox" aria-checked={p.done} className="pack-item" disabled={!editable} onClick={(e) => toggle(p, e.currentTarget)}>
+            <button type="button" role="checkbox" aria-checked={p.done} className="pack-item" onClick={(e) => toggle(p, e.currentTarget)}>
               <Sticker id={packIcon(p.name)} />
               <Name item={p} rain={rain} />
               <i aria-hidden="true" />
             </button>
-            <button type="button" className="drop" aria-label={`刪除${p.name}`} disabled={!editable} aria-disabled={paused} onClick={() => !paused && void dispatch({ t: 'pack.remove', id: p.id })}>✕</button>
+            <button type="button" className="drop" aria-label={`刪除${p.name}`} aria-disabled={paused} onClick={() => !paused && void dispatch({ t: 'pack.remove', id: p.id })}>✕</button>
           </li>
         ))}
       </ul>
-      <AddField label="想帶什麼？" placeholder="例如：泳鏡" onAdd={add} disabled={!editable} />
+      <AddField label="想帶什麼？" placeholder="例如：泳鏡" onAdd={add} />
       {more.length > 0 && (
         <fieldset className="common">
           <legend>常帶的東西</legend>
           {more.map((name) => (
-            <button key={name} type="button" disabled={!editable} onClick={() => add(name)}>
+            <button key={name} type="button" onClick={() => add(name)}>
               <Sticker id={packIcon(name)} size={34} />
               {name}
             </button>

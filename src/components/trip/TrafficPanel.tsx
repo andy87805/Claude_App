@@ -14,7 +14,7 @@ const WHY = {
 
 /** 按了才查：當天每段開車要多久。查完可以一次填進行程 */
 export function TrafficPanel({ day, timed }: { day: Day; timed: Timed[] }) {
-  const { view, dispatch, editable, notify } = useTripContext()
+  const { view, dispatch, connected, notify } = useTripContext()
   const legs = driveLegs(day, timed)
   // 換了一天、換了順序，舊的結果就不算數
   const key = JSON.stringify([day.id, day.startMin, legs.map((l) => [l.from.id, l.to.id, l.from.lat, l.to.lat])])
@@ -44,7 +44,7 @@ export function TrafficPanel({ day, timed }: { day: Day; timed: Timed[] }) {
 
   return (
     <>
-      <button type="button" className="btn" disabled={busy || !editable} onClick={ask}>{busy ? '查詢中…' : '查路況和開車時間'}</button>
+      <button type="button" className="btn" disabled={busy || !connected} onClick={ask}>{busy ? '查詢中…' : '查路況和開車時間'}</button>
       {shown?.message && <p className="note" role="status">{shown.message}</p>}
       {shown?.drives && (
         <div className="traffic" role="group" aria-label="開車時間">
@@ -58,7 +58,7 @@ export function TrafficPanel({ day, timed }: { day: Day; timed: Timed[] }) {
               </li>
             ))}
           </ol>
-          {found.length > 0 && <button type="button" className="btn dark" disabled={!editable} onClick={fill}>把時間填進行程</button>}
+          {found.length > 0 && <button type="button" className="btn dark" onClick={fill}>把時間填進行程</button>}
           <p className="note">{found.some((d) => d.at) ? `用 ${dateText(day.date)}平常的車流推算，當天再查會更準。` : '依現在的路況計算。'}資料：TomTom</p>
         </div>
       )}

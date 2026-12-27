@@ -4,8 +4,10 @@ import type { Snapshot } from '@/lib/types'
 
 export type TripContextValue = Omit<UseTrip, 'view'> & {
   view: Snapshot
-  /** 離線或連不上時為 false：可以看，不能改 */
-  editable: boolean
+  /** 連得上伺服器。連不上也能改行程，但查地圖、找照片、改成員、復原要等連上 */
+  connected: boolean
+  /** 有修改還沒送出的地點、想去的地方、帳目 */
+  unsent: Set<string>
   /** 成員編號 → 大頭貼 */
   avatars: Record<string, string>
 }

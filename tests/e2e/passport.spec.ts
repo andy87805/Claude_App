@@ -60,7 +60,7 @@ test('蓋錯了可以取消；還沒到的日子不能蓋', async ({ phone }) =>
   await expect(card(a, '赤崁樓').getByRole('button', { name: /詳細/ })).toBeInViewport()
 })
 
-test('旅程還沒開始：倒數，不能蓋章；離線時按鈕停用', async ({ phone }) => {
+test('旅程還沒開始：倒數，不能蓋章；離線時照樣能蓋章', async ({ phone }) => {
   const a = await phone()
   await makeTrip(a, { start: taiwan(5), end: taiwan(6) })
   await addStops(a, '安平古堡')
@@ -69,7 +69,8 @@ test('旅程還沒開始：倒數，不能蓋章；離線時按鈕停用', async
 
   const [c] = await onTheRoad(phone)
   await c.context().setOffline(true)
-  await expect(stamp(c)).toBeDisabled()
+  await stamp(c).click()
+  await expect(c.getByText('有 1 項等著送出')).toBeVisible()
 })
 
 test('連點兩下只蓋一個章；家人剛蓋完，我慢一拍按下去也不會蓋到下一站', async ({ phone }) => {

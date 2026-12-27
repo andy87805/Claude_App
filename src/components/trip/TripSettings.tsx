@@ -44,7 +44,7 @@ export function TripSettings({ open, onToggle }: { open: boolean; onToggle(open:
 }
 
 function Panel() {
-  const { view, editable, notify, refresh, avatars } = useTripContext()
+  const { view, connected, notify, refresh, avatars } = useTripContext()
   const router = useRouter()
   const { id: tripId, name: tripName } = view.trip
   const family = view.family ?? false
@@ -54,10 +54,10 @@ function Panel() {
   const [busy, setBusy] = useState(false)
   useEffect(() => {
     // rev：別的家人可能剛換新連結（移除客人時）
-    if (family && editable) getInvite(tripId).then(setInvite, () => {})
-  }, [family, editable, tripId, view.trip.rev])
+    if (family && connected) getInvite(tripId).then(setInvite, () => {})
+  }, [family, connected, tripId, view.trip.rev])
 
-  const locked = !editable || busy
+  const locked = !connected || busy
   const guests = view.members.filter((m) => m.guest)
   const relatives = [...view.members.filter((m) => !m.guest), ...(view.away ?? [])].sort((a, b) => a.seq - b.seq)
   const isGoing = (m: Member) => view.members.includes(m)
@@ -88,7 +88,7 @@ function Panel() {
     <li key={m.id} className="person">
       <PicturePicker memberId={m.id} name={m.name} label={`${m.name}的大頭貼`} src={avatars[m.id]} disabled={locked}
         onPick={(picture) => run(() => saveGuest(tripId, m.id, null, picture))} onError={notify} />
-      <DraftField label={`${m.name}的名字`} required value={m.name} maxLength={40} disabled={!editable}
+      <DraftField label={`${m.name}的名字`} required value={m.name} maxLength={40} disabled={!connected}
         onCommit={(name) => run(() => saveGuest(tripId, m.id, name, null))} />
       {family && <button type="button" className="btn icon" aria-label={`移除${m.name}`} disabled={locked} onClick={() => askRemove(m)}>✕</button>}
     </li>

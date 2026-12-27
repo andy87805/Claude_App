@@ -41,6 +41,9 @@ button { background: none; border: 0; padding: 0; cursor: pointer; touch-action:
 .tile.yellow { background: var(--ye); }
 .back { display: inline-flex; align-items: center; min-height: 44px; color: var(--mut); font-weight: 700; justify-self: start; }
 .note { color: var(--mut); font-size: 15px; }
+.note.away { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 18px; background: var(--ink); color: #fff; line-height: 1.4; }
+.note.away b { display: block; font-size: 17px; }
+.note.away svg { flex: none; }
 .note.warn { color: var(--ink); background: #ffe3d6; border-radius: 14px; padding: 10px 14px; font-weight: 700; }
 .code { font-size: clamp(21px, 6.4vw, 30px); font-weight: 900; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
@@ -401,6 +404,7 @@ fieldset.who-grid { margin: 0; padding: 0; border: 0; }
 .card time { flex: none; max-width: 76px; font-size: 19px; font-weight: 900; line-height: 1.2; text-align: right; font-variant-numeric: tabular-nums; }
 .card.k-flight:not(.open) { background: #dff0ff; }
 .card.k-ticket:not(.open), .card.k-todo:not(.open), .card.k-memo:not(.open) { background: #fff6dc; }
+.card-name small.wait, .wish small.wait { color: #8a3d00; font-weight: 700; }
 .finished .card-name b { text-decoration: line-through; text-decoration-thickness: 2px; }
 .boarding { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .boarding > span { display: grid; line-height: 1.25; }

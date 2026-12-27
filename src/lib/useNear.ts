@@ -2,17 +2,20 @@ import { useEffect, useMemo, useState } from 'react'
 import { useTripContext } from '@/components/trip/context'
 import { knownPlace, type Spot } from './places'
 import type { Stop } from './types'
-import { cities, locate } from './weather'
+import { locate } from './weather'
+import { whereabouts } from './where'
 
 /** 這一站選好的位置 */
 export const spotOf = (s: Stop): Spot | null => (s.lat != null && s.lon != null ? { name: s.name, lat: s.lat, lon: s.lon } : null)
 
-/** 某一天大概在哪裡：先看城市或旅程名稱，都不知道就看 stops 裡最後一個有位置的。undefined 是還在查城市 */
+/** 某一天大概在哪裡：先看城市、住宿或旅程名稱，都不知道就看 stops 裡最後一個有位置的。undefined 是還在查城市 */
 export function useNear(dayId: string, stops: Stop[]): Spot | null | undefined {
   const { view } = useTripContext()
   const { tz, name } = view.trip
-  const city = cities(view.days)[view.days.findIndex((d) => d.id === dayId)] ?? null
-  const known = useMemo(() => knownPlace(city ?? name, tz), [city, name, tz])
+  const where = useMemo(() => whereabouts(view), [view])[view.days.findIndex((d) => d.id === dayId)]
+  const city = where?.city ?? null
+  const at = JSON.stringify(where?.spot ?? null)
+  const known = useMemo(() => (JSON.parse(at) as Spot | null) ?? knownPlace(city ?? name, tz), [at, city, name, tz])
   const [far, setFar] = useState<{ city: string; spot: Spot | null } | null>(null)
 
   useEffect(() => {

@@ -5,7 +5,7 @@ import { useTripContext } from './context'
 const NOTICE_MS = 6000
 
 export function StatusBanner() {
-  const { status, savedAt, notice, clearNotice } = useTripContext()
+  const { status, savedAt, notice, clearNotice, waiting } = useTripContext()
 
   useEffect(() => {
     if (!notice) return
@@ -13,12 +13,17 @@ export function StatusBanner() {
     return () => clearTimeout(timer)
   }, [notice, clearNotice])
 
-  const saved = savedAt && `現在看到的是${whenText(savedAt)} 存下來的行程`
+  const down = status === 'offline' ? '沒有網路，照樣可以改' : status === 'unavailable' ? '現在連不上，照樣可以改' : null
+  const queue = waiting.length > 0 && `有 ${waiting.length} 項等著送出，連上網路會自動送。`
   return (
     <>
       <div role="status">
-        {status === 'offline' && <p className="note warn">離線中，{saved}。連上網路後才能修改。</p>}
-        {status === 'unavailable' && <p className="note warn">行程暫時打不開，會自動再試。{saved}，先不能修改。</p>}
+        {(down || queue) && (
+          <p className="note away">
+            <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M7 18a4.5 4.5 0 0 1-.6-8.95A6 6 0 0 1 17.6 8.5 4.8 4.8 0 0 1 17 18zM4 4l16 17" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+            <span>{down && <b>{down}</b>}{queue}{down && savedAt && `看到的是${whenText(savedAt)} 的行程。`}</span>
+          </p>
+        )}
       </div>
       <div className="toast-area" role="status">
         {notice && (

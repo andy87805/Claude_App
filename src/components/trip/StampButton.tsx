@@ -10,7 +10,7 @@ const DROP_MS = 240
 
 /** 到了，蓋章：印章從上面落下，印好的圖飛進護照 */
 export function StampButton({ stop }: { stop: Stop }) {
-  const { dispatch, editable } = useTripContext()
+  const { dispatch } = useTripContext()
   const button = useRef<HTMLButtonElement>(null)
   const paused = usePause(stop.id)
 
@@ -20,7 +20,7 @@ export function StampButton({ stop }: { stop: Stop }) {
     void dispatch({ t: 'stop.update', id: stop.id, patch: { stamped: true } })
   }
   return (
-    <button type="button" className="btn dark stamp-button" ref={button} disabled={!editable} aria-disabled={paused} onClick={press}>
+    <button type="button" className="btn dark stamp-button" ref={button} aria-disabled={paused} onClick={press}>
       <Sticker id="stamp" size={34} />
       到了，蓋章
     </button>

@@ -10,6 +10,7 @@ import { SignIn } from '@/components/SignIn'
 import { TripTicket, whenOf } from '@/components/TripTicket'
 import { type Person, restoreTrip, sendOp, type TripSummary } from '@/lib/api'
 import { type Home, loadHome } from '@/lib/home'
+import { lostText } from '@/lib/queue'
 import { errorText, rangeText } from '@/lib/text'
 import { usePeopleFaces } from '@/lib/useFaces'
 
@@ -86,6 +87,7 @@ export default function HomePage() {
           <button type="button" className="btn" onClick={load}>再試一次</button>
         </div>
       )}
+      {home && home.lost.length > 0 && <p className="note warn" role="alert">{lostText(home.lost)}</p>}
       {home?.family && !me && <SignIn people={home.family.people} onDone={load} />}
       {(me || guest) && (
         <>

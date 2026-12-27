@@ -21,7 +21,7 @@ export function RecentChanges() {
 }
 
 function Changes() {
-  const { view, undo, notify, editable, avatars } = useTripContext()
+  const { view, undo, notify, connected, avatars } = useTripContext()
   const [all, setAll] = useState(false)
   const [conflict, setConflict] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
@@ -49,7 +49,7 @@ function Changes() {
             {c.undone ? (
               <small>已復原</small>
             ) : c.op.t !== 'trip.update' && (
-              <button type="button" className="chip" disabled={!editable || busy !== null} onClick={() => run(c.id)}>復原</button>
+              <button type="button" className="chip" disabled={!connected || busy !== null} onClick={() => run(c.id)}>復原</button>
             )}
           </li>
         ))}

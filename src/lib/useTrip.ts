@@ -2,7 +2,7 @@ import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import * as api from './api'
 import { createTripStore, type TripState, type TripStore } from './tripStore'
 
-const SERVER_STATE: TripState = { view: null, status: 'loading', savedAt: null, online: [], notice: null }
+const SERVER_STATE: TripState = { view: null, status: 'loading', savedAt: null, online: [], notice: null, waiting: [] }
 
 export type UseTrip = TripState & Pick<TripStore, 'dispatch' | 'undo' | 'notify' | 'clearNotice' | 'refresh'>
 

@@ -9,7 +9,7 @@ type Props = { from: Stop; to: Stop; leg: Leg | null; dayMode: Mode }
 
 /** 兩站之間：交通方式、要多久、導航 */
 export function LegRow({ from, to, leg, dayMode }: Props) {
-  const { dispatch, editable } = useTripContext()
+  const { dispatch } = useTripContext()
   const id = useId()
   const [draft, setDraft] = useState<string | null>(null)
   const mode = leg?.mode ?? dayMode
@@ -19,7 +19,7 @@ export function LegRow({ from, to, leg, dayMode }: Props) {
     dispatch({ t: 'leg.set', fromStop: from.id, toStop: to.id, mode, minutes, ...next })
 
   const finish = () => {
-    if (draft === null || !editable) return // 離線時先留著，恢復後再按完成
+    if (draft === null) return
     setDraft(null)
     const text = draft.trim()
     const next = text === '' ? null : Math.min(1440, Number(text))
@@ -28,11 +28,11 @@ export function LegRow({ from, to, leg, dayMode }: Props) {
 
   return (
     <div className="leg">
-      <select aria-label="交通方式" value={mode} disabled={!editable} onChange={(e) => save({ mode: e.target.value as Mode, minutes: null })}>
+      <select aria-label="交通方式" value={mode} onChange={(e) => save({ mode: e.target.value as Mode, minutes: null })}>
         {Object.entries(MODE_LABEL).map(([m, label]) => <option key={m} value={m}>{label}</option>)}
       </select>
       {draft === null ? (
-        <button type="button" className="chip" disabled={!editable} aria-label={minutes === null ? '填入時間' : `${minutes} 分鐘，點一下修改`}
+        <button type="button" className="chip" aria-label={minutes === null ? '填入時間' : `${minutes} 分鐘，點一下修改`}
           onClick={() => setDraft(minutes === null ? '' : String(minutes))}>
           {minutes === null ? '填入時間' : durationText(minutes)}
         </button>

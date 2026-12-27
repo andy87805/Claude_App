@@ -106,7 +106,7 @@ test('連續快速打勾，每一樣只送一次，全部裝好', async ({ phone
   await expect(luggage(a)).toContainText('5 / 5')
 })
 
-test('很多樣、很長的名稱不會破版；離線時只能看', async ({ phone }) => {
+test('很多樣、很長的名稱不會破版；離線時照樣能打勾', async ({ phone }) => {
   const a = await phone({ width: 360 })
   await makeTrip(a)
   await goPack(a)
@@ -117,10 +117,13 @@ test('很多樣、很長的名稱不會破版；離線時只能看', async ({ ph
   await expectNoSideScroll(a)
 
   await a.context().setOffline(true)
-  await expect(item(a, '東西3')).toBeDisabled()
-  await expect(a.getByRole('button', { name: '刪除東西3', exact: true })).toBeDisabled()
-  await expect(common(a, '雨傘')).toBeDisabled()
-  await expect(a.getByRole('button', { name: '加入', exact: true })).toBeDisabled()
+  await item(a, '東西3').click()
+  await expect(luggage(a)).toContainText('1 / 60')
+  await a.context().setOffline(false)
+  await expect(a.getByText(/等著送出/)).toHaveCount(0)
+  await a.reload()
+  await goPack(a)
+  await expect(luggage(a)).toContainText('1 / 60')
 })
 
 test('清單刪光了，也能重新加', async ({ phone }) => {

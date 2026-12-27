@@ -7,17 +7,16 @@ type Props = {
   label: string
   placeholder: string
   onAdd(name: string): void
-  disabled: boolean
 }
 
 /** 打一個名稱就加入，可以連續加 */
-export function AddField({ label, placeholder, onAdd, disabled }: Props) {
+export function AddField({ label, placeholder, onAdd }: Props) {
   const id = useId()
   const [name, setName] = useState('')
 
   const add = () => {
     const clean = name.trim()
-    if (!clean || disabled) return
+    if (!clean) return
     onAdd(clean)
     setName('')
   }
@@ -26,7 +25,7 @@ export function AddField({ label, placeholder, onAdd, disabled }: Props) {
     <div className="add">
       <div className="field">
         <label htmlFor={id}>{label}</label>
-        <input id={id} value={name} maxLength={40} readOnly={disabled} placeholder={placeholder} enterKeyHint="done"
+        <input id={id} value={name} maxLength={40} placeholder={placeholder} enterKeyHint="done"
           onChange={(e) => setName(e.target.value)}
           onKeyDown={(e) => {
             if (e.key !== 'Enter' || isComposingKey(e)) return
@@ -34,7 +33,7 @@ export function AddField({ label, placeholder, onAdd, disabled }: Props) {
             add()
           }} />
       </div>
-      <button type="button" className="btn dark" disabled={disabled} onClick={add}>加入</button>
+      <button type="button" className="btn dark" onClick={add}>加入</button>
     </div>
   )
 }

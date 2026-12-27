@@ -27,7 +27,7 @@ type Props = { timed: Timed; badge: Badge | null; open: boolean; onToggle(): voi
 
 export function StopCard({ timed, badge, open, onToggle, grip }: Props) {
   const { stop, number, arrive, leave, lateBy } = timed
-  const { avatars, dispatch, editable } = useTripContext()
+  const { avatars, dispatch, unsent } = useTripContext()
   const todo = stop.kind === 'todo'
   const ride = isRide(stop) && stop.fixedMin !== null && stop.stayMin > 0
   const panel = useId()
@@ -39,6 +39,7 @@ export function StopCard({ timed, badge, open, onToggle, grip }: Props) {
           <span className="numbered" aria-hidden="true"><Snap stop={stop} size={50} />{number !== null && <b>{number}</b>}</span>
           <span className="card-name">
             <b data-testid="stop-name">{stop.name}</b>
+            {unsent.has(stop.id) && <small className="wait">等著送出</small>}
             {ride && <small>{clock(leave)} 抵達</small>}
             {!open && stop.note && <small>{stop.note}</small>}
             {!open && stop.flight && <Riders who={stop.flight.who} size={28} />}
@@ -48,7 +49,7 @@ export function StopCard({ timed, badge, open, onToggle, grip }: Props) {
           <span className="sr">{open ? '收起詳細' : '看詳細'}</span>
         </button>
         {todo && (
-          <button type="button" className="tick" aria-pressed={Boolean(stop.stamped)} aria-label={`完成${stop.name}`} disabled={!editable}
+          <button type="button" className="tick" aria-pressed={Boolean(stop.stamped)} aria-label={`完成${stop.name}`}
             onClick={() => dispatch({ t: 'stop.update', id: stop.id, patch: { stamped: !stop.stamped } })}><i /></button>
         )}
         {grip}
@@ -60,7 +61,7 @@ export function StopCard({ timed, badge, open, onToggle, grip }: Props) {
 }
 
 function Details({ id, timed: { stop, arrive, leave } }: { id: string; timed: Timed }) {
-  const { view, dispatch, editable, notify } = useTripContext()
+  const { view, dispatch, connected, notify } = useTripContext()
   const update = (patch: StopPatch) => dispatch({ t: 'stop.update', id: stop.id, patch })
   const today = useToday(view.trip.tz)
   const paused = usePause(stop.stamped)
@@ -96,7 +97,7 @@ function Details({ id, timed: { stop, arrive, leave } }: { id: string; timed: Ti
           <dl><div><dt>航班</dt><dd>{flight.no}</dd></div>{flight.code && <div><dt>訂位代號</dt><dd className="code">{flight.code}</dd></div>}</dl>
           <div><p className="tag">誰搭這班</p><Riders who={flight.who} size={44} names /></div>
           {stop.note && <p className="words">{stop.note}</p>}
-          <button type="button" className="btn dark" disabled={!editable} onClick={() => setEditing(true)}>修改航班</button>
+          <button type="button" className="btn dark" onClick={() => setEditing(true)}>修改航班</button>
           {editing && <StopForm dayId={stop.dayId} flight={stop} onClose={() => setEditing(false)} />}
         </>
       )}
@@ -106,53 +107,53 @@ function Details({ id, timed: { stop, arrive, leave } }: { id: string; timed: Ti
         <div><dt>停留</dt><dd>{stop.stayMin === 0 ? '不停留' : durationText(stop.stayMin)}</dd></div>
       </dl>}
       {place && (stop.stamped ? (
-        <button type="button" className="btn" disabled={!editable} aria-disabled={paused} onClick={() => !paused && update({ stamped: false })}>取消蓋章</button>
+        <button type="button" className="btn" aria-disabled={paused} onClick={() => !paused && update({ stamped: false })}>取消蓋章</button>
       ) : (
         canStamp(date, today) && <StampButton stop={stop} />
       ))}
       {place && <>
       <a className="btn dark" href={placeUrl(stop)} target="_blank" rel="noopener noreferrer">用 Google 地圖打開</a>
-      <button type="button" className="btn" disabled={!editable} onClick={() => setPlacing(true)}>{stop.lat == null ? '在地圖上標出位置' : '改地圖上的位置'}</button>
+      <button type="button" className="btn" disabled={!connected} onClick={() => setPlacing(true)}>{stop.lat == null ? '在地圖上標出位置' : '改地圖上的位置'}</button>
       {placing && <StopPlacer stop={stop} onClose={() => setPlacing(false)} />}
       </>}
       {stop.kind === 'ride' && (
         <div className="pair">
-          <DraftField label="出發" type="time" value={stop.fixedMin === null ? '' : toTime(stop.fixedMin)} disabled={!editable}
+          <DraftField label="出發" type="time" value={stop.fixedMin === null ? '' : toTime(stop.fixedMin)}
             onCommit={(time) => update({ fixedMin: toMinutes(time) })} />
-          <DraftField label="抵達" type="time" value={stop.fixedMin === null || !stop.stayMin ? '' : toTime((stop.fixedMin + stop.stayMin) % 1440)} disabled={!editable || stop.fixedMin === null}
+          <DraftField label="抵達" type="time" value={stop.fixedMin === null || !stop.stayMin ? '' : toTime((stop.fixedMin + stop.stayMin) % 1440)} disabled={stop.fixedMin === null}
             onCommit={(time) => update({ stayMin: (toMinutes(time)! - stop.fixedMin! + 1440) % 1440 })} />
         </div>
       )}
       {isMemo(stop) && (
-        <DraftField label="時間（選填）" type="time" value={stop.fixedMin === null ? '' : toTime(stop.fixedMin)} disabled={!editable}
+        <DraftField label="時間（選填）" type="time" value={stop.fixedMin === null ? '' : toTime(stop.fixedMin)}
           onCommit={(time) => update({ fixedMin: toMinutes(time) })} />
       )}
       {place && <div className="pair">
         <label className="field">
           <span>停留</span>
-          <select value={stop.stayMin} disabled={!editable} onChange={(e) => update({ stayMin: Number(e.target.value) })}>
+          <select value={stop.stayMin} onChange={(e) => update({ stayMin: Number(e.target.value) })}>
             {stays.map((m) => <option key={m} value={m}>{m === 0 ? '不停留' : durationText(m)}</option>)}
           </select>
         </label>
-        <DraftField label="固定時間" type="time" value={stop.fixedMin === null ? '' : toTime(stop.fixedMin)} disabled={!editable}
+        <DraftField label="固定時間" type="time" value={stop.fixedMin === null ? '' : toTime(stop.fixedMin)}
           onCommit={(time) => update({ fixedMin: toMinutes(time) })} />
       </div>}
       {stop.fixedMin !== null && !flight && (
-        <button type="button" className="btn" disabled={!editable} onClick={() => update({ fixedMin: null })}>{place ? '取消固定時間' : '拿掉時間'}</button>
+        <button type="button" className="btn" onClick={() => update({ fixedMin: null })}>{place ? '取消固定時間' : '拿掉時間'}</button>
       )}
-      {!flight && <><DraftField label="名稱" required value={stop.name} maxLength={40} draftKey={draftKey(view.trip.id, 'stop', stop.id, 'name')} disabled={!editable} onCommit={(name) => update({ name })} />
-      <DraftField label="備註" multiline value={stop.note} maxLength={500} draftKey={draftKey(view.trip.id, 'stop', stop.id, 'note')} disabled={!editable} placeholder={place ? '例如：記得帶傘、要先訂位' : '訂位編號、集合地點、注意事項'}
+      {!flight && <><DraftField label="名稱" required value={stop.name} maxLength={40} draftKey={draftKey(view.trip.id, 'stop', stop.id, 'name')} onCommit={(name) => update({ name })} />
+      <DraftField label="備註" multiline value={stop.note} maxLength={500} draftKey={draftKey(view.trip.id, 'stop', stop.id, 'note')} placeholder={place ? '例如：記得帶傘、要先訂位' : '訂位編號、集合地點、注意事項'}
         onCommit={(note) => update({ note })} /></>}
       {place && !stop.photo && <PhotoBox stop={stop} />}
-      {place && <StickerPicker value={stop.sticker} disabled={!editable} onPick={(sticker) => update({ sticker })} />}
+      {place && <StickerPicker value={stop.sticker} onPick={(sticker) => update({ sticker })} />}
       <label className="field">
         <span>移到別天</span>
-        <select value="" disabled={!editable || view.days.length < 2} onChange={(e) => moveTo(e.target.value)}>
+        <select value="" disabled={view.days.length < 2} onChange={(e) => moveTo(e.target.value)}>
           <option value="" disabled>選日期</option>
           {view.days.map((d, i) => d.id !== stop.dayId && <option key={d.id} value={d.id}>{dayLabel(d.date, i)}</option>)}
         </select>
       </label>
-      <button type="button" className="btn" disabled={!editable} onClick={remove}>{place ? '刪除這個地點' : `刪除這個${KINDS.find((k) => k.id === kindOf(stop))?.label ?? '行程'}`}</button>
+      <button type="button" className="btn" onClick={remove}>{place ? '刪除這個地點' : `刪除這個${KINDS.find((k) => k.id === kindOf(stop))?.label ?? '行程'}`}</button>
     </div>
   )
 }

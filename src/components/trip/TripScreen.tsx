@@ -88,11 +88,12 @@ function Visit({ tripId, onSignedIn }: { tripId: string; onSignedIn(): void }) {
   const { view } = trip
   const people = useMemo(() => (view ? [...view.members, ...(view.away ?? [])] : NOBODY), [view])
   const faces = useFaces(people)
-  const editable = trip.status === 'live' || trip.status === 'loading'
+  const connected = trip.status === 'live' || trip.status === 'loading'
   const context = useMemo<TripContextValue | null>(() => {
     const avatars = Object.fromEntries(people.flatMap((m) => (faces[m.face] ? [[m.id, faces[m.face]!]] : [])))
-    return view && { ...trip, view, editable, avatars }
-  }, [trip, view, editable, people, faces])
+    const unsent = new Set(trip.waiting.flatMap((op) => (op.t === 'stop.add' ? [op.stop.id] : 'id' in op ? [op.id] : [])))
+    return view && { ...trip, view, connected, unsent, avatars }
+  }, [trip, view, connected, people, faces])
 
   // 直接打開某一趟也算「有打開」，一個月重新計算
   useEffect(() => void loadFamily().catch(() => {}), [])
@@ -116,13 +117,13 @@ function Visit({ tripId, onSignedIn }: { tripId: string; onSignedIn(): void }) {
 }
 
 function Loaded({ context }: { context: TripContextValue }) {
-  const { view, dispatch, notify, editable, savedAt, status } = context
+  const { view, dispatch, notify, savedAt, status } = context
   // 每次讀到新的行程，就把之前沒送成的字補送出去
   const latest = useRef(view)
   latest.current = view
   useEffect(() => {
-    if (editable && savedAt) void resendDrafts({ tripId: latest.current.trip.id, view: latest.current, dispatch, notify })
-  }, [editable, savedAt, dispatch, notify])
+    if (savedAt) void resendDrafts({ tripId: latest.current.trip.id, view: latest.current, dispatch, notify })
+  }, [savedAt, dispatch, notify])
   const [settings, setSettings] = useState(false)
   const [editDay, setEditDay] = useState(false)
   const [openId, setOpenId] = useState<string | null>(null)
@@ -216,7 +217,7 @@ function Loaded({ context }: { context: TripContextValue }) {
               </header>
               {editDay && <DayHeader key={`head ${day.id}`} id={dayPanel} day={day} />}
               <StopList key={`list ${day.id}`} day={day} stops={stops} timed={timed} openId={openId} onOpen={setOpenId} badge={badge} />
-              <button type="button" className="btn main" disabled={!editable} onClick={() => setAdding(true)}>新增行程</button>
+              <button type="button" className="btn main" onClick={() => setAdding(true)}>新增行程</button>
               {adding && <StopForm dayId={day.id} onClose={() => setAdding(false)} onAdded={showDay} />}
             </section>
             {timed.some((t) => t.number !== null) && <RouteTile day={day} timed={timed} near={near} />}

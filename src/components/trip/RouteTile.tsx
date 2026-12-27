@@ -15,7 +15,7 @@ import { TrafficPanel } from './TrafficPanel'
 
 /** 今天路線：每一站在地圖上的實際位置 */
 export function RouteTile({ day, timed, near }: { day: Day; timed: Timed[]; near: Spot | null }) {
-  const { editable } = useTripContext()
+  const { connected } = useTripContext()
   const tile = useTurn<HTMLElement>(day.id, 80)
   const places = timed.filter((t) => t.number !== null)
   const stops = places.map((t) => t.stop)
@@ -43,7 +43,7 @@ export function RouteTile({ day, timed, near }: { day: Day; timed: Timed[]; near
       {lost.map((s) => (
         <div key={s.id} className="lost">
           <p>「{s.name}」還沒標位置</p>
-          <button type="button" className="btn" disabled={!editable} aria-label={`標出${s.name}的位置`} onClick={() => setPlacing(s)}>選位置</button>
+          <button type="button" className="btn" disabled={!connected} aria-label={`標出${s.name}的位置`} onClick={() => setPlacing(s)}>選位置</button>
         </div>
       ))}
       <div className="row tools">

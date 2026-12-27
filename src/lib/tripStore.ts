@@ -1,12 +1,13 @@
 import { type ApiErrorCode, codeOf } from './apiError'
 import type * as Api from './api'
 import { applyOp } from './ops'
+import { clearQueued, dropQueued, labelOf, loadQueued, lostText, type Queued, saveQueued, stamp } from './queue'
 import type { Op, Snapshot } from './types'
 
 export type TripStatus = 'loading' | 'live' | 'offline' | 'gone' | 'unavailable'
 
-/** saved：存到了；retry：沒送到，可以再試；rejected：伺服器不接受（例如地點已經被刪除） */
-export type SaveResult = 'saved' | 'retry' | 'rejected'
+/** saved：存到了；queued：記在這支手機裡，連上網路會自動送；retry：沒送到，可以再試；rejected：伺服器不接受（例如地點已經被刪除） */
+export type SaveResult = 'saved' | 'queued' | 'retry' | 'rejected'
 
 export type TripState = {
   /** 伺服器的行程，加上這支手機還沒確認的修改 */
@@ -17,6 +18,8 @@ export type TripState = {
   /** 正在看這趟旅程的成員 */
   online: string[]
   notice: string | null
+  /** 等著送出的修改。有網路時正在送的不算 */
+  waiting: Op[]
 }
 
 export type TripStore = {
@@ -34,7 +37,7 @@ export type TripStore = {
 export type TripStoreDeps = Pick<typeof Api, 'getTrip' | 'sendOp' | 'undoChange' | 'subscribeTrip'> & { storage: Storage }
 
 /** rev：伺服器確認後的版本號，還沒確認時為 null */
-type Pending = { id: string; op: Op; rev: number | null; done(result: SaveResult): void }
+type Pending = Queued & { rev: number | null; /** 要等網路 */ late: boolean; done(result: SaveResult): void }
 
 const RETRY_MS = [1000, 2000, 4000]
 /** 即時通知偶爾會漏，所以連上後補讀一次，平常每分鐘也讀一次 */
@@ -46,7 +49,7 @@ const READ_RETRY_MS = [300, 1500]
 /** 打開時等這麼久還讀不到，就說明現在看到的是存下來的行程 */
 const SLOW_START_MS = 5000
 
-const OFFLINE = '目前離線，連上網路後才能修改'
+const NEED_NET = '連上網路後才能復原'
 const NOT_SAVED = '剛才的修改沒有存到，請再試一次'
 const OP_FAILED: Partial<Record<ApiErrorCode, string>> = { gone: '這個地點剛才被家人刪除了', trip_changed: '家人剛才也改了日期，請再看一次' }
 /** 「剛才被刪除」對打包、想去清單的意思不一樣 */
@@ -92,7 +95,12 @@ export function createTripStore(tripId: string, deps: TripStoreDeps): TripStore 
   const listeners = new Set<() => void>()
   let base: Snapshot | null = null
   let pending: Pending[] = []
-  let state: TripState = { view: null, status: 'loading', savedAt: null, online: [], notice: null }
+  let state: TripState = { view: null, status: 'loading', savedAt: null, online: [], notice: null, waiting: [] }
+  let loaded = false
+  /** 剛送失敗，到這個時間之前不再送 */
+  let coolUntil = 0
+  /** 沒網路時改的，伺服器不接受的 */
+  let lost: string[] = []
 
   let running = false
   let reading = false
@@ -106,7 +114,7 @@ export function createTripStore(tripId: string, deps: TripStoreDeps): TripStore 
 
   function emit(patch: Partial<TripState> = {}) {
     const view = base && pending.reduce((s, p) => applyOp(s, p.op), base)
-    state = { ...state, ...patch, view }
+    state = { ...state, ...patch, view, waiting: pending.filter((p) => p.late && p.rev === null).map((p) => p.op) }
     listeners.forEach((fn) => fn())
   }
 
@@ -119,6 +127,23 @@ export function createTripStore(tripId: string, deps: TripStoreDeps): TripStore 
     } catch {
       // 快取壞掉就當作沒有
     }
+  }
+
+  function loadQueue() {
+    loaded = true
+    const saved = loadQueued(deps.storage, tripId).map((q): Pending => ({ ...q, rev: null, late: true, done: () => {} }))
+    if (!saved.length) return
+    pending = [...saved, ...pending]
+    emit()
+  }
+
+  /** 還沒送到的都改成等網路 */
+  function postpone() {
+    const waiting = pending.filter((p) => p.rev === null)
+    waiting.forEach((p) => {
+      p.late = true
+      p.done('queued')
+    })
   }
 
   function saveCache(savedAt: string) {
@@ -137,7 +162,7 @@ export function createTripStore(tripId: string, deps: TripStoreDeps): TripStore 
   function schedulePoll() {
     clearTimeout(pollTimer)
     if (!running || document.visibilityState === 'hidden' || state.status === 'gone') return
-    pollTimer = setTimeout(() => refresh(), state.status === 'live' ? POLL_MS : RECOVER_MS)
+    pollTimer = setTimeout(() => refresh(), state.status === 'live' && pending.every((p) => p.rev !== null) ? POLL_MS : RECOVER_MS)
   }
 
   const downStatus = () => (navigator.onLine ? 'unavailable' : 'offline')
@@ -175,6 +200,7 @@ export function createTripStore(tripId: string, deps: TripStoreDeps): TripStore 
         saveCache(savedAt)
         emit({ status: 'live', savedAt })
         connect()
+        void flush()
         if (!readAgain && base.trip.rev >= wantRev) break
       }
     } catch (e) {
@@ -182,6 +208,7 @@ export function createTripStore(tripId: string, deps: TripStoreDeps): TripStore 
       if (code === 'not_member') {
         base = null
         pending = []
+        clearQueued(deps.storage, tripId)
         deps.storage.removeItem(cacheKey)
         disconnect()
         emit({ status: 'gone', savedAt: null, online: [] })
@@ -224,44 +251,56 @@ export function createTripStore(tripId: string, deps: TripStoreDeps): TripStore 
     unsubscribe = null
   }
 
+  const canSend = () => navigator.onLine && (state.status === 'live' || state.status === 'loading')
+
   /** 依順序一次送一個 */
   async function flush() {
-    if (sending) return
+    if (sending || !canSend() || Date.now() < coolUntil) return
     sending = true
     for (let next = pending.find((p) => p.rev === null); next; next = pending.find((p) => p.rev === null)) {
-      const { id, op } = next
+      const { id, op, label } = next
       try {
         const rev = await withRetry(() => deps.sendOp(tripId, id, op))
+        dropQueued(deps.storage, tripId, id)
         pending = pending.map((p) => (p.id === id ? { ...p, rev } : p))
         next.done('saved')
         dropConfirmed()
+        if (next.late) emit()
         if (pending.some((p) => p.id === id)) void refresh(rev)
       } catch (e) {
         const code = codeOf(e)
-        // 連不上時，後面排隊的修改也送不出去，一起退回
-        const failed = pending.filter((p) => (code === 'network' ? p.rev === null : p.id === id))
-        pending = pending.filter((p) => !failed.includes(p))
-        emit({ notice: failText(op, code) })
-        failed.forEach((p) => p.done(code === 'network' ? 'retry' : 'rejected'))
+        if (code === 'network') {
+          // 後面排隊的也送不出去，全部留著，等一下再送
+          coolUntil = Date.now() + RECOVER_MS
+          postpone()
+          emit()
+          void refresh()
+          break
+        }
+        dropQueued(deps.storage, tripId, id)
+        pending = pending.filter((p) => p.id !== id)
+        if (next.late) lost.push(label)
+        emit(next.late ? {} : { notice: failText(op, code) })
+        next.done('rejected')
         void refresh()
+        if (code === 'not_member') break
       }
     }
     sending = false
-  }
-
-  function canEdit(): boolean {
-    if (!base || state.status === 'gone') return false
-    if (navigator.onLine && (state.status === 'live' || state.status === 'loading')) return true
-    emit({ notice: OFFLINE })
-    return false
+    if (lost.length && state.status !== 'gone') emit({ notice: lostText([...new Set(lost)]) })
+    lost = []
   }
 
   const onVisible = () => {
     if (document.visibilityState === 'visible') void refresh()
     else clearTimeout(pollTimer)
   }
-  const onOnline = () => void refresh()
+  const onOnline = () => {
+    coolUntil = 0
+    void refresh()
+  }
   const onOffline = () => {
+    postpone()
     if (state.status !== 'gone') emit({ status: 'offline', online: [] })
   }
 
@@ -270,6 +309,7 @@ export function createTripStore(tripId: string, deps: TripStoreDeps): TripStore 
       if (running) return
       running = true
       if (!base) loadCache()
+      if (!loaded) loadQueue()
       document.addEventListener('visibilitychange', onVisible)
       window.addEventListener('online', onOnline)
       window.addEventListener('offline', onOffline)
@@ -287,15 +327,23 @@ export function createTripStore(tripId: string, deps: TripStoreDeps): TripStore 
       disconnect()
     },
     dispatch(op) {
-      if (!canEdit()) return Promise.resolve('retry')
+      const { view } = state
+      if (!view || state.status === 'gone') return Promise.resolve('retry')
       return new Promise((done) => {
-        pending = [...pending, { id: crypto.randomUUID(), op, rev: null, done }]
+        const late = !canSend() || pending.some((p) => p.late && p.rev === null)
+        const item: Queued = { id: crypto.randomUUID(), op, at: stamp(), label: labelOf(op, view) }
+        saveQueued(deps.storage, tripId, item)
+        pending = [...pending, { ...item, rev: null, late, done }]
+        if (late) done('queued')
         emit()
         void flush()
       })
     },
     async undo(changeId, force = false) {
-      if (!canEdit()) return 'failed'
+      if (!canSend()) {
+        emit({ notice: NEED_NET })
+        return 'failed'
+      }
       const id = crypto.randomUUID()
       try {
         void refresh(await withRetry(() => deps.undoChange(tripId, changeId, id, force)))

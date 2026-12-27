@@ -23,7 +23,7 @@ export function Snap({ stop, size }: { stop: Stop; size: number }) {
 
 /** 大照片，以及加照片、換照片。出處統一寫在旅程設定的最下面 */
 export function PhotoBox({ stop }: { stop: Stop }) {
-  const { dispatch, editable } = useTripContext()
+  const { dispatch, connected } = useTripContext()
   const [picking, setPicking] = useState(false)
   const [broken, setBroken] = useState<string | null>(null)
   const { photo } = stop
@@ -36,8 +36,8 @@ export function PhotoBox({ stop }: { stop: Stop }) {
         </figure>
       )}
       <div className="row">
-        <button type="button" className="btn" disabled={!editable} onClick={() => setPicking(true)}>{photo ? '換照片' : '加照片'}</button>
-        {photo && <button type="button" className="btn" disabled={!editable} onClick={() => put(null)}>拿掉照片</button>}
+        <button type="button" className="btn" disabled={!connected} onClick={() => setPicking(true)}>{photo ? '換照片' : '加照片'}</button>
+        {photo && <button type="button" className="btn" onClick={() => put(null)}>拿掉照片</button>}
       </div>
       {picking && <PhotoPicker stop={stop} onClose={() => setPicking(false)} onPick={({ src, page, by }) => {
         void put({ src, page, by })

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { ApiError } from '@/lib/apiError'
 import { applyOp, dayStops } from '@/lib/ops'
+import { sendQueued } from '@/lib/queue'
 import { cachedTrips, createTripStore, type TripStore } from '@/lib/tripStore'
 import type { Op, Snapshot } from '@/lib/types'
 import { snapshot, stop } from './fixtures'
@@ -102,18 +103,21 @@ test('送出後斷線：用同一個 id 重試，成功後只有一筆', async (
   expect(store.getState().notice).toBeNull()
 })
 
-test('重試 3 次都失敗：退回並顯示通知', async () => {
+test('重試 3 次都失敗：留在畫面上等著送，恢復後依順序送出，編號不變', async () => {
   server.sendPlan = ['network', 'network', 'network', 'network']
   store.dispatch(add('n'))
-  store.dispatch({ t: 'stop.update', id: 'n', patch: { note: '跟著一起退回' } })
+  store.dispatch({ t: 'stop.update', id: 'n', patch: { note: '跟著一起等' } })
   await settle(6900)
-  expect(ids(store)).toEqual(['a', 'n'])
+  expect(store.getState().waiting).toEqual([])
   await settle(200)
-  expect(ids(store)).toEqual(['a'])
-  expect(server.sent).toHaveLength(4)
-  expect(store.getState().notice).toBe('剛才的修改沒有存到，請再試一次')
-  store.clearNotice()
+  expect(ids(store)).toEqual(['a', 'n'])
+  expect(store.getState().waiting.map((op) => op.t)).toEqual(['stop.add', 'stop.update'])
   expect(store.getState().notice).toBeNull()
+  await settle(10_000)
+  expect(server.sent.map((s) => s.op.t)).toEqual([...Array(5).fill('stop.add'), 'stop.update'])
+  expect(new Set(server.sent.map((s) => s.id)).size).toBe(2)
+  expect(store.getState().waiting).toEqual([])
+  expect(server.snap.stops.find((s) => s.id === 'n')!.note).toBe('跟著一起等')
 })
 
 test('伺服器說 gone：退回該操作，後面排隊的照送', async () => {
@@ -202,21 +206,111 @@ test('舊的讀取結果晚到，不會蓋掉較新的 rev', async () => {
   expect(ids(store)).toEqual(['a', 'n'])
 })
 
-test('離線啟動：顯示快取與存檔時間，dispatch 不改畫面', async () => {
-  store.stop()
+const goOffline = () => {
   onLine.mockReturnValue(false)
-  server.getPlan = [async () => Promise.reject(new ApiError('network'))]
+  window.dispatchEvent(new Event('offline'))
+}
+const goOnline = () => {
+  onLine.mockReturnValue(true)
+  window.dispatchEvent(new Event('online'))
+}
+const queued = () => Object.keys(localStorage).filter((k) => k.startsWith('queue:'))
+/** 關掉 APP 再打開 */
+const reopen = async () => {
+  store.stop()
   store = createTripStore('t', server.deps)
   store.start()
   await settle()
+}
+
+test('離線啟動：顯示快取與存檔時間，照樣可以改', async () => {
+  server.getPlan = [async () => Promise.reject(new ApiError('network'))]
+  goOffline()
+  await reopen()
   const s = store.getState()
   expect(s.status).toBe('offline')
   expect(Date.parse(s.savedAt!)).toBeLessThanOrEqual(Date.now())
-  store.dispatch(add('n'))
-  await settle()
-  expect(ids(store)).toEqual(['a'])
+  expect(await store.dispatch(add('n'))).toBe('queued')
+  expect(ids(store)).toEqual(['a', 'n'])
+  expect(store.getState().waiting).toHaveLength(1)
   expect(server.sent).toEqual([])
-  expect(store.getState().notice).toBe('目前離線，連上網路後才能修改')
+})
+
+test('離線時改的，關掉 APP 再打開還在；有網路就依順序送出並清掉', async () => {
+  goOffline()
+  server.getPlan = [async () => Promise.reject(new ApiError('network'))]
+  for (const id of ['n1', 'n2', 'n3']) void store.dispatch(add(id))
+  void store.dispatch({ t: 'stop.remove', id: 'n2' })
+  await reopen()
+  expect(ids(store)).toEqual(['a', 'n1', 'n3'])
+  expect(store.getState().waiting).toHaveLength(4)
+  goOnline()
+  await settle(100)
+  expect(server.sent.map(({ op }) => (op.t === 'stop.add' ? op.stop.id : op.t))).toEqual(['n1', 'n2', 'n3', 'stop.remove'])
+  expect(store.getState()).toMatchObject({ status: 'live', waiting: [] })
+  expect(queued()).toEqual([])
+})
+
+test('離線時改的，伺服器有幾項不接受：說明是哪幾項，其他的照存', async () => {
+  goOffline()
+  void store.dispatch({ t: 'stop.update', id: 'a', patch: { note: '改' } })
+  void store.dispatch(add('n'))
+  void store.dispatch({ t: 'stop.update', id: 'a', patch: { stayMin: 30 } })
+  server.sendPlan = ['gone', 'ok', 'gone']
+  goOnline()
+  await settle(100)
+  expect(ids(store)).toEqual(['a', 'n'])
+  expect(store.getState().notice).toBe('沒網路時改的「a」沒有存到，可能已經被家人刪除了')
+  expect(queued()).toEqual([])
+})
+
+test('有網路時改的不會寫成「等著送」', async () => {
+  const seen: number[] = []
+  store.subscribe(() => seen.push(store.getState().waiting.length))
+  void store.dispatch(add('n'))
+  await settle(100)
+  expect(Math.max(...seen)).toBe(0)
+  expect(queued()).toEqual([])
+})
+
+test('讀得到但一直送不出去：每 10 秒再試，不用等一分鐘', async () => {
+  server.sendPlan = Array(4).fill('network')
+  void store.dispatch(add('n'))
+  await settle(7100)
+  const before = server.sent.length
+  await settle(10_100)
+  expect(server.sent.length).toBeGreaterThan(before)
+})
+
+test('離線時不能復原別人的修改', async () => {
+  goOffline()
+  expect(await store.undo('c1')).toBe('failed')
+  expect(store.getState().notice).toBe('連上網路後才能復原')
+  expect(server.deps.undoChange).not.toHaveBeenCalled()
+})
+
+test('被移除後，等著送的也一起清掉', async () => {
+  goOffline()
+  void store.dispatch(add('n'))
+  expect(queued()).toHaveLength(1)
+  server.getPlan = [async () => Promise.reject(new ApiError('not_member'))]
+  goOnline()
+  await settle()
+  expect(queued()).toEqual([])
+})
+
+test('沒打開那趟旅程，首頁也會把等著送的送出去；送不出去的留著', async () => {
+  goOffline()
+  void store.dispatch(add('n1'))
+  void store.dispatch(add('n2'))
+  store.stop()
+  server.sendPlan = ['ok', 'network']
+  await sendQueued(localStorage, server.deps.sendOp)
+  expect(queued()).toHaveLength(1)
+  server.sendPlan = ['gone']
+  await sendQueued(localStorage, server.deps.sendOp)
+  expect(queued()).toEqual([])
+  expect(server.snap.stops.map((s) => s.id)).toEqual(['a', 'n1'])
 })
 
 test('用到一半斷線會標示離線，恢復後看到這段期間的修改', async () => {
@@ -355,9 +449,9 @@ test('dispatch 回報有沒有存到', async () => {
   server.sendPlan = ['network', 'network', 'network', 'network']
   const both = Promise.all([store.dispatch(note('3')), store.dispatch(note('4'))])
   await settle(7100)
-  expect(await both).toEqual(['retry', 'retry'])
+  expect(await both).toEqual(['queued', 'queued'])
   onLine.mockReturnValue(false)
-  expect(await store.dispatch(note('5'))).toBe('retry')
+  expect(await store.dispatch(note('5'))).toBe('queued')
 })
 
 test('改日期時家人先改過了：說明原因，不套用', async () => {
