@@ -1,0 +1,142 @@
+import type { Page } from '@playwright/test'
+import { readFileSync } from 'node:fs'
+import { addStops, card, expect, expectNoSideScroll, joinAs, makeTrip, openChanges, taiwan, test, toDays } from './helpers'
+
+const list = (p: Page) => p.getByRole('region', { name: '想去清單' })
+const wish = (p: Page, name: string) => list(p).getByRole('listitem', { name, exact: true })
+const names = (p: Page) => list(p).locator('li').evaluateAll((l) => l.map((e) => e.getAttribute('aria-label')))
+const all = (p: Page) => p.getByRole('button', { name: '整趟', exact: true })
+const days = (p: Page) => p.getByRole('region', { name: '每一天' })
+const boardText = (p: Page) => p.locator('.board').evaluate((el) => [...el.querySelectorAll('.t')].map((c) => c.textContent).join('').replace(/\s/g, ''))
+
+async function addWish(p: Page, name: string) {
+  await list(p).getByRole('button', { name: '加一個想去的地方' }).click()
+  const form = p.getByRole('dialog', { name: '加一個想去的地方' })
+  await form.getByLabel('名稱').fill(name)
+  await form.getByRole('button', { name: '下一步：選位置' }).click()
+  await p.getByRole('button', { name: '只加名稱' }).click()
+  await expect(wish(p, name)).toBeVisible()
+}
+async function addHotel(p: Page, name: string, nights: string) {
+  await p.getByRole('button', { name: '新增住宿' }).click()
+  const form = p.getByRole('dialog', { name: '新增住宿' })
+  await form.getByLabel('飯店名稱').fill(name)
+  await form.getByLabel('住幾晚').selectOption(nights)
+  await form.getByRole('button', { name: '下一步：選位置' }).click()
+  await p.getByRole('button', { name: '只加名稱' }).click()
+  await expect(card(p, name)).toBeVisible()
+}
+
+test('想去清單：全家一起加、按愛心，愛心多的在前；排進某一天就離開清單，刪掉又回來', async ({ phone }) => {
+  const [a, b] = [await phone({ width: 360 }), await phone()]
+  const { family } = await makeTrip(a, { whole: true })
+  await joinAs(b, family, '乙', true)
+  await expect(all(a)).toHaveAttribute('aria-current', 'page')
+  await expect(list(a)).toContainText('看到想去的地方先加進來')
+  await addWish(a, '安平古堡')
+  await addWish(a, '奇美博物館')
+  await expect.poll(() => names(b)).toEqual(['安平古堡', '奇美博物館'])
+
+  // 加的人已經算一顆愛心
+  const heart = (p: Page, name: string) => wish(p, name).getByRole('button', { name: /我也想去/ })
+  await expect(heart(a, '奇美博物館')).toHaveAttribute('aria-pressed', 'true')
+  await expect(heart(b, '奇美博物館')).toHaveAttribute('aria-pressed', 'false')
+  await heart(b, '奇美博物館').click()
+  await expect.poll(() => names(a)).toEqual(['奇美博物館', '安平古堡'])
+  await expect(heart(a, '奇美博物館')).toHaveAccessibleName('我也想去奇美博物館，2 個人想去')
+  await expect(wish(a, '奇美博物館').locator('.riders .sr')).toHaveText(['甲', '乙'])
+  await expectNoSideScroll(a)
+
+  await wish(a, '奇美博物館').getByRole('button', { name: '排進哪一天' }).click()
+  const pick = a.getByRole('dialog', { name: '「奇美博物館」排哪一天？' })
+  await expect(pick.getByRole('listitem')).toHaveCount(3)
+  await expect(pick).toContainText('那天還是空的')
+  await expectNoSideScroll(a)
+  await pick.getByRole('button', { name: /2\/11/ }).click()
+  await expect(a.getByText('「奇美博物館」排進第 2 天了')).toBeVisible()
+  await expect.poll(() => names(b)).toEqual(['安平古堡'])
+  await expect(days(b).getByRole('button', { name: /第 2 天/ })).toContainText('奇美博物館')
+
+  // 那一天刪掉後，回到清單
+  await days(b).getByRole('button', { name: /第 2 天/ }).click()
+  await card(b, '奇美博物館').getByRole('button', { name: /奇美博物館/ }).first().click()
+  await card(b, '奇美博物館').getByRole('button', { name: /刪除/ }).click()
+  await expect.poll(() => names(a)).toEqual(['奇美博物館', '安平古堡'])
+
+  // 不去了
+  await wish(a, '安平古堡').getByRole('button', { name: '排進哪一天' }).click()
+  await a.getByRole('button', { name: '不去了，從清單拿掉' }).click()
+  await a.getByRole('button', { name: '拿掉', exact: true }).click()
+  await expect.poll(() => names(a)).toEqual(['奇美博物館'])
+  // 清單的事不列在最近修改
+  await openChanges(a)
+  await expect(a.getByRole('region', { name: '最近修改' })).not.toContainText('安平古堡')
+})
+
+test('清單很長時先看三個；同一個地方不會加兩次；離線時不能按', async ({ phone }) => {
+  const a = await phone()
+  await makeTrip(a, { whole: true })
+  for (const n of ['一', '二', '三']) await addWish(a, n)
+  await addWish(a, '名稱非常非常非常非常非常長的地方，看看卡片會不會被撐破掉呢？')
+  await list(a).getByRole('button', { name: '只看前 3 個' }).click()
+  await expect(list(a).getByRole('listitem')).toHaveCount(3)
+  await list(a).getByRole('button', { name: '看全部 4 個' }).click()
+  await expect(list(a).getByRole('listitem')).toHaveCount(4)
+  await expectNoSideScroll(a)
+  await list(a).getByRole('button', { name: '加一個想去的地方' }).click()
+  await a.getByRole('dialog').getByLabel('名稱').fill('二')
+  await a.getByRole('dialog').getByRole('button', { name: '下一步：選位置' }).click()
+  await expect(a.getByText('「二」已經在清單裡了')).toBeVisible()
+  await a.context().setOffline(true)
+  await expect(list(a).getByRole('button', { name: /我也想去二/ })).toBeDisabled()
+  await expect(list(a).getByRole('button', { name: '加一個想去的地方' })).toBeDisabled()
+})
+
+test('整趟一頁：照住宿分段，缺什麼直接寫出來；換住宿那天可以直接加交通，點一天就到那天', async ({ phone }) => {
+  const a = await phone({ width: 360 })
+  const { tripUrl } = await makeTrip(a, { end: '2027-02-13' })
+  await addHotel(a, '南邊飯店', '1')
+  await a.getByRole('button', { name: /^第 2 天/ }).click()
+  await addHotel(a, '北邊飯店', '2')
+  await addStops(a, '安平古堡')
+  await all(a).click()
+  await expect.poll(() => boardText(a)).toBe('整趟行程還有3天是空的')
+  await expect(days(a).locator('.base')).toHaveCount(3)
+  await expect(days(a).locator('.base').nth(0)).toContainText('南邊飯店2/10 到 2/11，1 晚付款未確認')
+  await expect(days(a).locator('.base').nth(2)).toContainText('回家')
+  await expect(days(a).getByText('還沒排', { exact: true })).toHaveCount(3)
+  await expectNoSideScroll(a)
+
+  await expect(days(a)).toContainText('這天要換住宿，還沒排怎麼去')
+  await days(a).getByRole('button', { name: '加 2/11 的交通' }).click()
+  const form = a.getByRole('dialog', { name: '新增行程' })
+  await expect(form.getByRole('radio', { name: '交通' })).toBeChecked()
+  await form.getByRole('button', { name: '關閉' }).click()
+  await expect(form).toHaveCount(0)
+
+  await days(a).getByRole('button', { name: /第 2 天/ }).click()
+  await expect(a.getByRole('button', { name: /^第 2 天/ })).toHaveAttribute('aria-current', 'date')
+  await expect(card(a, '安平古堡')).toBeVisible()
+  // 還沒出發：重新打開先看整趟
+  await a.goto(tripUrl)
+  await expect(all(a)).toHaveAttribute('aria-current', 'page')
+  for (const width of [390, 1280]) {
+    await a.setViewportSize({ width, height: 900 })
+    await expectNoSideScroll(a)
+  }
+})
+
+test('旅行期間打開先看今天', async ({ phone }) => {
+  const a = await phone()
+  await makeTrip(a, { start: taiwan(-1), end: taiwan(1), whole: true })
+  await expect(a.getByRole('button', { name: /^第 2 天/ })).toHaveAttribute('aria-current', 'date')
+})
+
+test('下載備份：存成一個檔案，裡面有行程', async ({ phone }) => {
+  const a = await phone({ width: 1280, height: 900 })
+  await makeTrip(a, { name: '台南行' })
+  await addStops(a, '安平古堡')
+  await a.getByRole('button', { name: '旅程設定' }).click()
+  const [file] = await Promise.all([a.waitForEvent('download'), a.getByRole('button', { name: '下載備份' }).click()])
+  expect(readFileSync((await file.path())!, 'utf8')).toContain('安平古堡')
+})

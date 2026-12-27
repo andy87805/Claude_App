@@ -49,6 +49,13 @@ const SLOW_START_MS = 5000
 const OFFLINE = '目前離線，連上網路後才能修改'
 const NOT_SAVED = '剛才的修改沒有存到，請再試一次'
 const OP_FAILED: Partial<Record<ApiErrorCode, string>> = { gone: '這個地點剛才被家人刪除了', trip_changed: '家人剛才也改了日期，請再看一次' }
+/** 「剛才被刪除」對打包、想去清單的意思不一樣 */
+function failText(op: Op, code: ApiErrorCode): string {
+  if (op.t.startsWith('pack')) return NOT_SAVED
+  if (code === 'gone' && op.t === 'stop.add') return '家人剛才已經先排好了'
+  if (code === 'gone' && op.t.startsWith('wish')) return '這個地方剛才被拿掉了'
+  return OP_FAILED[code] ?? NOT_SAVED
+}
 const UNDO_FAILED: Partial<Record<ApiErrorCode, string>> = { gone: '這項修改已經沒辦法復原了', invalid_input: '這項修改已經沒辦法復原了' }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
@@ -234,7 +241,7 @@ export function createTripStore(tripId: string, deps: TripStoreDeps): TripStore 
         // 連不上時，後面排隊的修改也送不出去，一起退回
         const failed = pending.filter((p) => (code === 'network' ? p.rev === null : p.id === id))
         pending = pending.filter((p) => !failed.includes(p))
-        emit({ notice: (op.t.startsWith('pack') ? undefined : OP_FAILED[code]) ?? NOT_SAVED })
+        emit({ notice: failText(op, code) })
         failed.forEach((p) => p.done(code === 'network' ? 'retry' : 'rejected'))
         void refresh()
       }

@@ -1,4 +1,4 @@
-import { addStops, card, expect, expectNoSideScroll, joinAs, makeTrip, openCard, openDay, order, setLeg, test } from './helpers'
+import { addStops, card, expect, expectNoSideScroll, joinAs, makeTrip, openCard, openDay, order, setLeg, test, toDays } from './helpers'
 
 test('新增三站、填路段時間，抵達時間正確推算', async ({ phone }) => {
   const a = await phone()
@@ -13,6 +13,7 @@ test('新增三站、填路段時間，抵達時間正確推算', async ({ phone
   await card(a, '台南車站').getByLabel('停留').selectOption({ label: '30 分' })
   await expect(card(a, '安平古堡').getByTestId('arrive')).toHaveText('10:20')
   await a.reload()
+  await toDays(a)
   await expect(card(a, '安平古堡').getByTestId('arrive')).toHaveText('10:20')
   expect(await order(a)).toEqual(['台南車站', '安平古堡', '花園夜市'])
 })
@@ -33,6 +34,7 @@ test('拖曳把第三站移到第一', async ({ phone }) => {
   await expect.poll(() => order(a)).toEqual(['三', '一', '二'])
   await a.waitForTimeout(500)
   await a.reload()
+  await toDays(a)
   await expect.poll(() => order(a)).toEqual(['三', '一', '二'])
 })
 

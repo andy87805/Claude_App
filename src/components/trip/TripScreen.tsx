@@ -13,6 +13,7 @@ import { loadFamily } from '@/lib/home'
 import { calm } from '@/lib/motion'
 import { boardTime, localDate } from '@/lib/next'
 import { dayStops } from '@/lib/ops'
+import { overviewBoard } from '@/lib/overview'
 import { packBoard, packOf } from '@/lib/pack'
 import { schedule } from '@/lib/schedule'
 import { dateText } from '@/lib/text'
@@ -37,10 +38,14 @@ import { StatusBanner } from './StatusBanner'
 import { StayTile } from './StayTile'
 import { StopForm } from './StopForm'
 import { StopList } from './StopList'
+import { TripDays } from './TripDays'
 import { TripSettings } from './TripSettings'
 import { useBadge } from './useBadge'
 import { WeatherTile } from './WeatherTile'
 import { WhoTile } from './WhoTile'
+import { WishTile } from './WishTile'
+
+type Page = 'all' | 'day' | 'pack'
 
 const NOBODY: Member[] = []
 
@@ -52,7 +57,7 @@ function Gone({ onSignedIn }: { onSignedIn(): void }) {
   return (
     <main className="page">
       <h1>{family?.me ? '這趟旅程已經刪除' : '現在看不到這趟旅程'}</h1>
-      {!family?.me && (
+      {family?.me ? <p>30 天內，可以在首頁最下面的「最近刪除」救回來。</p> : (
         <>
           <SignIn people={family?.people} onDone={onSignedIn} />
           <section className="tile">
@@ -66,10 +71,10 @@ function Gone({ onSignedIn }: { onSignedIn(): void }) {
   )
 }
 
-/** 旅程期間打開時，先看今天 */
-function today({ startDate, endDate, tz }: Trip): string {
+/** 旅程期間的今天；還沒出發或已經回來就沒有 */
+function today({ startDate, endDate, tz }: Trip): string | null {
   const date = localDate(tz)
-  return date >= startDate && date <= endDate ? date : startDate
+  return date >= startDate && date <= endDate ? date : null
 }
 
 export function TripScreen({ tripId }: { tripId: string }) {
@@ -139,15 +144,16 @@ function Loaded({ context }: { context: TripContextValue }) {
   // 看板先顯示家人改了什麼，選日期後改回說明那一天
   const [readId, setReadId] = useState<string | null>(null)
   const headline = news && news.change.id !== readId ? news.change : null
-  const [packing, setPacking] = useState(false)
-  const turnTo = (pack: boolean) => {
-    setPacking(pack)
+  // 旅程期間打開先看今天，其他時候先看整趟
+  const [page, setPage] = useState<Page>(() => (today(view.trip) ? 'day' : 'all'))
+  const turnTo = (next: Page) => {
+    setPage(next)
     setReadId(news?.change.id ?? null)
-    if (pack !== packing) scrollTo(0, 0)
+    if (next !== page) scrollTo(0, 0)
   }
   const chooseDay = (id: string) => {
     setPicked(id)
-    turnTo(false)
+    turnTo('day')
   }
 
   /** 加到別天時，切過去看 */
@@ -175,7 +181,7 @@ function Loaded({ context }: { context: TripContextValue }) {
 
   return (
     <Backdrop tz={view.trip.tz}>
-      <main className={packing ? 'grid packing' : 'grid'}>
+      <main className={page === 'pack' ? 'grid packing' : page === 'all' ? 'grid whole' : 'grid'}>
         <header className="head">
           <Link className="round" href="/" aria-label="回到旅程列表"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" /></svg></Link>
           <h1>{view.trip.name}</h1>
@@ -183,12 +189,19 @@ function Loaded({ context }: { context: TripContextValue }) {
           <WhoTile />
           <Landmarks tz={view.trip.tz} />
         </header>
-        {packing
+        {page === 'pack'
           ? <FlipBoard title="打包行李" message={view.members.some((m) => m.id === view.me) ? packBoard(packOf(view, view.me)) : '看看大家的行李'} spoken="" />
-          : <FlipBoard title={day.title || day.city || view.trip.name}
-              message={headline ? shortNews(headline, view) : `第${dayIndex + 1}天${boardTime(day, timed, view.me)}`}
+          : <FlipBoard title={page === 'all' ? '整趟行程' : day.title || day.city || view.trip.name}
+              message={headline ? shortNews(headline, view) : page === 'all' ? overviewBoard(view) : `第${dayIndex + 1}天${boardTime(day, timed, view.me)}`}
               spoken={headline ? describe(headline, view) : ''} />}
-        {packing ? <PackPage rainy={weather.rainy} /> : (
+        {page === 'pack' && <PackPage rainy={weather.rainy} />}
+        {page === 'all' && (
+          <>
+            <WishTile />
+            <TripDays onPick={chooseDay} />
+          </>
+        )}
+        {page === 'day' && (
           <>
             <HeroTile day={day} timed={timed} sky={weather.info[day.id]!.day?.sky ?? 'sun'} />
             <WeatherTile info={weather.info[day.id]!} />
@@ -209,11 +222,15 @@ function Loaded({ context }: { context: TripContextValue }) {
             {timed.some((t) => t.number !== null) && <RouteTile day={day} timed={timed} near={near} />}
             <BookingTile onPick={(stop) => pick(stop.id, stop.dayId)} />
             <PassportTile onPick={(stop) => pick(stop.id, stop.dayId)} />
+          </>
+        )}
+        {page !== 'pack' && (
+          <>
             <RecentChanges />
             <TripSettings open={settings} onToggle={setSettings} />
           </>
         )}
-        <DayTabs days={view.days} current={packing ? null : day.id} onSelect={chooseDay} onPack={() => turnTo(true)} />
+        <DayTabs days={view.days} current={page === 'day' ? day.id : page} onSelect={chooseDay} onAll={() => turnTo('all')} onPack={() => turnTo('pack')} />
       </main>
     </Backdrop>
   )

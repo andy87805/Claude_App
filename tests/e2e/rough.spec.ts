@@ -2,7 +2,7 @@
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import type { Page } from '@playwright/test'
-import { addStops, card, expect, joinAs, makeTrip, openCard, order, setLeg, test } from './helpers'
+import { addStops, card, expect, joinAs, makeTrip, openCard, order, setLeg, test, toDays } from './helpers'
 
 const grip = (p: Page, name: string) => card(p, name).getByRole('button', { name: /移動/ })
 const remove = async (p: Page, name: string) => {
@@ -31,6 +31,7 @@ test('存不到時打的字還在，恢復後會送出', async ({ phone }) => {
   await expect(a.getByText('還沒存到，會再試一次')).toBeHidden()
   await a.waitForTimeout(500)
   await a.reload()
+  await toDays(a)
   await openCard(a, '安平古堡')
   await expect(note).toHaveValue('記得帶傘')
 })
@@ -43,6 +44,7 @@ test('剛打完字就關掉網頁，重新打開後字還在', async ({ phone })
   await openCard(a, '安平古堡')
   await card(a, '安平古堡').getByLabel('備註').pressSequentially('記得帶傘')
   await a.reload()
+  await toDays(a)
   await openCard(b, '安平古堡')
   await expect(card(b, '安平古堡').getByLabel('備註')).toHaveValue('記得帶傘')
 })
@@ -121,11 +123,13 @@ test('沒有網路時也能從頭打開看過的旅程', async ({ phone }) => {
   await a.context().setOffline(true)
   await a.goto('about:blank')
   await a.goto(tripUrl)
+  await toDays(a)
   await expect(card(a, '安平古堡')).toBeVisible()
   await expect(a.getByText(/離線中，現在看到的是/)).toBeVisible()
   expect(await a.evaluate(async () => (await fetch('/cat/body.webp')).status), '貓的圖也有存').toBe(200)
   await a.goto('/')
   await a.getByRole('link', { name: /測試旅程/ }).click()
+  await toDays(a)
   await expect(card(a, '安平古堡')).toBeVisible()
 })
 
@@ -143,6 +147,7 @@ test('登入憑證過期又連不上：先看得到存下來的行程，恢復�
   })
   await b.route(/54321/, (r) => r.abort())
   await b.goto(tripUrl)
+  await toDays(b)
   await expect(b.getByText(/現在看到的是.*存下來的行程/)).toBeVisible()
   await b.unroute(/54321/)
   await b.evaluate(() => window.dispatchEvent(new Event('online')))

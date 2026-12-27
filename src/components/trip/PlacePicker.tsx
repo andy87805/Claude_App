@@ -23,6 +23,8 @@ type Props = {
   start?: Pick<Spot, 'lat' | 'lon'> | null
   /** 在哪裡附近找 */
   near: Spot | null
+  /** 不知道在旅程的哪一段：near 只用來擺地圖，搜尋整個國家 */
+  wide?: boolean
   /** 前一站，用來寫每個結果離它多遠 */
   from?: Spot | null
   action: string
@@ -36,7 +38,7 @@ type Props = {
 const kmText = (km: number) => (km < 1 ? '不到 1 公里' : ` ${km < 10 ? km.toFixed(1) : Math.round(km)} 公里`)
 
 /** 選地點：一打開就用名稱搜尋，挑一個，或拖動地圖讓圖釘對準 */
-export function PlacePicker({ title, name, sticker, start, near, from, action, onPick, onSkip, onClose }: Props) {
+export function PlacePicker({ title, name, sticker, start, near, wide = false, from, action, onPick, onSkip, onClose }: Props) {
   const { view } = useTripContext()
   const box = useRef<HTMLDivElement>(null)
   const leaflet = useLeaflet(box, true)
@@ -86,7 +88,7 @@ export function PlacePicker({ title, name, sticker, start, near, from, action, o
     setChosen(null)
     setAimed(false)
     try {
-      const list = await searchPlaces(q, view.trip.tz, near, (part) => mine === turn.current && setHits(part))
+      const list = await searchPlaces(q, view.trip.tz, wide ? null : near, (part) => mine === turn.current && setHits(part))
       if (mine !== turn.current) return
       setHits(list)
       if (list.length === 0) setMiss('找不到。換個寫法，或直接拖動地圖對準位置。')

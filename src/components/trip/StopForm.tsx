@@ -21,6 +21,8 @@ const timeOf = (min: number | null) => (min === null ? '' : toTime(min % 1440))
 
 type Props = {
   dayId: string
+  /** 一開始選好的種類 */
+  start?: Kind
   /** 有給就是修改這一班航班 */
   flight?: Stop
   onClose(): void
@@ -28,10 +30,10 @@ type Props = {
 }
 
 /** 新增行程：先選種類，再填內容。地點多一步，在地圖上選是哪一個 */
-export function StopForm({ dayId, flight: old, onClose, onAdded }: Props) {
+export function StopForm({ dayId, start = 'place', flight: old, onClose, onAdded }: Props) {
   const { view, dispatch, avatars } = useTripContext()
   const addStop = useAddStop()
-  const [kind, setKind] = useState<Kind>(old ? 'flight' : 'place')
+  const [kind, setKind] = useState<Kind>(old ? 'flight' : start)
   const everyone = view.members.map((m) => m.id)
   const [f, setF] = useState({
     name: '', dayId, note: old?.note ?? '',

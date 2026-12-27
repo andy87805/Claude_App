@@ -16,10 +16,11 @@ export function applyOp(s: Snapshot, op: Op): Snapshot {
   })
 
   const packs = s.packs ?? []
+  const wishes = s.wishes ?? []
 
   switch (op.t) {
     case 'stop.add':
-      return s.stops.some((x) => x.id === op.stop.id) ? s : { ...s, stops: [...s.stops, { stamped: false, lat: null, lon: null, pinned: false, photo: null, kind: 'place', stay: null, flight: null, ...op.stop, ...op.at, deleted: false }] }
+      return s.stops.some((x) => x.id === op.stop.id) ? s : { ...s, ...(op.wish && { wishes: wishes.map((w) => (w.id === op.wish ? { ...w, stopId: op.stop.id } : w)) }), stops: [...s.stops, { stamped: false, lat: null, lon: null, pinned: false, photo: null, kind: 'place', stay: null, flight: null, ...op.stop, ...op.at, deleted: false }] }
     case 'stop.update': {
       if (!alive(op.id)) return s
       // 改了名字就是別的地方，位置要重新找
@@ -47,5 +48,11 @@ export function applyOp(s: Snapshot, op: Op): Snapshot {
       return { ...s, packs: packs.map((p) => (p.id === op.id ? { ...p, done: op.done } : p)) }
     case 'pack.remove':
       return { ...s, packs: packs.filter((p) => p.id !== op.id) }
+    case 'wish.add':
+      return wishes.some((w) => w.id === op.id) ? s : { ...s, wishes: [...wishes, { id: op.id, name: op.name, memberId: s.me, lat: null, lon: null, pinned: false, stopId: null, likes: [s.me], ...op.at }] }
+    case 'wish.like':
+      return { ...s, wishes: wishes.map((w) => (w.id === op.id ? { ...w, likes: [...w.likes.filter((m) => m !== s.me), ...(op.on ? [s.me] : [])] } : w)) }
+    case 'wish.remove':
+      return { ...s, wishes: wishes.filter((w) => w.id !== op.id) }
   }
 }

@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { addStops, expect, expectNoSideScroll, makeTrip, openDay, taiwan, test } from './helpers'
+import { addStops, expect, expectNoSideScroll, makeTrip, openDay, taiwan, test, toDays } from './helpers'
 
 const tile = (p: Page) => p.getByRole('region', { name: '天氣' })
 const hero = (p: Page) => p.locator('.hero')
@@ -60,6 +60,7 @@ for (const calm of [false, true]) {
 
     // 3 小時內重開不再查
     await a.reload()
+    await toDays(a)
     await expect(tile(a)).toContainText('27° / 21°')
     expect(asked).toHaveLength(1)
     expect(Object.fromEntries(asked[0]!.searchParams)).toMatchObject({ latitude: '22.99', longitude: '120.21', timezone: 'Asia/Taipei' })
@@ -92,6 +93,7 @@ test('查不到天氣時照樣能用；有舊資料就顯示並標時間', async
   await addStops(a, '安平古堡')
   await a.evaluate((time) => localStorage.setItem('weather:22.99,120.21', JSON.stringify({ at: new Date(Date.now() - 5 * 3600_000).toISOString(), days: [{ date: time, sky: 'cloud', high: 25, low: 19, rain: null }] })), taiwan(0))
   await a.reload()
+  await toDays(a)
   await expect(tile(a)).toContainText('25° / 19°')
   await expect(tile(a)).toContainText('更新')
   await expect(tile(a)).not.toContainText('降雨')

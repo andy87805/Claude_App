@@ -1,8 +1,8 @@
-import { type Family, familyHome, isSignedIn, myTrips, type TripSummary } from './api'
+import { type Family, familyHome, isSignedIn, myTrips, type Trashed, trashedTrips, type TripSummary } from './api'
 import { cachedTrips } from './tripStore'
 
 /** stale：現在連不上，內容是這支手機之前存的 */
-export type Home = { family: Family | null; trips: TripSummary[]; stale: boolean }
+export type Home = { family: Family | null; trips: TripSummary[]; trash: Trashed[]; stale: boolean }
 
 const KEY = 'family'
 
@@ -17,11 +17,11 @@ export async function loadFamily(): Promise<Family | null> {
 export async function loadHome(): Promise<Home> {
   try {
     const family = await loadFamily()
-    const trips = (await isSignedIn()) ? await myTrips() : []
+    const [trips, trash] = await Promise.all([(await isSignedIn()) ? myTrips() : [], family ? trashedTrips() : []])
     forget(trips)
-    return { family, trips, stale: false }
+    return { family, trips, trash, stale: false }
   } catch {
-    return { family: JSON.parse(localStorage.getItem(KEY) ?? 'null'), trips: cachedTrips(localStorage), stale: true }
+    return { family: JSON.parse(localStorage.getItem(KEY) ?? 'null'), trips: cachedTrips(localStorage), trash: [], stale: true }
   }
 }
 

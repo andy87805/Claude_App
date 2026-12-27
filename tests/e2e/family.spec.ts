@@ -1,5 +1,5 @@
 import { quote, makeFamily, sql } from '../db/sql'
-import { addStops, expect, expectNoSideScroll, joinAs, makeTrip, signIn, test } from './helpers'
+import { addStops, expect, expectNoSideScroll, joinAs, makeTrip, signIn, test, toDays } from './helpers'
 import { PNG } from './png'
 
 const crew = (p: import('@playwright/test').Page) => p.getByRole('list', { name: '成員' }).getByRole('listitem')
@@ -84,10 +84,12 @@ test('建立時取消勾選的人不在成員裡，但看得到也能改；設�
   await a.getByLabel('開始日期').fill('2027-02-10')
   await a.getByRole('button', { name: '建立旅程' }).click()
   await expect(crew(a)).toHaveText([/甲/, /丙/])
+  await toDays(a)
 
   await b.goto('/')
   await signIn(b, password, '乙')
   await b.getByRole('link', { name: /測試旅程/ }).click()
+  await toDays(b)
   await addStops(b, '安平古堡')
   await expect(a.getByRole('listitem', { name: '安平古堡', exact: true })).toBeVisible()
   await b.getByRole('button', { name: '打包', exact: true }).click()
@@ -127,6 +129,7 @@ test('換密碼並讓其他手機登出：開著的手機下次更新就要重�
   await b.getByRole('button', { name: '進入', exact: true }).click()
   await expect(b.getByRole('heading', { level: 1, name: '測試旅程' })).toBeVisible()
   await a.goto(tripUrl)
+  await toDays(a)
   await expect(a.getByRole('heading', { level: 1, name: '測試旅程' })).toBeVisible()
 })
 
@@ -140,6 +143,15 @@ test('任何家人都能刪除旅程，其他家人會看到已經刪除', async
   await b.waitForURL((u) => u.pathname === '/')
   await expect(b.getByText('還沒有旅程')).toBeVisible()
   await expect(a.getByRole('heading', { name: '這趟旅程已經刪除' })).toBeVisible()
+
+  // 30 天內，任何家人都可以在首頁救回來
+  await a.goto('/')
+  await a.getByText('最近刪除（1）').click()
+  await expect(a.getByText('還有 30 天可以救回')).toBeVisible()
+  await expectNoSideScroll(a)
+  await a.getByRole('button', { name: '救回「測試旅程」' }).click()
+  await expect(a.getByRole('link', { name: '測試旅程' })).toBeVisible()
+  await expect(a.getByText(/最近刪除/)).toHaveCount(0)
 })
 
 test('日期不對時說明原因，不會送出', async ({ phone }) => {

@@ -42,9 +42,16 @@ export async function signIn(page: Page, password: string, who: string) {
   await page.getByRole('list', { name: '家人' }).getByRole('button', { name: who, exact: true }).first().click()
 }
 
-/** 新的家庭，用畫面登入並建立一趟 2027-02-10 開始、預設三天的旅程，最後停在行程頁 */
-export async function makeTrip(page: Page, opts: { name?: string; me?: string; others?: string[]; start?: string; end?: string } = {}): Promise<Made> {
-  const { name = '測試旅程', me = '甲', others = ['乙', '丙'], start = '2027-02-10', end = '2027-02-12' } = opts
+/** 還沒出發的旅程打開時先看到「整趟」，切到第 1 天。旅行期間本來就停在今天，不動 */
+export async function toDays(page: Page) {
+  const rail = page.getByRole('navigation', { name: /選擇/ })
+  await expect(rail.locator('[aria-current]')).toBeVisible()
+  if (await rail.getByRole('button', { name: '整趟' }).getAttribute('aria-current')) await rail.getByRole('button', { name: /^第 1 天/ }).click()
+}
+
+/** 新的家庭，用畫面登入並建立一趟 2027-02-10 開始、預設三天的旅程，最後停在第 1 天；whole 則停在「整趟」 */
+export async function makeTrip(page: Page, opts: { name?: string; me?: string; others?: string[]; start?: string; end?: string; whole?: boolean } = {}): Promise<Made> {
+  const { name = '測試旅程', whole = false, me = '甲', others = ['乙', '丙'], start = '2027-02-10', end = '2027-02-12' } = opts
   const password = makeFamily([me, ...others])
   await page.goto('/new')
   await signIn(page, password, me)
@@ -54,14 +61,16 @@ export async function makeTrip(page: Page, opts: { name?: string; me?: string; o
   await page.getByRole('button', { name: '建立旅程' }).click()
   await page.waitForURL(/\/trip\?id=/)
   await expect(page.getByRole('heading', { level: 1, name })).toBeVisible()
+  if (!whole) await toDays(page)
   return { tripUrl: page.url(), family: { password, tripUrl: page.url() } }
 }
 
 /** 另一支手機：打開家人傳的旅程網址，輸入密碼、選自己 */
-export async function joinAs(page: Page, { password, tripUrl }: FamilyLogin, who: string) {
+export async function joinAs(page: Page, { password, tripUrl }: FamilyLogin, who: string, whole = false) {
   await page.goto(tripUrl)
   await signIn(page, password, who)
   await expect(page.getByRole('button', { name: '旅程設定' })).toBeVisible()
+  if (!whole) await toDays(page)
 }
 
 /** 家人在旅程設定裡產生客人連結 */
@@ -78,6 +87,7 @@ export async function visit(page: Page, invite: string, name: string) {
   await page.getByLabel('你的名字').fill(name)
   await page.getByRole('button', { name: '進入行程' }).click()
   await page.waitForURL(/\/trip\?id=/)
+  await toDays(page)
 }
 
 /** 等進場動畫播完，位置和大小才量得準 */

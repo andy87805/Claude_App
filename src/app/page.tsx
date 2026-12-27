@@ -8,8 +8,9 @@ import { PasteInvite } from '@/components/PasteInvite'
 import { Scene } from '@/components/Scene'
 import { SignIn } from '@/components/SignIn'
 import { TripTicket, whenOf } from '@/components/TripTicket'
-import { type Person, sendOp, type TripSummary } from '@/lib/api'
+import { type Person, restoreTrip, sendOp, type TripSummary } from '@/lib/api'
 import { type Home, loadHome } from '@/lib/home'
+import { errorText, rangeText } from '@/lib/text'
 import { usePeopleFaces } from '@/lib/useFaces'
 
 const NOBODY: Person[] = []
@@ -18,6 +19,32 @@ const NOBODY: Person[] = []
 function sorted(trips: TripSummary[], today: string) {
   const past = trips.filter((t) => whenOf(t, today) === 'past').reverse()
   return { past, coming: trips.filter((t) => !past.includes(t)) }
+}
+
+/** 刪除的旅程留 30 天 */
+function Trash({ trips, onRestored }: { trips: Home['trash']; onRestored(): void }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  async function restore(id: string) {
+    setBusy(true)
+    setError('')
+    await restoreTrip(id).then(onRestored, (e) => setError(errorText(e)))
+    setBusy(false)
+  }
+  return (
+    <details className="past">
+      <summary>最近刪除（{trips.length}）</summary>
+      <ul className="trash">
+        {trips.map((t) => (
+          <li key={t.id}>
+            <span><b>{t.name}</b><small>{rangeText(t.startDate, t.endDate)}</small><small>還有 {t.daysLeft} 天可以救回</small></span>
+            <button type="button" className="btn dark" aria-label={`救回「${t.name}」`} disabled={busy} onClick={() => restore(t.id)}>救回</button>
+          </li>
+        ))}
+      </ul>
+      {error && <p role="alert" className="note warn">{error}</p>}
+    </details>
+  )
 }
 
 export default function HomePage() {
@@ -92,6 +119,7 @@ export default function HomePage() {
         <h2>Android</h2>
         <p>用 Chrome 打開這個網頁，按右上角選單，再按「加到主畫面」。</p>
       </details>
+      {me && home!.trash.length > 0 && <Trash trips={home!.trash} onRestored={load} />}
       </div>
     </main>
   )

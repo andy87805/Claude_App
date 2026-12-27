@@ -239,16 +239,19 @@ fieldset.who-grid { margin: 0; padding: 0; border: 0; }
 
 /* 日期：手機固定在下方，寬螢幕在上方 */
 .days { position: fixed; left: 50%; bottom: var(--dock); translate: -50% 0; z-index: 9; max-width: calc(100vw - 24px); padding: 6px; border-radius: 32px; background: var(--ink); color: #fff; box-shadow: 0 8px 22px rgb(20 22 29 / .28); }
-.rail { --w: 84px; position: relative; display: flex; overflow-x: auto; border-radius: 26px; scrollbar-width: none; }
+.rail { --w: 84px; --e: 70px; position: relative; display: flex; overflow-x: auto; border-radius: 26px; scrollbar-width: none; }
 .rail button { position: relative; flex: none; display: grid; align-content: center; justify-items: center; width: var(--w); height: 52px; border-radius: 26px; line-height: 1.2; transition: color .25s; }
 .rail b { font-weight: 900; }
 .rail span { font-size: 13px; font-variant-numeric: tabular-nums; }
 .rail [aria-current] { color: var(--ink); }
 .rail :focus-visible { outline-color: #fff; outline-offset: -4px; }
-/* 天數多到要左右滑時，「打包」固定在右邊 */
-.rail .to-pack { position: sticky; right: 0; background: var(--ink); box-shadow: -6px 0 9px 3px var(--ink); }
-.rail .to-pack[aria-current] { background: none; box-shadow: none; }
-.puck { position: absolute; left: 0; top: 0; width: var(--w); height: 52px; border-radius: 26px; background: var(--ye); transform: translateX(calc(var(--i) * var(--w))); transition: transform .45s cubic-bezier(.3, 1.5, .5, 1); }
+/* 天數多到要左右滑時，「整趟」和「打包」固定在兩頭 */
+.rail .to-all, .rail .to-pack { position: sticky; z-index: 1; width: var(--e); background: var(--ink); }
+.rail .to-all { left: 0; box-shadow: 6px 0 9px 3px var(--ink); }
+.rail .to-pack { right: 0; box-shadow: -6px 0 9px 3px var(--ink); }
+.rail .to-all[aria-current], .rail .to-pack[aria-current] { background: none; box-shadow: none; }
+.puck { position: absolute; left: 0; top: 0; width: var(--w); height: 52px; border-radius: 26px; background: var(--ye); transform: translateX(calc(min(var(--i), 1) * var(--e) + max(var(--i) - 1, 0) * var(--w))); transition: transform .45s cubic-bezier(.3, 1.5, .5, 1), width .3s; }
+.puck.end { width: var(--e); }
 @media (max-width: 380px) { .rail { --w: 76px; } }
 
 @media (min-width: 960px) {
@@ -293,10 +296,82 @@ fieldset.who-grid { margin: 0; padding: 0; border: 0; }
       'board board board board bag bag bag bag items items items items'
       'faces faces faces faces bag bag bag bag items items items items';
   }
+  .grid.whole {
+    grid-template-rows: auto auto auto auto auto 1fr;
+    grid-template-areas:
+      'top top top top top top top top top top top top'
+      'board board board board board bases bases bases bases bases bases bases'
+      'wish wish wish wish wish bases bases bases bases bases bases bases'
+      'changes changes changes changes changes bases bases bases bases bases bases bases'
+      'setup setup setup setup setup bases bases bases bases bases bases bases'
+      '. . . . . bases bases bases bases bases bases bases';
+  }
+  .wish { grid-area: wish; }
+  .bases { grid-area: bases; }
   .luggage { grid-area: bag; }
   .faces { grid-area: faces; }
   .pack-list { grid-area: items; }
 }
+
+/* 想去清單 */
+.wish { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; background: var(--pk); }
+.wish > ul { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.wish > ul > li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; padding: 10px; border-radius: 18px; background: #fff; }
+.wish > ul > li b { display: block; font-weight: 900; line-height: 1.3; }
+.wish > ul > li small { display: block; color: var(--mut); font-size: 14px; }
+.heart { display: grid; justify-items: center; align-content: center; width: 52px; height: 52px; border-radius: 16px; background: #ffe6ee; font-size: 14px; font-weight: 900; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.heart svg { width: 24px; height: 24px; fill: #fff; stroke: var(--ink); stroke-width: 2.6; }
+.heart.on { background: #ffc9da; }
+.heart.on svg { fill: #f0386b; }
+.heart:disabled { cursor: default; }
+.wish .foot { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.wish .foot .riders { margin: 0; }
+.wish .foot .btn { flex: none; min-height: 44px; padding: 4px 16px; border-radius: 22px; background: var(--ye); font-size: 15px; }
+.wish > .btn { min-height: 52px; }
+
+/* 整趟：照住宿分段的每一天 */
+.bases { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.bases > div:has(> .move) { margin-top: -10px; }
+.base { padding: 14px 16px 6px; border-radius: 24px; background: var(--tile); }
+.base > header { display: flex; align-items: center; gap: 12px; margin: -14px -16px 0; padding: 12px 16px; background: #cfc8f7; }
+.base > header:first-child { border-radius: 24px 24px 0 0; }
+.base > header + header { margin-top: 0; padding-top: 0; }
+.base-name { flex: 1; min-width: 0; }
+.base > header b { display: block; font-weight: 900; line-height: 1.3; }
+.base > header small { display: block; font-size: 14px; font-weight: 700; color: #3f348c; }
+.base > header em { flex: none; padding: 2px 10px; border-radius: 12px; background: var(--ye); font-size: 13px; font-style: normal; font-weight: 700; }
+.base.home > header { background: var(--sk); }
+.base.none > header { background: #dcdfe7; }
+.base.home > header small, .base.none > header small { color: var(--ink); }
+.dayrow { display: grid; grid-template-columns: 66px minmax(0, 1fr) auto; align-items: center; gap: 10px; width: 100%; min-height: 64px; padding: 9px 0; text-align: left; }
+.dayrow + .dayrow { border-top: 1.5px solid #dfe2e9; }
+.date b { display: block; font-size: 19px; font-weight: 900; line-height: 1.2; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.date i { margin-left: 5px; font-size: 14px; font-style: normal; font-weight: 700; color: var(--mut); }
+.date small { display: block; font-size: 13px; font-weight: 700; color: var(--mut); white-space: nowrap; }
+.items { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; }
+.items > span:not(.void) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; font-weight: 700; line-height: 1.3; }
+.items strong { font-weight: 900; line-height: 1.3; }
+.items time { font-size: 14px; color: var(--mut); font-variant-numeric: tabular-nums; }
+.items small { font-size: 14px; color: var(--mut); }
+.void { justify-self: start; padding: 5px 14px; border: 2px dashed #a9afbe; border-radius: 17px; color: var(--mut); font-size: 15px; font-weight: 700; }
+.move { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 16px; padding: 8px 8px 8px 14px; background: #ffe3d6; font-size: 15px; font-weight: 700; line-height: 1.35; }
+.move .btn { flex: none; min-height: 44px; padding: 4px 14px; border-radius: 22px; font-size: 15px; }
+
+/* 排進哪一天 */
+.choose { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; gap: 8px; min-height: 0; padding: 3px; overflow-y: auto; }
+.choose button { display: grid; grid-template-columns: 66px minmax(0, 1fr) auto; align-items: center; gap: 12px; width: 100%; min-height: 62px; padding: 8px 14px; border-radius: 16px; background: var(--tile); text-align: left; }
+.choose b { display: block; overflow: hidden; font-weight: 900; line-height: 1.3; white-space: nowrap; text-overflow: ellipsis; }
+.choose small { display: block; font-size: 14px; color: var(--mut); }
+.choose strong { font-size: 15px; font-weight: 900; white-space: nowrap; }
+.choose .best { background: var(--ye); }
+.choose .best small, .choose .best i { color: var(--ink); }
+
+/* 最近刪除 */
+.trash { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.trash li { display: flex; align-items: center; gap: 12px; padding: 12px 12px 12px 18px; border-radius: 16px; background: var(--tile); }
+.trash span { flex: 1; min-width: 0; }
+.trash b { display: block; font-weight: 900; line-height: 1.3; }
+.trash small { display: block; color: var(--mut); font-size: 14px; }
 
 .day-head { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 14px; border-radius: 18px; background: var(--sk); }
 .day-head .wide { grid-column: 1 / -1; }

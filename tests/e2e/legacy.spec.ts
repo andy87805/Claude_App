@@ -1,4 +1,4 @@
-import { addStops, expect, makeTrip, test } from './helpers'
+import { addStops, expect, makeTrip, test, toDays } from './helpers'
 
 test('更新前存在手機裡的行程，沒有打包和蓋章的欄位，離線打開也不會壞', async ({ phone }) => {
   const a = await phone()
@@ -6,6 +6,7 @@ test('更新前存在手機裡的行程，沒有打包和蓋章的欄位，離�
   await addStops(a, '安平古堡')
   await a.waitForTimeout(800)
   await a.reload()
+  await toDays(a)
   await expect(a.locator('.hero').getByTestId('next')).toHaveText('安平古堡')
   await a.waitForFunction(() => navigator.serviceWorker.ready.then(() => true))
   await a.route(/\/rest\/v1\//, (r) => r.abort())
@@ -17,6 +18,7 @@ test('更新前存在手機裡的行程，沒有打包和蓋章的欄位，離�
     localStorage.setItem(key, JSON.stringify(saved))
   })
   await a.reload()
+  await toDays(a)
   await expect(a.locator('.hero').getByTestId('next')).toHaveText('安平古堡')
   await expect(a.getByText('0 / 1')).toBeVisible()
   await a.getByRole('button', { name: '打包', exact: true }).click()

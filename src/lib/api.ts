@@ -5,6 +5,8 @@ import type { PageAnswer } from './photos'
 import type { At, Op, Photo, Snapshot } from './types'
 
 export type TripSummary = { id: string; name: string; startDate: string; endDate: string }
+/** 最近刪除的旅程；daysLeft 天內還能救回 */
+export type Trashed = TripSummary & { daysLeft: number }
 /** guests 是以前用這條連結加入過的客人 */
 export type InviteInfo = {
   tripId: string
@@ -93,6 +95,8 @@ export const createTrip = (t: { name: string; start: string; end: string; tz: st
 export const getTrip = (tripId: string) => call<Snapshot>('get_trip', { p_trip: tripId })
 export const myTrips = () => call<TripSummary[]>('my_trips')
 export const deleteTrip = (tripId: string) => call<void>('delete_trip', { p_trip: tripId })
+export const trashedTrips = () => call<Trashed[]>('trashed_trips')
+export const restoreTrip = (tripId: string) => call<void>('restore_trip', { p_trip: tripId })
 export const setGoing = (tripId: string, memberId: string, going: boolean) =>
   call<void>('set_going', { p_trip: tripId, p_member: memberId, p_going: going })
 

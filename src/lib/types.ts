@@ -46,6 +46,9 @@ export type Leg = { fromStop: string; toStop: string; mode: Mode; minutes: numbe
 /** face 是大頭貼的編號：家人在每趟旅程都是同一個，客人只屬於一趟 */
 export type Member = { id: string; name: string; guest: boolean; face: string; seq: number; avatarRev: number }
 
+/** 想去的地方。stopId 是排進行程後的地點，那個地點被刪掉就算還沒排。likes 是按愛心的成員，先按的在前 */
+export type Wish = { id: string; name: string; memberId: string; lat: number | null; lon: number | null; pinned: boolean; stopId: string | null; likes: string[] }
+
 /** 打包清單的一樣東西 */
 export type PackItem = { id: string; memberId: string; name: string; done: boolean }
 
@@ -57,8 +60,8 @@ export type Keep = 'order' | 'dates'
 
 /** 行程的修改，會列在「最近修改」 */
 export type TripOp =
-  /** at 是加入時就選好的位置 */
-  | { t: 'stop.add'; stop: Omit<Stop, 'deleted' | 'lat' | 'lon' | 'pinned' | 'photo'>; at?: At }
+  /** at 是加入時就選好的位置；wish 是從想去清單的哪一個排進來的 */
+  | { t: 'stop.add'; stop: Omit<Stop, 'deleted' | 'lat' | 'lon' | 'pinned' | 'photo'>; at?: At; wish?: string }
   | { t: 'stop.update'; id: string; patch: StopPatch }
   | { t: 'stop.move'; id: string; dayId: string; rank: string }
   | { t: 'stop.remove'; id: string }
@@ -74,10 +77,16 @@ export type PackOp =
   | { t: 'pack.set'; id: string; done: boolean }
   | { t: 'pack.remove'; id: string }
 
+/** 想去清單的修改，不列在「最近修改」。加的人自動按愛心；只有加的人和家人能拿掉 */
+export type WishOp =
+  | { t: 'wish.add'; id: string; name: string; at?: At }
+  | { t: 'wish.like'; id: string; on: boolean }
+  | { t: 'wish.remove'; id: string }
+
 /** 地圖上的位置。pinned：自己對準的，或同名的有好幾個，Google 地圖要用座標打開才不會跑錯 */
 export type At = { lat: number; lon: number; pinned: boolean }
 
-export type Op = TripOp | PackOp
+export type Op = TripOp | PackOp | WishOp
 
 export type Change = {
   id: string
@@ -110,6 +119,8 @@ export type Snapshot = {
   family?: boolean
   /** 依加入順序。舊版存在手機裡的行程沒有這一欄 */
   packs?: PackItem[]
+  /** 依加入順序，排好的也在裡面。舊版存在手機裡的行程沒有這一欄 */
+  wishes?: Wish[]
   /** 新到舊，最多 50 筆 */
   changes: Change[]
 }

@@ -8,6 +8,7 @@ import { PicturePicker } from '@/components/PicturePicker'
 import { ShareLink } from '@/components/ShareLink'
 import { deleteTrip, getInvite, removeGuest, rotateInvite, saveGuest, setGoing } from '@/lib/api'
 import { codeOf } from '@/lib/apiError'
+import { saveBackup } from '@/lib/backup'
 import { calm } from '@/lib/motion'
 import { errorText } from '@/lib/text'
 import type { SaveResult } from '@/lib/tripStore'
@@ -128,7 +129,7 @@ function Panel() {
             )}
             <button type="button" className="btn" disabled={locked} onClick={() => setAsk({
               title: `刪除「${tripName}」？`, action: '刪除旅程',
-              body: <p>全家和朋友都會看不到這趟行程，而且沒辦法救回來。</p>,
+              body: <p>全家和朋友都會看不到這趟行程。30 天內，家人可以在首頁最下面的「最近刪除」救回來。</p>,
               run: async () => {
                 await deleteTrip(tripId)
                 router.replace('/')
@@ -143,6 +144,10 @@ function Panel() {
           <p className="note">邀請朋友和刪除旅程由家人管理。</p>
         </>
       )}
+
+      <h3>自己存一份</h3>
+      <p className="note">存成一個檔案，沒有網路、不開 app 也能看。裡面有訂位代號，傳給別人前先想一下。</p>
+      <button type="button" className="btn" onClick={() => void saveBackup(view)}>下載備份</button>
 
       {ask && (
         <ConfirmDialog title={ask.title} action={ask.action} onClose={() => setAsk(null)} onConfirm={() => run(ask.run)}>{ask.body}</ConfirmDialog>
