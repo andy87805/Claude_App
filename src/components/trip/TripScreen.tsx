@@ -29,6 +29,7 @@ import { TripContext, type TripContextValue } from './context'
 import { DayHeader } from './DayHeader'
 import { DayTabs } from './DayTabs'
 import { HeroTile } from './HeroTile'
+import { MoneyTile } from './MoneyTile'
 import { PackPage } from './PackPage'
 import { Backdrop, Landmarks } from './Backdrop'
 import { PassportTile } from './PassportTile'
@@ -86,7 +87,7 @@ export function TripScreen({ tripId }: { tripId: string }) {
 function Visit({ tripId, onSignedIn }: { tripId: string; onSignedIn(): void }) {
   const trip = useTrip(tripId)
   const { view } = trip
-  const people = useMemo(() => (view ? [...view.members, ...(view.away ?? [])] : NOBODY), [view])
+  const people = useMemo(() => (view ? [...view.members, ...(view.away ?? []), ...(view.others ?? [])] : NOBODY), [view])
   const faces = useFaces(people)
   const connected = trip.status === 'live' || trip.status === 'loading'
   const context = useMemo<TripContextValue | null>(() => {
@@ -198,6 +199,7 @@ function Loaded({ context }: { context: TripContextValue }) {
         {page === 'pack' && <PackPage rainy={weather.rainy} />}
         {page === 'all' && (
           <>
+            <MoneyTile />
             <WishTile />
             <TripDays onPick={chooseDay} />
           </>

@@ -74,8 +74,9 @@ export function labelOf(op: Op, s: Snapshot): string {
       case 'day.update': return `第 ${s.days.findIndex((d) => d.id === op.id) + 1} 天的設定`
       case 'leg.set': return `到${stop(op.toStop) ?? '下一站'}的交通`
       case 'trip.update': return '旅程設定'
-      case 'pack.add': case 'wish.add': return op.name
+      case 'pack.add': case 'wish.add': case 'cost.add': case 'cost.edit': return op.name
       case 'pack.set': case 'pack.remove': return s.packs?.find((p) => p.id === op.id)?.name
+      case 'cost.remove': return s.costs?.find((c) => c.id === op.id)?.name
       case 'wish.like': case 'wish.remove': return s.wishes?.find((w) => w.id === op.id)?.name
     }
   }

@@ -49,6 +49,14 @@ export type Member = { id: string; name: string; guest: boolean; face: string; s
 /** 想去的地方。stopId 是排進行程後的地點，那個地點被刪掉就算還沒排。likes 是按愛心的成員，先按的在前 */
 export type Wish = { id: string; name: string; memberId: string; lat: number | null; lon: number | null; pinned: boolean; stopId: string | null; likes: string[] }
 
+export type Currency = 'TWD' | 'JPY' | 'KRW' | 'HKD' | 'CNY' | 'SGD' | 'MYR' | 'THB' | 'VND' | 'AUD' | 'GBP' | 'EUR' | 'USD'
+
+/**
+ * 一筆帳。rate 是記的時候 1 單位等於幾元台幣；payer 先付，split 的人平分；date 是 null 表示出發前。
+ * repay 是還錢：payer 給 split 的那一個人。memberId 是誰記的
+ */
+export type Cost = { id: string; name: string; amount: number; currency: Currency; rate: number; payer: string; split: string[]; date: string | null; repay: boolean; memberId: string }
+
 /** 打包清單的一樣東西 */
 export type PackItem = { id: string; memberId: string; name: string; done: boolean }
 
@@ -83,10 +91,16 @@ export type WishOp =
   | { t: 'wish.like'; id: string; on: boolean }
   | { t: 'wish.remove'; id: string }
 
+/** 帳目的修改，不列在「最近修改」。改和刪只有記的人和家人可以 */
+export type CostOp =
+  | ({ t: 'cost.add' } & Omit<Cost, 'memberId'>)
+  | ({ t: 'cost.edit' } & Omit<Cost, 'memberId'>)
+  | { t: 'cost.remove'; id: string }
+
 /** 地圖上的位置。pinned：自己對準的，或同名的有好幾個，Google 地圖要用座標打開才不會跑錯 */
 export type At = { lat: number; lon: number; pinned: boolean }
 
-export type Op = TripOp | PackOp | WishOp
+export type Op = TripOp | PackOp | WishOp | CostOp
 
 export type Change = {
   id: string
@@ -121,6 +135,10 @@ export type Snapshot = {
   packs?: PackItem[]
   /** 依加入順序，排好的也在裡面。舊版存在手機裡的行程沒有這一欄 */
   wishes?: Wish[]
+  /** 依記的順序。舊版存在手機裡的行程沒有這兩欄 */
+  costs?: Cost[]
+  /** 帳上有、但不在 members 和 away 裡的人，只用來顯示名字 */
+  others?: Member[]
   /** 新到舊，最多 50 筆 */
   changes: Change[]
 }

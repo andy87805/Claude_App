@@ -17,6 +17,7 @@ export function applyOp(s: Snapshot, op: Op): Snapshot {
 
   const packs = s.packs ?? []
   const wishes = s.wishes ?? []
+  const costs = s.costs ?? []
 
   switch (op.t) {
     case 'stop.add':
@@ -54,5 +55,15 @@ export function applyOp(s: Snapshot, op: Op): Snapshot {
       return { ...s, wishes: wishes.map((w) => (w.id === op.id ? { ...w, likes: [...w.likes.filter((m) => m !== s.me), ...(op.on ? [s.me] : [])] } : w)) }
     case 'wish.remove':
       return { ...s, wishes: wishes.filter((w) => w.id !== op.id) }
+    case 'cost.add': {
+      const { t: _, ...cost } = op
+      return costs.some((c) => c.id === op.id) ? s : { ...s, costs: [...costs, { ...cost, memberId: s.me }] }
+    }
+    case 'cost.edit': {
+      const { t: _, ...cost } = op
+      return { ...s, costs: costs.map((c) => (c.id === op.id ? { ...c, ...cost } : c)) }
+    }
+    case 'cost.remove':
+      return { ...s, costs: costs.filter((c) => c.id !== op.id) }
   }
 }

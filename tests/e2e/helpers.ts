@@ -18,6 +18,8 @@ export const test = base.extend<{ phone: Phone }>({
       await context.route(/openstreetmap\.org/, (r) => r.abort())
       // 不連真的照片來源；要測照片的自己再攔截一次
       await context.route(/wikipedia\.org|wikimedia\.org|taiwanstay\.net\.tw/, (r) => r.abort())
+      // 不連真的匯率服務；要測匯率的自己再攔截一次
+      await context.route(/open\.er-api\.com/, (r) => r.abort())
       const page = await context.newPage()
       page.on('pageerror', (e) => errors.push(e.message))
       page.on('dialog', (d) => errors.push(`跳出對話框：${d.message()}`) && void d.dismiss())

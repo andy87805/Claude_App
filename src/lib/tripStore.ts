@@ -57,6 +57,7 @@ function failText(op: Op, code: ApiErrorCode): string {
   if (op.t.startsWith('pack')) return NOT_SAVED
   if (code === 'gone' && op.t === 'stop.add') return '家人剛才已經先排好了'
   if (code === 'gone' && op.t.startsWith('wish')) return '這個地方剛才被拿掉了'
+  if (code === 'gone' && op.t.startsWith('cost')) return '這筆帳剛才被刪掉了'
   return OP_FAILED[code] ?? NOT_SAVED
 }
 const UNDO_FAILED: Partial<Record<ApiErrorCode, string>> = { gone: '這項修改已經沒辦法復原了', invalid_input: '這項修改已經沒辦法復原了' }

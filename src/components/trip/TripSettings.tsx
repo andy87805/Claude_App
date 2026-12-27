@@ -35,8 +35,8 @@ export function TripSettings({ open, onToggle }: { open: boolean; onToggle(open:
         <div className="stack" id={panel}>
           <Panel />
           <button type="button" className="btn" onClick={close}>收起設定</button>
-          {/* 天氣和照片的授權都要求寫出來源，所以集中放在這裡一行 */}
-          <p className="credits">資料來源：<a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a>、<a href="https://commons.wikimedia.org/" target="_blank" rel="noopener noreferrer">維基共享資源</a>、訂房網站</p>
+          {/* 天氣、照片、匯率的授權都要求寫出來源，所以集中放在這裡一行 */}
+          <p className="credits">資料來源：<a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a>、<a href="https://commons.wikimedia.org/" target="_blank" rel="noopener noreferrer">維基共享資源</a>、<a href="https://www.exchangerate-api.com" target="_blank" rel="noopener noreferrer">Rates By Exchange Rate API</a>、訂房網站</p>
         </div>
       )}
     </section>
