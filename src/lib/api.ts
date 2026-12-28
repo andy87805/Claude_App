@@ -2,6 +2,7 @@ import { createClient, type RealtimeChannel, type SupabaseClient } from '@supaba
 import { toApiError } from './apiError'
 import type { TrafficAnswer } from './traffic'
 import type { PageAnswer } from './photos'
+import type { ReadAnswer } from './reading'
 import type { At, Op, Photo, Snapshot } from './types'
 
 /** tz、place、country 用來決定國旗 */
@@ -164,6 +165,21 @@ export async function askTraffic(tripId: string, dayId: string): Promise<Traffic
       body: JSON.stringify({ tripId, dayId }),
     })
     return (await res.json()) as TrafficAnswer
+  } catch {
+    return { ok: false, why: 'failed' }
+  }
+}
+
+/** 從訂位文字或照片讀出航班和住宿。由我們的伺服器去問 AI，金鑰才不會外流 */
+export async function askReading(tripId: string, text: string, images: string[]): Promise<ReadAnswer> {
+  try {
+    const { data } = await supabase().auth.getSession()
+    const res = await fetch('/api/read', {
+      method: 'POST', signal: AbortSignal.timeout(65_000),
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${data.session?.access_token}` },
+      body: JSON.stringify({ tripId, text, images }),
+    })
+    return (await res.json()) as ReadAnswer
   } catch {
     return { ok: false, why: 'failed' }
   }

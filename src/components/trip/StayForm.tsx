@@ -2,28 +2,43 @@ import { type FormEvent, useId, useState } from 'react'
 import { Sheet } from '@/components/Sheet'
 import { isComposingKey } from '@/lib/ime'
 import { rankAt } from '@/lib/rank'
+import type { ReadStay } from '@/lib/reading'
 import { MEALS, nightChoices, plusDays, shortDate } from '@/lib/stays'
 import { dayLabel, toMinutes, toTime } from '@/lib/text'
 import type { At, Meals, Stay, Stop, StopPatch } from '@/lib/types'
 import { useNear } from '@/lib/useNear'
 import { useTripContext } from './context'
 import { PlacePicker } from './PlacePicker'
+import { ReadSheet } from './ReadSheet'
 import { useAddStop } from './useAddStop'
 
 const SITES = ['Booking.com', 'Trip.com', 'Agoda', '樂天旅遊', '飯店官網']
 const timeOf = (min: number | null | undefined) => (min == null ? '' : toTime(min))
 
+type Props = {
+  dayId: string
+  stop?: Stop
+  /** 從訂位文字或照片讀出來的，先填好；hint 是日期旁邊的提醒 */
+  draft?: ReadStay
+  hint?: string
+  onClose(): void
+  onAdded?(dayId: string): void
+}
+
 /** 新增或修改住宿。只填一次，入住到退房的每一天都會出現 */
-export function StayForm({ dayId, stop: old, onClose, onAdded }: { dayId: string; stop?: Stop; onClose(): void; onAdded?(dayId: string): void }) {
+export function StayForm({ dayId, stop: old, draft, hint, onClose, onAdded }: Props) {
   const { view, dispatch } = useTripContext()
   const addStop = useAddStop()
   const sites = useId()
+  const paid = old?.stay ? old.stay.paid : draft?.paid
   const [f, setF] = useState({
-    name: old?.name ?? '', alt: old?.stay?.alt ?? '', dayId, nights: old?.stay?.nights ?? 1, inTime: timeOf(old?.fixedMin), outTime: timeOf(old?.stay?.outMin),
-    meals: old?.stay?.meals ?? '', paid: old?.stay?.paid == null ? '' : String(old.stay.paid), site: old?.stay?.site ?? '', booker: old?.stay?.booker ?? '', note: old?.note ?? '',
+    name: old?.name ?? draft?.name ?? '', alt: old?.stay?.alt ?? draft?.alt ?? '', dayId, nights: old?.stay?.nights ?? draft?.nights ?? 1,
+    inTime: timeOf(old ? old.fixedMin : draft?.start), outTime: timeOf(old ? old.stay?.outMin : draft?.end),
+    meals: (old ? old.stay?.meals : draft?.meals) ?? '', paid: paid == null ? '' : String(paid), site: old?.stay?.site ?? draft?.site ?? '', booker: old?.stay?.booker ?? '', note: old?.note ?? draft?.note ?? '',
   })
   const set = (patch: Partial<typeof f>) => setF({ ...f, ...patch })
   const [picking, setPicking] = useState(false)
+  const [reading, setReading] = useState(false)
   const near = useNear(f.dayId, view.stops.filter((s) => s.dayId === f.dayId && !s.deleted)) ?? null
   const name = f.name.trim()
   const date = view.days.find((d) => d.id === f.dayId)!.date
@@ -59,11 +74,14 @@ export function StayForm({ dayId, stop: old, onClose, onAdded }: { dayId: string
     </label>
   )
 
+  if (reading) return <ReadSheet dayId={dayId} onClose={onClose} onAdded={onAdded} />
   return (
     <Sheet title={old ? '修改住宿' : '新增住宿'} onClose={onClose}>
       <form className="stack" onSubmit={submit}>
-        {text('name', '飯店名稱', { maxLength: 40, required: true, autoFocus: !old, placeholder: '例如：上野東誠飯店' })}
+        {!old && !draft && view.family && <button type="button" className="btn" onClick={() => setReading(true)}>貼上或拍照，自動填</button>}
+        {text('name', '飯店名稱', { maxLength: 40, required: true, autoFocus: !old && !draft, placeholder: '例如：上野東誠飯店' })}
         {text('alt', '當地名稱（選填）', { maxLength: 60, placeholder: '日文或英文，給司機看、查地圖更準' })}
+        {hint && <p className="note warn">{hint}</p>}
         <div className="pair">
           <label className="field">
             <span>入住日期</span>

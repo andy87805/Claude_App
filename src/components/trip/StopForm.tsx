@@ -5,6 +5,7 @@ import { isComposingKey } from '@/lib/ime'
 import { KINDS, slotFor } from '@/lib/kinds'
 import { dayStops } from '@/lib/ops'
 import { rankAt } from '@/lib/rank'
+import type { ReadFlight } from '@/lib/reading'
 import { schedule } from '@/lib/schedule'
 import { guessSticker } from '@/lib/stickers'
 import { dayLabel, toMinutes, toTime } from '@/lib/text'
@@ -12,6 +13,7 @@ import type { At, Kind, Stop, StopPatch } from '@/lib/types'
 import { spotOf, useNear } from '@/lib/useNear'
 import { useTripContext } from './context'
 import { PlacePicker } from './PlacePicker'
+import { ReadSheet } from './ReadSheet'
 import { useAddStop } from './useAddStop'
 
 const MEMO: Kind[] = ['ticket', 'todo', 'memo']
@@ -25,24 +27,28 @@ type Props = {
   start?: Kind
   /** 有給就是修改這一班航班 */
   flight?: Stop
+  /** 從訂位文字或照片讀出來的，先填好；hint 是日期旁邊的提醒 */
+  draft?: ReadFlight
+  hint?: string
   onClose(): void
   onAdded?(dayId: string): void
 }
 
 /** 新增行程：先選種類，再填內容。地點多一步，在地圖上選是哪一個 */
-export function StopForm({ dayId, start = 'place', flight: old, onClose, onAdded }: Props) {
+export function StopForm({ dayId, start = 'place', flight: old, draft, hint, onClose, onAdded }: Props) {
   const { view, dispatch, avatars } = useTripContext()
   const addStop = useAddStop()
   const [kind, setKind] = useState<Kind>(old ? 'flight' : start)
   const everyone = view.members.map((m) => m.id)
   const [f, setF] = useState({
-    name: '', dayId, note: old?.note ?? '',
-    start: timeOf(old?.fixedMin ?? null), end: old && old.fixedMin !== null && old.stayMin ? timeOf(old.fixedMin + old.stayMin) : '',
-    no: old?.flight?.no ?? '', from: old?.flight?.from ?? '', to: old?.flight?.to ?? '', code: old?.flight?.code ?? '',
+    name: '', dayId, note: old?.note ?? draft?.note ?? '',
+    start: timeOf(old?.fixedMin ?? draft?.start ?? null), end: old && old.fixedMin !== null && old.stayMin ? timeOf(old.fixedMin + old.stayMin) : timeOf(draft?.end ?? null),
+    no: old?.flight?.no ?? draft?.no ?? '', from: old?.flight?.from ?? draft?.from ?? '', to: old?.flight?.to ?? draft?.to ?? '', code: old?.flight?.code ?? draft?.code ?? '',
     who: old?.flight?.who.length ? old.flight.who : everyone,
   })
   const set = (patch: Partial<typeof f>) => setF({ ...f, ...patch })
   const [picking, setPicking] = useState(false)
+  const [reading, setReading] = useState(false)
   const info = KINDS.find((k) => k.id === kind)!
   const flying = kind === 'flight'
   const riding = flying || kind === 'ride'
@@ -90,10 +96,12 @@ export function StopForm({ dayId, start = 'place', flight: old, onClose, onAdded
     else save()
   }
 
+  if (reading) return <ReadSheet dayId={dayId} onClose={onClose} onAdded={onAdded} />
   return (
     <Sheet title={old ? '修改航班' : '新增行程'} onClose={onClose}>
       <form className="stack" onSubmit={submit}>
-        {!old && (
+        {!old && !draft && view.family && <button type="button" className="btn" onClick={() => setReading(true)}>貼上或拍照，自動填</button>}
+        {!old && !draft && (
           <fieldset className="kinds">
             <legend>種類</legend>
             {KINDS.map((k) => <label key={k.id}><input type="radio" name="kind" checked={k.id === kind} onChange={() => setKind(k.id)} />{k.label}</label>)}
@@ -101,7 +109,7 @@ export function StopForm({ dayId, start = 'place', flight: old, onClose, onAdded
         )}
         {flying ? (
           <>
-            <div className="pair">{text('no', '航班編號', { maxLength: 12, placeholder: '例如：CI 108', autoFocus: !old, required: true })}{text('code', '訂位代號（選填）', { maxLength: 12 })}</div>
+            <div className="pair">{text('no', '航班編號', { maxLength: 12, placeholder: '例如：CI 108', autoFocus: !old && !draft, required: true })}{text('code', '訂位代號（選填）', { maxLength: 12 })}</div>
             <div className="pair">{text('from', '從', { maxLength: 12, placeholder: '桃園', required: true })}{text('to', '到', { maxLength: 12, placeholder: '成田', required: true })}</div>
           </>
         ) : text('name', '名稱', { maxLength: 40, placeholder: info.placeholder, autoFocus: true, required: true })}
@@ -116,6 +124,7 @@ export function StopForm({ dayId, start = 'place', flight: old, onClose, onAdded
             <div className="pair">{time('start', flying ? '起飛' : '出發')}{time('end', '抵達', !f.start)}</div>
           ) : time('start', '時間（選填）')}
         </div>
+        {hint && <p className="note warn">{hint}</p>}
         {flying && <p className="note">都填當地時間，照機票上寫的就對了。</p>}
         {flying && (
           <fieldset className="who-grid">
