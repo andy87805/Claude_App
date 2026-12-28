@@ -7,7 +7,7 @@ import { MAX_PHOTOS, readable } from '@/lib/shots'
 import { shortDate } from '@/lib/stays'
 import { toTime } from '@/lib/text'
 import { useTripContext } from './context'
-import { ReadPlans } from './ReadPlans'
+import { EditPlan, ReadPlans } from './ReadPlans'
 import { StayForm } from './StayForm'
 import { StopForm } from './StopForm'
 
@@ -66,6 +66,7 @@ export function ReadSheet({ dayId, onClose, onAdded }: Props) {
   const [message, setMessage] = useState('')
   const [items, setItems] = useState<Booking[]>([])
   const [plans, setPlans] = useState<ReadPlan[]>([])
+  const [editing, setEditing] = useState<{ item: ReadPlan; save(next: ReadPlan): void } | null>(null)
   const [open, setOpen] = useState<Booking | null>(null)
   const [done, setDone] = useState<Booking[]>([])
   const [last, setLast] = useState<string | null>(null)
@@ -180,10 +181,11 @@ export function ReadSheet({ dayId, onClose, onAdded }: Props) {
             </ul>
           </section>
         )}
-        {plans.length > 0 && <ReadPlans plans={plans} onAdded={(id) => id && setLast((old) => old ?? id)} />}
+        {plans.length > 0 && <ReadPlans plans={plans} onEdit={(item, save) => setEditing({ item, save })} onAdded={(id) => id && setLast((old) => old ?? id)} />}
         <button className={items.length || plans.length ? 'btn' : 'btn main'} disabled={busy || !connected || (!text.trim() && photos.length === 0)}>{busy ? '讀取中…' : items.length || plans.length ? '重新讀取' : '開始讀取'}</button>
       </form>
       {zoom && <Zoom shot={zoom} title={`第 ${photos.indexOf(zoom) + 1} 張照片`} onDrop={() => drop(zoom)} onClose={() => setZoom(null)} />}
+      {editing && <EditPlan item={editing.item} onSave={editing.save} onClose={() => setEditing(null)} />}
       {open?.kind === 'flight' && <StopForm key={JSON.stringify(open)} {...form!} start="flight" draft={open} />}
       {open?.kind === 'stay' && <StayForm key={JSON.stringify(open)} {...form!} draft={open} />}
     </Sheet>
