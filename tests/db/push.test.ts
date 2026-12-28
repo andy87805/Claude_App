@@ -266,7 +266,9 @@ test('Function 用的：金鑰只產生一次；取出後就不在了；取消�
   expect(keys(`'{"public":"P","private":{"d":"x"}}'`).split('\n').at(-1)).toBe('P')
   const user = quote(await uid(a))
   sql(`insert into private.push_outbox (user_id, ttl, message) values (${user}, 60, '{"title":"x"}')`)
-  const items = JSON.parse(sql('select public.take_push()')) as { endpoint: string; ttl: number; message: { title: string } }[]
+  // 一次最多拿 50 筆，跟 Function 一樣拿到沒有為止；別的測試留下的可能排在前面
+  const items: { endpoint: string; ttl: number; message: { title: string } }[] = []
+  for (let more; (more = JSON.parse(sql('select public.take_push()'))).length > 0; ) items.push(...more)
   expect(items.find((i) => i.endpoint === endpoint)).toMatchObject({ ttl: 60, message: { title: 'x' }, auth: 'A'.repeat(22) })
   expect(sql(`select count(*) from private.push_outbox where user_id = ${user}`)).toBe('0')
   sql(`select public.drop_push(${quote(endpoint)})`)
