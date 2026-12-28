@@ -119,7 +119,7 @@ test('主角卡顯示第一站，按貓不會改到行程', async ({ phone }) =>
   await expect(hero).toContainText(/還有 \d+ 天出發/)
   await addStops(a, '安平古堡', '赤崁樓')
   await expect(hero.getByTestId('next')).toHaveText('安平古堡')
-  await expect(hero).toContainText('09:00')
+  await expect(hero.locator('.when')).not.toContainText(':')
   const before = await order(a)
   await hero.getByRole('button', { name: '摸摸布偶貓' }).click()
   expect(await order(a)).toEqual(before)
@@ -149,14 +149,6 @@ test('換貼紙，家人的手機也跟著換；可以只用鍵盤', async ({ ph
   await expect(card(a, '安平古堡').getByRole('button', { name: '貼紙：海邊，點一下更換' })).toBeFocused()
   await openCard(b, '安平古堡')
   await expect(card(b, '安平古堡').getByRole('button', { name: '貼紙：海邊，點一下更換' })).toBeVisible()
-})
-
-test('展開的卡像登機證，有抵達、離開、停留', async ({ phone }) => {
-  const a = await phone()
-  await makeTrip(a)
-  await addStops(a, '安平古堡')
-  await openCard(a, '安平古堡')
-  await expect(card(a, '安平古堡').locator('dl')).toHaveText('抵達09:00離開10:00停留1 小時')
 })
 
 test('換位置的動畫還沒播完就再拖一次，順序仍然正確', async ({ phone }) => {
@@ -211,16 +203,16 @@ test('乙改了地點：甲的看板說明，那張卡貼上乙的大頭貼', as
   expect(await flights(a)).toBe(1)
   await expect(a.locator('.fly')).toHaveCount(0)
   await a.getByRole('button', { name: /^第 2 天/ }).click()
-  await expect.poll(() => boardNews(a)).toBe('第2天 09:00出發')
+  await expect.poll(() => boardNews(a)).toBe('第2天')
 })
 
 test('乙連續改同一個地點，大頭貼只飛一次', async ({ phone }) => {
   const [a, b] = await pair(phone, { height: 1600 })
   await openCard(b, '安平古堡')
   await openChanges(a)
-  for (const label of ['30 分', '45 分', '1 小時 30 分']) {
-    await card(b, '安平古堡').getByLabel('停留').selectOption({ label })
-    await expect(a.getByRole('list').getByText(`停留改成 ${label}`).first()).toBeVisible()
+  for (const time of ['10:00', '10:30', '11:00']) {
+    await card(b, '安平古堡').getByLabel('時間（選填）').fill(time)
+    await expect(a.getByRole('list').getByText(`時間改成 ${time}`).first()).toBeVisible()
   }
   await expect(card(a, '安平古堡').locator('.badge')).toBeVisible()
   expect(await flights(a)).toBe(1)
@@ -246,7 +238,7 @@ test('減少動態效果：什麼都不動，內容都正確', async ({ phone })
   expect(await order(a)).toEqual(['赤崁樓', '安平古堡'])
   expect([await still(), await flights(a)]).toEqual([0, 0])
   await a.getByRole('button', { name: /^第 2 天/ }).click()
-  expect(await boardNews(a)).toBe('第2天 09:00出發')
+  expect(await boardNews(a)).toBe('第2天')
   expect(await still()).toBe(0)
 })
 

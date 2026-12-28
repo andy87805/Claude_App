@@ -141,7 +141,7 @@ test('沒有網路時改的，關掉 APP 再打開還在；有網路後打開首
   await a.context().setOffline(true)
   await addStops(a, '花園夜市')
   await openCard(a, '安平古堡')
-  await card(a, '安平古堡').getByLabel('停留').selectOption('90')
+  await card(a, '安平古堡').getByLabel('時間（選填）').fill('10:30')
   await expect(a.getByText(/有 2 項等著送出/)).toBeVisible()
   await a.goto('about:blank')
   await a.goto(tripUrl)

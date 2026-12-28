@@ -163,7 +163,7 @@ export async function pickStops(page: Page, ...names: string[]) {
 /** 「最近修改」平常收起來 */
 export const openChanges = (page: Page) => page.getByRole('button', { name: '最近修改' }).click()
 
-/** 展開當天的標題、城市、出發時間、主要交通 */
+/** 展開當天的標題、城市、主要交通 */
 export const openDay = (page: Page) => page.getByRole('button', { name: '當天設定' }).click()
 
 export async function setLeg(page: Page, to: string, minutes: number) {

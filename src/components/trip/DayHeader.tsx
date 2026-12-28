@@ -1,10 +1,10 @@
 import { DraftField } from '@/components/DraftField'
 import { draftKey } from '@/lib/drafts'
-import { MODE_LABEL, toMinutes, toTime } from '@/lib/text'
+import { MODE_LABEL } from '@/lib/text'
 import type { Day, DayPatch, Mode } from '@/lib/types'
 import { useTripContext } from './context'
 
-/** 當天的標題、城市、出發時間、主要交通 */
+/** 當天的標題、城市、主要交通 */
 export function DayHeader({ id, day }: { id: string; day: Day }) {
   const { view, dispatch } = useTripContext()
   const update = (patch: DayPatch) => dispatch({ t: 'day.update', id: day.id, patch })
@@ -14,8 +14,6 @@ export function DayHeader({ id, day }: { id: string; day: Day }) {
         onCommit={(title) => update({ title })} />
       <DraftField label="城市" value={day.city} maxLength={40} draftKey={draftKey(view.trip.id, 'day', day.id, 'city')} placeholder="沒填就跟著住宿"
         onCommit={(city) => update({ city })} />
-      <DraftField label="出發時間" type="time" required value={toTime(day.startMin)}
-        onCommit={(time) => update({ startMin: toMinutes(time) ?? day.startMin })} />
       <label className="field">
         <span>主要交通</span>
         <select value={day.mode} onChange={(e) => update({ mode: e.target.value as Mode })}>

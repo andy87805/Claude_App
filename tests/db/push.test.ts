@@ -108,7 +108,7 @@ test('明天的行程：前一晚 8 點，出發前一晚用台灣時間，只�
   expect(m).toMatchObject({ title: '明天 08:50 起飛', body: '第 1 天：長榮 BR198、上野公園，入住新宿飯店' })
   expect(m!.url).toMatch(/^\/trip\?id=[0-9a-f-]{36}$/)
   expect(await tick('2027-02-09T12:05Z', a)).toEqual([])
-  expect(await texts('2027-02-09T12:05Z', b)).toEqual(['明天 09:00 出發｜第 1 天：上野公園，入住新宿飯店'])
+  expect(await texts('2027-02-09T12:05Z', b)).toEqual(['明天的行程｜第 1 天：上野公園，入住新宿飯店'])
   // 只有備註，或只有別人的飛機：不送
   for (const at of ['2027-02-10T11:00Z', '2027-02-10T12:00Z', '2027-02-11T11:00Z', '2027-02-11T12:00Z', '2027-02-12T11:00Z']) expect(await tick(at, a), at).toEqual([])
 })

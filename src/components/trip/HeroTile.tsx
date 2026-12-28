@@ -54,7 +54,7 @@ export function HeroTile({ day, timed, sky }: { day: Day; timed: Timed[]; sky: S
           <p className="next" data-testid="next">{(next ?? ride)?.stop.name ?? (!done ? '這天還沒有地點' : isToday ? '今天都走完了' : '這天都走完了')}</p>
         </div>
         <div className="when">
-          {(next ?? ride)?.arrive != null && <b>{clock((next ?? ride)!.arrive)}</b>}
+          {(next ?? ride)?.stop.fixedMin != null && <b>{clock((next ?? ride)!.stop.fixedMin)}</b>}
           {leg?.minutes != null && <p>{MODE_LABEL[leg.mode]} {durationText(leg.minutes)}</p>}
           {wait > 0 && <p>還有 {wait} 天出發</p>}
         </div>

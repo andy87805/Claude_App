@@ -1,7 +1,5 @@
 import { useEffect, useState } from 'react'
 import { Sheet } from '@/components/Sheet'
-import { dayStops } from '@/lib/ops'
-import { schedule } from '@/lib/schedule'
 import { useTripContext } from './context'
 import { StayForm } from './StayForm'
 import { StopDetails } from './StopCard'
@@ -19,7 +17,5 @@ export function EditStop({ id, onClose }: { id: string; onClose(): void }) {
   if (gone) return null
   if (stop.stay) return <StayForm dayId={stop.dayId} stop={stop} onClose={onClose} />
   if (stop.flight) return <StopForm dayId={stop.dayId} flight={stop} onClose={onClose} />
-  const day = view.days.find((d) => d.id === stop.dayId)!
-  const timed = schedule(day, dayStops(view, day.id), view.legs, view.members.length).find((t) => t.stop.id === id)!
-  return <Sheet title={`修改「${stop.name}」`} onClose={onClose}><StopDetails id={`edit-${id}`} timed={timed} /></Sheet>
+  return <Sheet title={`修改「${stop.name}」`} onClose={onClose}><StopDetails id={`edit-${id}`} stop={stop} /></Sheet>
 }

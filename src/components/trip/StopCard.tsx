@@ -8,8 +8,8 @@ import { canStamp } from '@/lib/next'
 import { rankAt } from '@/lib/rank'
 import { dayStops } from '@/lib/ops'
 import { clock, type Timed } from '@/lib/schedule'
-import { dayLabel, durationText, toMinutes, toTime } from '@/lib/text'
-import type { StopPatch } from '@/lib/types'
+import { dayLabel, toMinutes, toTime } from '@/lib/text'
+import type { Stop, StopPatch } from '@/lib/types'
 import { usePause } from '@/lib/usePause'
 import { useToday } from '@/lib/useToday'
 import { useTripContext } from './context'
@@ -21,15 +21,13 @@ import { StickerPicker } from './StickerPicker'
 import { StopForm } from './StopForm'
 import type { Badge } from './useBadge'
 
-const STAYS = [0, 15, 30, 45, 60, 75, 90, 105, 120, 150, 180, 210, 240, 300, 360, 420, 480, 600, 720]
-
 type Props = { timed: Timed; badge: Badge | null; open: boolean; onToggle(): void; grip: ReactNode }
 
 export function StopCard({ timed, badge, open, onToggle, grip }: Props) {
-  const { stop, number, arrive, leave, lateBy } = timed
+  const { stop, number } = timed
   const { avatars, dispatch, unsent } = useTripContext()
   const todo = stop.kind === 'todo'
-  const ride = isRide(stop) && stop.fixedMin !== null && stop.stayMin > 0
+  const lands = isRide(stop) && stop.fixedMin !== null && stop.stayMin > 0 ? stop.fixedMin + stop.stayMin : null
   const panel = useId()
   return (
     <div className={`card k-${kindOf(stop)} ${open ? 'open' : ''} ${todo && stop.stamped ? 'finished' : ''}`}>
@@ -40,12 +38,12 @@ export function StopCard({ timed, badge, open, onToggle, grip }: Props) {
           <span className="card-name">
             <b data-testid="stop-name">{stop.name}</b>
             {unsent.has(stop.id) && <small className="wait">等著送出</small>}
-            {ride && <small>{clock(leave)} 抵達</small>}
+            {lands !== null && <small>{clock(lands)} 抵達</small>}
             {!open && stop.note && <small>{stop.note}</small>}
             {!open && stop.flight && <Riders who={stop.flight.who} size={28} />}
           </span>
           {stop.stamped && isPlace(stop) && <span className="ink">到過了</span>}
-          {(arrive !== null || !isMemo(stop)) && <time data-testid="arrive">{clock(arrive)}</time>}
+          {stop.fixedMin !== null && <time data-testid="arrive">{clock(stop.fixedMin)}</time>}
           <span className="sr">{open ? '收起詳細' : '看詳細'}</span>
         </button>
         {todo && (
@@ -54,14 +52,13 @@ export function StopCard({ timed, badge, open, onToggle, grip }: Props) {
         )}
         {grip}
       </div>
-      {lateBy > 0 && <p className="late">會晚到 {durationText(lateBy)}</p>}
-      {open && <StopDetails id={panel} timed={timed} />}
+      {open && <StopDetails id={panel} stop={stop} />}
     </div>
   )
 }
 
 /** 一站的詳細，直接在上面修改 */
-export function StopDetails({ id, timed: { stop, arrive, leave } }: { id: string; timed: Timed }) {
+export function StopDetails({ id, stop }: { id: string; stop: Stop }) {
   const { view, dispatch, connected, notify } = useTripContext()
   const update = (patch: StopPatch) => dispatch({ t: 'stop.update', id: stop.id, patch })
   const today = useToday(view.trip.tz)
@@ -70,9 +67,7 @@ export function StopDetails({ id, timed: { stop, arrive, leave } }: { id: string
   const [editing, setEditing] = useState(false)
   const place = isPlace(stop)
   const { flight } = stop
-  const { days } = view
   const date = view.days.find((d) => d.id === stop.dayId)!.date
-  const stays = STAYS.includes(stop.stayMin) ? STAYS : [...STAYS, stop.stayMin].sort((a, b) => a - b)
 
   const moveTo = (dayId: string) => {
     const there = dayStops(view, dayId)
@@ -102,11 +97,6 @@ export function StopDetails({ id, timed: { stop, arrive, leave } }: { id: string
           {editing && <StopForm dayId={stop.dayId} flight={stop} onClose={() => setEditing(false)} />}
         </>
       )}
-      {place && <dl>
-        <div><dt>抵達</dt><dd>{clock(arrive)}</dd></div>
-        <div><dt>離開</dt><dd>{clock(leave)}</dd></div>
-        <div><dt>停留</dt><dd>{stop.stayMin === 0 ? '不停留' : durationText(stop.stayMin)}</dd></div>
-      </dl>}
       {place && (stop.stamped ? (
         <button type="button" className="btn" aria-disabled={paused} onClick={() => !paused && update({ stamped: false })}>取消蓋章</button>
       ) : (
@@ -125,22 +115,12 @@ export function StopDetails({ id, timed: { stop, arrive, leave } }: { id: string
             onCommit={(time) => update({ stayMin: (toMinutes(time)! - stop.fixedMin! + 1440) % 1440 })} />
         </div>
       )}
-      {isMemo(stop) && (
+      {(place || isMemo(stop)) && (
         <DraftField label="時間（選填）" type="time" value={stop.fixedMin === null ? '' : toTime(stop.fixedMin)}
           onCommit={(time) => update({ fixedMin: toMinutes(time) })} />
       )}
-      {place && <div className="pair">
-        <label className="field">
-          <span>停留</span>
-          <select value={stop.stayMin} onChange={(e) => update({ stayMin: Number(e.target.value) })}>
-            {stays.map((m) => <option key={m} value={m}>{m === 0 ? '不停留' : durationText(m)}</option>)}
-          </select>
-        </label>
-        <DraftField label="固定時間" type="time" value={stop.fixedMin === null ? '' : toTime(stop.fixedMin)}
-          onCommit={(time) => update({ fixedMin: toMinutes(time) })} />
-      </div>}
       {stop.fixedMin !== null && !flight && (
-        <button type="button" className="btn" onClick={() => update({ fixedMin: null })}>{place ? '取消固定時間' : '拿掉時間'}</button>
+        <button type="button" className="btn" onClick={() => update({ fixedMin: null })}>拿掉時間</button>
       )}
       {!flight && <><DraftField label="名稱" required value={stop.name} maxLength={40} draftKey={draftKey(view.trip.id, 'stop', stop.id, 'name')} onCommit={(name) => update({ name })} />
       <DraftField label="備註" multiline value={stop.note} maxLength={500} draftKey={draftKey(view.trip.id, 'stop', stop.id, 'note')} placeholder={place ? '例如：記得帶傘、要先訂位' : '訂位編號、集合地點、注意事項'}

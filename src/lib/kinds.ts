@@ -1,4 +1,3 @@
-import type { Timed } from './schedule'
 import type { Kind, Stop } from './types'
 
 type Info = {
@@ -26,7 +25,7 @@ export const isRide = (s: Pick<Stop, 'kind'>) => s.kind === 'flight' || s.kind =
 export const isMemo = (s: Pick<Stop, 'kind'>) => s.kind === 'ticket' || s.kind === 'todo' || s.kind === 'memo'
 
 /** 新的一項要插在第幾個：有時間就放在比它晚的前面，沒有就排最後 */
-export function slotFor(timed: Timed[], fixedMin: number | null): number {
-  const at = fixedMin === null ? -1 : timed.findIndex((t) => t.arrive !== null && t.arrive > fixedMin)
-  return at === -1 ? timed.length : at
+export function slotFor(stops: Stop[], fixedMin: number | null): number {
+  const at = fixedMin === null ? -1 : stops.findIndex((s) => s.fixedMin !== null && s.fixedMin > fixedMin)
+  return at === -1 ? stops.length : at
 }

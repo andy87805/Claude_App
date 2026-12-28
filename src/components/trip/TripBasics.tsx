@@ -116,7 +116,7 @@ export function TripBasics() {
               </li>
             ))}
           </ul>
-          <p>拿掉的那天，標題、城市和出發時間也會不見，沒辦法一鍵復原。</p>
+          <p>拿掉的那天，標題和城市也會不見，沒辦法一鍵復原。</p>
         </ConfirmDialog>
       )}
     </form>

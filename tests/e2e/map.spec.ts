@@ -193,8 +193,8 @@ test('按了才查路況；結果可以一次填進行程', async ({ phone }) =>
   await expect(result.getByRole('listitem')).toHaveText([/安平古堡到赤崁樓18 分塞車多 4 分10:00 出發/, /1 小時 15 分11:18 出發/])
   await expectNoSideScroll(a)
   await result.getByRole('button', { name: '把時間填進行程' }).click()
-  await expect(card(a, '赤崁樓')).toContainText('10:18')
-  await expect(card(a, '花園夜市')).toContainText('12:33')
+  await expect(card(a, '赤崁樓')).toContainText('18 分')
+  await expect(card(a, '花園夜市')).toContainText('1 小時 15 分')
   await expect(route(a)).toContainText('路上 1 小時 33 分')
   // 換了順序，舊的結果就收起來
   await button.click()

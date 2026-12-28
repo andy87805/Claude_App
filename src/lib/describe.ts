@@ -45,8 +45,8 @@ function stopText(what: string, p: StopPatch, todo: boolean): string {
   if (p.photo !== undefined) return p.photo ? `放了${what}的照片` : `拿掉了${what}的照片`
   if (p.name !== undefined) return `把${what}改名為「${p.name}」`
   if (p.stayMin !== undefined) return `把${what}停留改成 ${durationText(p.stayMin)}`
-  if (p.fixedMin === null) return `取消${what}的固定時間`
-  if (p.fixedMin !== undefined) return `把${what}固定在 ${toTime(p.fixedMin)}`
+  if (p.fixedMin === null) return `拿掉${what}的時間`
+  if (p.fixedMin !== undefined) return `把${what}的時間改成 ${toTime(p.fixedMin)}`
   if (p.note !== undefined) return `改了${what}的備註`
   if (p.sticker !== undefined) return `換了${what}的貼紙`
   return `改了${what}的內容`

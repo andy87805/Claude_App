@@ -163,7 +163,7 @@ test('總覽裡點住宿、航班、地點，直接打開那一筆的修改頁�
 
   await days(a).getByRole('button', { name: /安平古堡/ }).click()
   const place = a.getByRole('dialog', { name: '修改「安平古堡」' })
-  await place.getByLabel('固定時間').fill('10:30')
+  await place.getByLabel('時間（選填）').fill('10:30')
   await place.getByLabel('備註').fill('記得帶傘')
   await expectNoSideScroll(a)
   await place.getByRole('button', { name: '關閉' }).click()

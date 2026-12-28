@@ -38,15 +38,15 @@ test('住宿不排在當天的順序裡', () => {
 })
 
 test('有填時間就插在對的位置，沒填就排最後', () => {
-  const timed = schedule(day('d1'), [stop('a', 'a'), stop('b', 'b', { fixedMin: 720 }), of('memo', 'c')], [])
-  expect([slotFor(timed, 600), slotFor(timed, 500), slotFor(timed, 720), slotFor(timed, null)]).toEqual([1, 0, 3, 3])
+  const list = [stop('a', 'a'), stop('b', 'b', { fixedMin: 720 }), of('memo', 'c')]
+  expect([600, 500, 720, null].map((min) => slotFor(list, min))).toEqual([1, 1, 3, 3])
 })
 
 test('少數人搭的航班不影響大家的時間；大部分的人搭的才算', () => {
   const flight = (who: string[]) => ({ no: 'JL 802', from: '桃園', to: '成田', code: '', who })
   const list = [stop('a', 'a'), of('flight', 'b', { fixedMin: 640, stayMin: 240, flight: flight(['m8']) }), stop('c', 'c')]
-  const run = (stops: Stop[], people?: number) => schedule(day('d1'), stops, [leg('a', 'c', 30)], people).map((t) => [t.arrive, t.leave, t.lateBy])
-  expect(run(list, 8)).toEqual([[540, 600, 0], [640, 880, 0], [630, 690, 0]])
-  expect(run([list[0]!, { ...list[1]!, flight: flight(['1', '2', '3', '4', '5', '6', '7']) }, list[2]!], 8)[2]).toEqual([880, 940, 0])
-  expect(run([list[0]!, { ...list[1]!, flight: flight([]) }, list[2]!], 8)[2]).toEqual([880, 940, 0])
+  const run = (stops: Stop[], people?: number) => schedule(day('d1'), stops, [leg('a', 'c', 30)], people).map((t) => [t.arrive, t.leave])
+  expect(run(list, 8)).toEqual([[540, 600], [640, 880], [630, 690]])
+  expect(run([list[0]!, { ...list[1]!, flight: flight(['1', '2', '3', '4', '5', '6', '7']) }, list[2]!], 8)[2]).toEqual([880, 940])
+  expect(run([list[0]!, { ...list[1]!, flight: flight([]) }, list[2]!], 8)[2]).toEqual([880, 940])
 })

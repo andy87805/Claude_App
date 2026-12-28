@@ -6,7 +6,6 @@ import { KINDS, slotFor } from '@/lib/kinds'
 import { dayStops } from '@/lib/ops'
 import { rankAt } from '@/lib/rank'
 import type { ReadFlight } from '@/lib/reading'
-import { schedule } from '@/lib/schedule'
 import { guessSticker } from '@/lib/stickers'
 import { dayLabel, toMinutes, toTime } from '@/lib/text'
 import type { At, Kind, Stop, StopPatch } from '@/lib/types'
@@ -79,8 +78,7 @@ export function StopForm({ dayId, start = 'place', flight: old, draft, hint, onC
       if (f.dayId !== old.dayId) void dispatch({ t: 'stop.move', id: old.id, dayId: f.dayId, rank: rankAt(stops, stops.length) })
       return onClose()
     }
-    const day = view.days.find((d) => d.id === f.dayId)!
-    const slot = slotFor(schedule(day, stops, view.legs, view.members.length), fixedMin)
+    const slot = slotFor(stops, fixedMin)
     void addStop({
       t: 'stop.add', at,
       stop: { id: crypto.randomUUID(), dayId: f.dayId, rank: rankAt(stops, slot), name: name.slice(0, 40), placeId: null, stayMin, fixedMin, sticker: info.sticker ?? guessSticker(name), note: f.note, kind, ...(flight && { flight }) },

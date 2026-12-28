@@ -33,7 +33,7 @@ export function RouteTile({ day, timed, near }: { day: Day; timed: Timed[]; near
     <section className="tile route" ref={tile} aria-label="今天路線">
       <header className="tile-head">
         <h2>今天路線</h2>
-        {places.length > 1 && <span className="pill">{travelText(timed)}</span>}
+        {travelText(timed) && <span className="pill">{travelText(timed)}</span>}
       </header>
       <span id="car-art" hidden><Sticker id="car" /></span>
       {(pins.length > 0 || near) && (

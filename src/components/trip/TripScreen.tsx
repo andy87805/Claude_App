@@ -197,7 +197,7 @@ function Loaded({ context }: { context: TripContextValue }) {
         {page === 'pack'
           ? <FlipBoard title="打包行李" message={view.members.some((m) => m.id === view.me) ? packBoard(packOf(view, view.me)) : '看看大家的行李'} spoken="" />
           : <FlipBoard title={page === 'all' ? '旅程總覽' : day.title || day.city || view.trip.name}
-              message={headline ? shortNews(headline, view) : page === 'all' ? overviewBoard(view) : `第${dayIndex + 1}天${boardTime(day, timed, view.me)}`}
+              message={headline ? shortNews(headline, view) : page === 'all' ? overviewBoard(view) : `第${dayIndex + 1}天${boardTime(timed, view.me)}`}
               spoken={headline ? describe(headline, view) : ''} />}
         {page === 'pack' && <PackPage rainy={weather.rainy} />}
         {page === 'all' && (
