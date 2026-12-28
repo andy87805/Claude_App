@@ -55,6 +55,35 @@ test('開關：讀得到自己這支手機的，全關就刪掉；換訂閱不�
   expect(sql(`select count(*) from private.push_subs where user_id in (${quote(await uid(a))}, ${quote(await uid(b))})`)).toBe('0')
 })
 
+test('國定假日每年自己更新：補班的星期六算平日；抓到的不完整就留著舊的', async () => {
+  const off = (day: string) => sql(`select private.is_day_off('${day}')`) === 't'
+  const take = (rows: unknown) => sql(`select private.take_holidays(${quote(JSON.stringify(rows))})`) === 't'
+  /** 2031 年的日曆，一天一列 */
+  const year = (holidays: string[], work: string[] = []) =>
+    Array.from({ length: 365 }, (_, i) => {
+      const day = new Date(Date.UTC(2031, 0, 1 + i))
+      const date = day.toISOString().slice(0, 10).replaceAll('-', '')
+      return { date, week: '一', isHoliday: holidays.includes(date) || (day.getUTCDay() % 6 === 0 && !work.includes(date)), description: '' }
+    })
+  const days = ['20310101', '20310122', '20310123', '20310124', '20310127', '20310228']
+  try {
+    expect(off('2031-01-22')).toBe(false)
+    expect(take(year(days, ['20310201']))).toBe(true)
+    expect(['2031-01-22', '2031-01-04', '2031-02-02'].map(off)).toEqual([true, true, true])
+    expect(['2031-02-01', '2031-01-28'].map(off)).toEqual([false, false])
+    expect(off('2027-02-10')).toBe(true)
+    // 少一天、重複一天、沒有任何國定假日、不是日曆：都不收
+    const good = year(days)
+    for (const bad of [good.slice(1), [...good.slice(1), good[5]], year([]), [], { message: 'x' }, good.map(({ date }) => ({ date }))]) expect(take(bad)).toBe(false)
+    expect(off('2031-02-01')).toBe(false)
+    // 改過公告：整年換成新的
+    expect(take(year([...days.slice(1), '20310102']))).toBe(true)
+    expect(['2031-01-01', '2031-01-02', '2031-02-01'].map(off)).toEqual([false, true, true])
+  } finally {
+    sql(`delete from private.holidays where date >= '2031-01-01'`)
+  }
+})
+
 test('只接受真的推播服務；金鑰和待送的只有伺服器拿得到', async () => {
   const { a } = await setup()
   for (const bad of ['http://fcm.googleapis.com/x', 'https://evil.example/x', 'https://fcm.googleapis.com.evil.example/x', 'https://evil.example/fcm.googleapis.com/', 'https://a@evil.example/x', `https://fcm.googleapis.com/${'x'.repeat(2000)}`])
@@ -183,6 +212,12 @@ describe('家人改了行程', () => {
     expect(await heard('2027-01-11T00:30', '星期日深夜')).toEqual([0, 1, 1])
     expect(await heard('2027-01-11T01:10', '星期一凌晨')).toEqual([0, 0, 1])
     expect(await heard('2027-01-11T06:10', '星期一早上')).toEqual([0, 1, 1])
+    // 國定假日和補假：前一晚照平日開始，早上照假日結束
+    expect(await heard('2027-02-28T23:10', '補假前一晚')).toEqual([0, 1, 1])
+    expect(await heard('2027-03-01T06:10', '補假早上')).toEqual([0, 0, 1])
+    expect(await heard('2027-03-02T00:10', '補假深夜')).toEqual([0, 1, 1])
+    expect(await heard('2027-09-15T08:10', '中秋節早上')).toEqual([1, 0, 1])
+    expect(await heard('2027-09-16T08:10', '隔天又是平日')).toEqual([1, 1, 1])
     for (const bad of [[22, 7], [12, 7, 22, 7], [22, 13, 22, 7], [22, 7, 24, 7], [22, 7, 22, null]]) await expect(on(s.a, { edits: true, quiet: bad as number[] }), String(bad)).rejects.toThrow('invalid_input')
   })
 

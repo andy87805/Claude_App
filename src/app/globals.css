@@ -399,10 +399,22 @@ fieldset.who-grid { margin: 0; padding: 0; border: 0; }
 .switch input:disabled { opacity: .5; cursor: default; }
 /* 屬於上面「家人改了行程」的，往內縮 */
 .quiet { margin: 0 0 14px; padding: 0 12px; border-radius: 18px; background: #fff; }
-.quiet p { display: flex; align-items: center; gap: 6px; margin: 0 0 10px; font-weight: 700; }
-.quiet p b { flex: none; font-weight: 900; }
 .quiet > small { display: block; padding-bottom: 14px; color: var(--mut); font-size: 14px; line-height: 1.4; }
-.quiet select { flex: 1; min-width: 0; min-height: 48px; padding: 8px 0; appearance: none; border: 2px solid #c9cedb; border-radius: 14px; background: #fff; font-size: 16px; font-weight: 700; text-align: center; text-align-last: center; white-space: nowrap; }
+.hours { margin-bottom: 10px; }
+.hours > button, .dials { display: grid; grid-template-columns: 2em 1fr 1em 1fr; align-items: center; gap: 8px; width: 100%; font-size: 16px; }
+.hours > button { padding: 0; border: 0; background: none; font-weight: 700; text-align: left; }
+.hours b { font-weight: 900; }
+.hours i { display: grid; place-items: center; min-height: 48px; border: 2px solid #c9cedb; border-radius: 14px; background: #fff; font-style: normal; font-variant-numeric: tabular-nums; }
+.hours [aria-expanded='true'] i { border-color: var(--ink); }
+/* 上下滑的滾輪：看得到五格，中間那格是選到的 */
+.dials { margin-top: 8px; }
+.dial { grid-column: 2; height: 220px; padding: 88px 0; overflow-y: auto; overscroll-behavior: contain; scroll-snap-type: y mandatory; scrollbar-width: none; border-radius: 14px; background: linear-gradient(var(--sk), var(--sk)) center / 100% 44px no-repeat var(--tile); }
+.dial::-webkit-scrollbar { display: none; }
+.dial + .dial { grid-column: 4; }
+.dial label { position: relative; display: grid; place-items: center; height: 44px; scroll-snap-align: center; color: var(--mut); font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; cursor: pointer; }
+.dial label:has(:checked) { color: var(--ink); font-size: 21px; font-weight: 900; }
+.dial label:has(:focus-visible) { outline: 3px solid #1f74c9; outline-offset: -3px; border-radius: 12px; }
+.dial input { position: absolute; inset: 0; opacity: 0; margin: 0; pointer-events: none; }
 
 /* 想去清單 */
 .wish { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; background: var(--pk); }
