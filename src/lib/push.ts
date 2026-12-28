@@ -1,8 +1,6 @@
 import { getPush, pushKey, type PushOn, setPush } from './api'
 
 export const ALL_OFF: PushOn = { tomorrow: false, soon: false, edits: false, quiet: [22, 7, 22, 7] }
-/** 幾點，寫成平常說的樣子 */
-export const hourName = (h: number) => (h === 0 ? '半夜 12 點' : h === 12 ? '中午 12 點' : `${h < 6 ? '凌晨' : h < 12 ? '早上' : h < 18 ? '下午' : '晚上'} ${h % 12} 點`)
 const any = (on: PushOn) => on.tomorrow || on.soon || on.edits
 const KEY = 'push'
 

@@ -3,12 +3,12 @@ import { Avatar } from '@/components/Avatar'
 import { Sticker } from '@/components/Sticker'
 import type { Person, PushOn } from '@/lib/api'
 import { codeOf } from '@/lib/apiError'
-import { ALL_OFF, hourName, pushState, readPush, savePush } from '@/lib/push'
-import { errorText } from '@/lib/text'
+import { ALL_OFF, pushState, readPush, savePush } from '@/lib/push'
+import { errorText, toTime } from '@/lib/text'
 import { usePeopleFaces } from '@/lib/useFaces'
 
 const SWITCHES: ['tomorrow' | 'soon' | 'edits', name: string, about: string][] = [
-  ['tomorrow', '明天的行程', '旅行期間，每晚 8 點'],
+  ['tomorrow', '明天的行程', '旅行期間，每晚 20:00'],
   ['soon', '快到時間了', '有訂時間的行程前 30 分鐘，飛機前 3 小時'],
   ['edits', '家人改了行程', '10 分鐘內的改動合成一則'],
 ]
@@ -26,7 +26,7 @@ function Quiet({ value, busy, onChange }: { value: number[]; busy: boolean; onCh
   const on = value.length > 0
   const pick = (name: string, i: number, hours: number[]) => (
     <select aria-label={name} value={value[i]} disabled={busy} onChange={(e) => onChange(value.with(i, Number(e.target.value)))}>
-      {hours.map((h) => <option key={h} value={h}>{hourName(h)}</option>)}
+      {hours.map((h) => <option key={h} value={h}>{toTime(h * 60)}</option>)}
     </select>
   )
   return (
