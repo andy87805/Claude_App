@@ -30,6 +30,23 @@ export const ReadButton = ({ onClick }: { onClick(): void }) => (
   <button type="button" className="btn read-button" onClick={onClick}><span>貼上或拍照，自動填</span><small>僅限航班和住宿</small></button>
 )
 
+/** 「旅程」裡的一格。加完留在總覽，下面每一天就看得到。客人不能用 */
+export function ReadTile() {
+  const { view } = useTripContext()
+  const [open, setOpen] = useState(false)
+  if (!view.family) return null
+  return (
+    <>
+      <button type="button" className="tile album read-tile" onClick={() => setOpen(true)}>
+        <Sticker id="airport" />
+        <span><b>自動填航班和住宿</b>貼上文字或選照片，幫你填好</span>
+        <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+      </button>
+      {open && <ReadSheet dayId={view.days[0]!.id} onClose={() => setOpen(false)} />}
+    </>
+  )
+}
+
 /** parts 是縮小、切開後要送去讀的；url 是原本的照片，給人看的 */
 type Shot = { url: string; parts: string[] }
 

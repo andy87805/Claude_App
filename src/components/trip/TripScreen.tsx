@@ -38,6 +38,7 @@ import { RecentChanges } from './RecentChanges'
 import { RouteTile } from './RouteTile'
 import { StatusBanner } from './StatusBanner'
 import { StayTile } from './StayTile'
+import { ReadTile } from './ReadSheet'
 import { StopForm } from './StopForm'
 import { StopList } from './StopList'
 import { TopBar } from './TopBar'
@@ -204,6 +205,7 @@ function Loaded({ context }: { context: TripContextValue }) {
             <MoneyTile />
             <WishTile />
             <PackTile onOpen={() => turnTo('pack')} />
+            <ReadTile />
             <TripDays onPick={chooseDay} />
           </>
         )}

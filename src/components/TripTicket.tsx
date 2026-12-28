@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { type FormEvent, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { Flags } from './Flags'
 import type { TripSummary } from '@/lib/api'
 import { isComposingKey } from '@/lib/ime'
@@ -26,8 +27,9 @@ export function TripTicket({ trip, today, first = false, onRename }: Props) {
   const [before, number, after] =
     when === 'now' ? ['第', dayCount(trip.startDate, today), '天'] : when === 'next' ? ['還有', daysUntil(trip.startDate, today), '天'] : ['玩了', dayCount(trip.startDate, trip.endDate), '天']
   const close = () => {
-    setEditing(false)
-    requestAnimationFrame(() => pencil.current?.focus())
+    // 先等畫面換回鉛筆，才找得到它
+    flushSync(() => setEditing(false))
+    pencil.current?.focus()
   }
   return (
     <div className={first ? 'ticket first' : 'ticket'} data-when={when}>
