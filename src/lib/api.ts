@@ -175,7 +175,7 @@ export async function askReading(tripId: string, text: string, images: string[])
   try {
     const { data } = await supabase().auth.getSession()
     const res = await fetch('/api/read', {
-      method: 'POST', signal: AbortSignal.timeout(65_000),
+      method: 'POST', signal: AbortSignal.timeout(115_000),
       headers: { 'content-type': 'application/json', authorization: `Bearer ${data.session?.access_token}` },
       body: JSON.stringify({ tripId, text, images }),
     })

@@ -38,19 +38,26 @@ test('看不懂的欄位留空，不讓怪東西進表單', () => {
   // 退房在入住之前、住太久：不可信
   expect(answer({ stays: [{ ...STAY, check_out: '2027-02-01' }] })![0]).toMatchObject({ nights: null })
   expect(answer({ stays: [{ ...STAY, check_out: '2028-02-01' }] })![0]).toMatchObject({ nights: null })
+  // 沒有編號也沒有時間的不是航班，只是說要去哪裡
+  expect(answer({ flights: [{ from: '桃園', to: '東京', date: '2027-02-02' }] })).toEqual([])
+  expect(answer({ flights: [{ from: '桃園', to: '東京', depart: '08:50' }] })).toHaveLength(1)
   // 沒有名稱的、重複的不要；太多只留前 12 筆
   expect(answer({ flights: [{ note: '?' }, 'x', null, FLIGHT, FLIGHT], stays: [{ name: '' }] })).toHaveLength(1)
   expect(answer({ stays: Array.from({ length: 30 }, (_, i) => ({ ...STAY, name: `飯店 ${i}` })) })).toHaveLength(12)
 })
 
-const PLAN = { name: '淺草寺', type: 'place', date: '2027-02-03', part: 'morning', start: null, end: null, note: '求籤' }
+const PLAN = { name: '淺草寺', type: 'place', date: '2027-02-03', when: '早餐', start: null, end: null, note: '求籤' }
 
 test('讀出行程、交通和票券；沒寫時間就空著，只記早上或下午', () => {
-  expect(answer({ plans: [PLAN, { ...PLAN, name: '新幹線 東京到京都', type: 'ride', start: '09:03', end: '11:15' }, { ...PLAN, name: '晴空塔門票', type: 'ticket', date: null, part: '傍晚' }] })).toEqual([
+  expect(answer({ plans: [PLAN, { ...PLAN, name: '新幹線 東京到京都', type: 'ride', start: '09:03', end: '11:15' }, { ...PLAN, name: '晴空塔門票', type: 'ticket', date: null, when: '集合後' }] })).toEqual([
     { kind: 'place', name: '淺草寺', date: '2027-02-03', part: '早上', start: null, end: null, note: '求籤' },
     { kind: 'ride', name: '新幹線 東京到京都', date: '2027-02-03', part: '', start: 543, end: 675, note: '求籤' },
     { kind: 'ticket', name: '晴空塔門票', date: null, part: '', start: null, end: null, note: '求籤' },
   ])
+  const part = (when: string) => (answer({ plans: [{ ...PLAN, when }] })![0] as { part: string }).part
+  expect(['上午', 'lunch', '午後', 'Dinner', '晚上', '中午'].map(part)).toEqual(['早上', '中午', '下午', '晚上', '晚上', '中午'])
+  // 機場不是景點
+  expect(answer({ plans: [{ name: '小松機場' }, { name: '関西国際空港' }, { name: '機場快線 成田機場', type: 'ride' }] })).toHaveLength(1)
   // 看不懂的種類當作一般行程；沒名稱的不要；很多天的行程表也放得下
   expect(answer({ plans: [{ name: ' 逛街 ', type: '?' }, { type: 'place' }] })).toEqual([{ kind: 'place', name: '逛街', date: null, part: '', start: null, end: null, note: '' }])
   expect(answer({ plans: Array.from({ length: 90 }, (_, i) => ({ ...PLAN, name: `景點 ${i}` })), stays: [STAY] })).toHaveLength(61)
@@ -102,6 +109,23 @@ describe('/api/read', () => {
       expect(await ask(bad), JSON.stringify(bad).slice(0, 60)).toEqual({ ok: false, why: 'bad' })
       expect(calls.some((c) => c.url.includes('cloudflare'))).toBe(false)
     }
+  })
+
+  test('AI 卡住沒回應，自動再問一次；兩次都不行才說讀不到', async () => {
+    let tries = 0
+    const good = Response.json({ choices: [{ message: { content: JSON.stringify({ flights: [FLIGHT] }) } }] })
+    servers(Response.json(trip), () => {
+      if (++tries === 1) throw new DOMException('timeout', 'TimeoutError')
+      return good
+    })
+    expect(await ask({ text: 'x' })).toMatchObject({ ok: true, items: [{ no: 'CI 108' }] })
+    tries = 0
+    servers(Response.json(trip), () => {
+      tries++
+      throw new DOMException('timeout', 'TimeoutError')
+    })
+    expect(await ask({ text: 'x' })).toEqual({ ok: false, why: 'failed' })
+    expect(tries).toBe(2)
   })
 
   test('額度用完、AI 壞掉、還沒開通分開說', async () => {
