@@ -13,7 +13,7 @@ import type { At, Kind, Stop, StopPatch } from '@/lib/types'
 import { spotOf, useNear } from '@/lib/useNear'
 import { useTripContext } from './context'
 import { PlacePicker } from './PlacePicker'
-import { ReadSheet } from './ReadSheet'
+import { ReadButton, ReadSheet } from './ReadSheet'
 import { useAddStop } from './useAddStop'
 
 const MEMO: Kind[] = ['ticket', 'todo', 'memo']
@@ -100,7 +100,7 @@ export function StopForm({ dayId, start = 'place', flight: old, draft, hint, onC
   return (
     <Sheet title={old ? '修改航班' : '新增行程'} onClose={onClose}>
       <form className="stack" onSubmit={submit}>
-        {!old && !draft && view.family && <button type="button" className="btn" onClick={() => setReading(true)}>貼上或拍照，自動填</button>}
+        {!old && !draft && view.family && <ReadButton onClick={() => setReading(true)} />}
         {!old && !draft && (
           <fieldset className="kinds">
             <legend>種類</legend>

@@ -1,4 +1,4 @@
-import { type FormEvent, useState } from 'react'
+import { type FormEvent, type MouseEvent, useEffect, useRef, useState } from 'react'
 import { Sheet } from '@/components/Sheet'
 import { Sticker } from '@/components/Sticker'
 import { askReading } from '@/lib/api'
@@ -25,13 +25,24 @@ const whenOf = (item: ReadItem) => {
   return `${shortDate(item.date)}${item.start === null ? '' : ` ${toTime(item.start)}`}${item.end === null ? '' : ` 到 ${toTime(item.end)}`}`
 }
 
+/** 打開自動填的按鈕，放在新增行程和新增住宿最上面 */
+export const ReadButton = ({ onClick }: { onClick(): void }) => (
+  <button type="button" className="btn read-button" onClick={onClick}><span>貼上或拍照，自動填</span><small>僅限航班和住宿</small></button>
+)
+
+/** parts 是縮小、切開後要送去讀的；url 是原本的照片，給人看的 */
+type Shot = { url: string; parts: string[] }
+
 type Props = { dayId: string; onClose(): void; onAdded?(dayId: string): void }
 
 /** 貼上訂位文字或照片，讀出航班和住宿。每一筆都打開表單看過才加入，這裡不會直接改行程 */
 export function ReadSheet({ dayId, onClose, onAdded }: Props) {
   const { view, connected } = useTripContext()
   const [text, setText] = useState('')
-  const [photos, setPhotos] = useState<string[][]>([])
+  const [photos, setPhotos] = useState<Shot[]>([])
+  const [zoom, setZoom] = useState<Shot | null>(null)
+  const urls = useRef<string[]>([])
+  useEffect(() => () => urls.current.forEach((u) => URL.revokeObjectURL(u)), [])
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [items, setItems] = useState<ReadItem[]>([])
@@ -50,12 +61,19 @@ export function ReadSheet({ dayId, onClose, onAdded }: Props) {
     setMessage(files.length > room ? `一次最多 ${MAX_PHOTOS} 張，其他的下次再讀。` : '')
     for (const file of files.slice(0, room)) {
       try {
-        const shot = await readable(file)
-        setPhotos((old) => [...old, shot])
+        const parts = await readable(file)
+        const url = URL.createObjectURL(file)
+        urls.current.push(url)
+        setPhotos((old) => [...old, { url, parts }])
       } catch {
         setMessage('這張照片打不開，換一張或改用截圖。')
       }
     }
+  }
+
+  function drop(shot: Shot) {
+    setPhotos((old) => old.filter((p) => p !== shot))
+    setZoom(null)
   }
 
   async function read(e: FormEvent) {
@@ -64,7 +82,7 @@ export function ReadSheet({ dayId, onClose, onAdded }: Props) {
     setMessage('')
     setItems([])
     setDone([])
-    const answer = await askReading(view.trip.id, text, photos.flat())
+    const answer = await askReading(view.trip.id, text, photos.flatMap((p) => p.parts))
     setBusy(false)
     if (!answer.ok) return setMessage(WHY[answer.why])
     setItems(answer.items)
@@ -96,10 +114,12 @@ export function ReadSheet({ dayId, onClose, onAdded }: Props) {
         </label>
         <div className="shots">
           {photos.map((shot, i) => (
-            <button key={shot[0]} type="button" aria-label={`拿掉第 ${i + 1} 張`} onClick={() => setPhotos(photos.filter((p) => p !== shot))}>
-              <img src={shot[0]} alt="" />
-              <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#14161d" /><path d="M7.5 7.5l9 9m0-9l-9 9" stroke="#fff" strokeWidth="3" strokeLinecap="round" /></svg>
-            </button>
+            <div key={shot.url}>
+              <button type="button" aria-label={`放大第 ${i + 1} 張`} onClick={() => setZoom(shot)}><img src={shot.url} alt="" /></button>
+              <button type="button" className="drop" aria-label={`拿掉第 ${i + 1} 張`} onClick={() => drop(shot)}>
+                <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#14161d" /><path d="M7.5 7.5l9 9m0-9l-9 9" stroke="#fff" strokeWidth="3" strokeLinecap="round" /></svg>
+              </button>
+            </div>
           ))}
           {photos.length < MAX_PHOTOS && (
             <label className="btn file">加照片或截圖
@@ -140,8 +160,36 @@ export function ReadSheet({ dayId, onClose, onAdded }: Props) {
         )}
         <button className={items.length ? 'btn' : 'btn main'} disabled={busy || !connected || (!text.trim() && photos.length === 0)}>{busy ? '讀取中…' : '讀出航班和住宿'}</button>
       </form>
+      {zoom && <Zoom shot={zoom} title={`第 ${photos.indexOf(zoom) + 1} 張照片`} onDrop={() => drop(zoom)} onClose={() => setZoom(null)} />}
       {open?.kind === 'flight' && <StopForm key={JSON.stringify(open)} {...form!} start="flight" draft={open} />}
       {open?.kind === 'stay' && <StayForm key={JSON.stringify(open)} {...form!} draft={open} />}
+    </Sheet>
+  )
+}
+
+/** 放大檢查照片。先是跟畫面一樣寬，點一下放大到點的位置，再點一下縮回來 */
+function Zoom({ shot, title, onDrop, onClose }: { shot: Shot; title: string; onDrop(): void; onClose(): void }) {
+  const [big, setBig] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+  const spot = useRef({ x: 0.5, y: 0, left: 0, top: 0 })
+  function toggle(e: MouseEvent<HTMLButtonElement>) {
+    const img = e.currentTarget.getBoundingClientRect()
+    const view = box.current!.getBoundingClientRect()
+    // 用鍵盤按的沒有位置，放大正中間最上面
+    spot.current = e.detail ? { x: (e.clientX - img.left) / img.width, y: (e.clientY - img.top) / img.height, left: e.clientX - view.left, top: e.clientY - view.top } : { x: 0.5, y: 0, left: view.width / 2, top: 0 }
+    setBig(!big)
+  }
+  useEffect(() => {
+    const { x, y, left, top } = spot.current
+    const el = box.current!
+    el.scrollTo(el.scrollWidth * x - left, el.scrollHeight * y - top)
+  }, [big])
+  return (
+    <Sheet title={title} onClose={onClose}>
+      <div ref={box} className="photo-zoom" data-near={big}>
+        <button type="button" aria-label={big ? '縮小' : '放大'} onClick={toggle}><img src={shot.url} alt="要讀的照片" /></button>
+      </div>
+      <button type="button" className="btn" onClick={onDrop}>拿掉這張</button>
     </Sheet>
   )
 }

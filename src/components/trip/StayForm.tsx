@@ -9,7 +9,7 @@ import type { At, Meals, Stay, Stop, StopPatch } from '@/lib/types'
 import { useNear } from '@/lib/useNear'
 import { useTripContext } from './context'
 import { PlacePicker } from './PlacePicker'
-import { ReadSheet } from './ReadSheet'
+import { ReadButton, ReadSheet } from './ReadSheet'
 import { useAddStop } from './useAddStop'
 
 const SITES = ['Booking.com', 'Trip.com', 'Agoda', '樂天旅遊', '飯店官網']
@@ -78,7 +78,7 @@ export function StayForm({ dayId, stop: old, draft, hint, onClose, onAdded }: Pr
   return (
     <Sheet title={old ? '修改住宿' : '新增住宿'} onClose={onClose}>
       <form className="stack" onSubmit={submit}>
-        {!old && !draft && view.family && <button type="button" className="btn" onClick={() => setReading(true)}>貼上或拍照，自動填</button>}
+        {!old && !draft && view.family && <ReadButton onClick={() => setReading(true)} />}
         {text('name', '飯店名稱', { maxLength: 40, required: true, autoFocus: !old && !draft, placeholder: '例如：上野東誠飯店' })}
         {text('alt', '當地名稱（選填）', { maxLength: 60, placeholder: '日文或英文，給司機看、查地圖更準' })}
         {hint && <p className="note warn">{hint}</p>}
