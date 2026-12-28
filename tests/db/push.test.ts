@@ -191,15 +191,18 @@ describe('家人改了行程', () => {
     // 舊版的 APP 不會給時間：照原本設的
     await on(phones[0]![0], { edits: true, tomorrow: true })
     sql(`update private.push_subs set edits_at = '2027-01-01T00:00Z' where user_id in (${(await Promise.all(phones.map(([u]) => uid(u)))).map(quote).join()})`)
-    const who = [s.a, ...phones.map(([u]) => u)]
-    /** 台灣時間 time 有人改，隔 15 分鐘誰會收到：沒改過設定的、平日假日不同的、整晚都通知的 */
+    const who = await Promise.all([s.a, ...phones.map(([u]) => u)].map(uid))
+    /** 台灣時間 time 有人改，隔 15 分鐘誰會收到：沒改過設定的、平日假日不同的、整晚都通知的。時間點很多，合成一次問資料庫才不會太慢 */
     const heard = async (time: string, name: string) => {
       await s.add(0, name, {}, s.b)
       const moment = new Date(`${time}+08:00`)
-      at(s, moment.toISOString())
-      const out = []
-      for (const u of who) out.push((await tick(new Date(moment.getTime() + 15 * 60_000).toISOString(), u)).length)
-      return out
+      const mine = `user_id in (${who.map(quote).join()})`
+      const got = sql(`
+        update public.changes set at = ${quote(moment.toISOString())} where trip_id = ${quote(s.tripId)};
+        do $$ begin perform private.push_tick(${quote(new Date(moment.getTime() + 15 * 60_000).toISOString())}); end $$;
+        select coalesce(json_agg(user_id), '[]') from private.push_outbox where ${mine};
+        delete from private.push_outbox where ${mine};`)
+      return who.map((id) => (JSON.parse(got) as string[]).filter((x) => x === id).length)
     }
     expect(await heard('2027-01-07T22:10', '星期四晚上')).toEqual([0, 1, 1])
     expect(await heard('2027-01-08T06:10', '星期五早上')).toEqual([0, 1, 1])
