@@ -16,7 +16,8 @@ export type InviteInfo = {
   guests: { id: string; name: string; avatar: string | null }[]
 }
 /** 這支手機要收哪些通知 */
-export type PushOn = { tomorrow: boolean; soon: boolean; edits: boolean }
+/** quiet：「家人改了行程」幾點到幾點不吵 [平日開始, 平日結束, 假日開始, 假日結束]，空的是整晚都通知 */
+export type PushOn = { tomorrow: boolean; soon: boolean; edits: boolean; quiet: number[] }
 export type Person = { id: string; name: string; avatarRev: number }
 /** me 為 null 表示還沒選自己是誰 */
 export type Family = { me: string | null; people: Person[] }
@@ -122,9 +123,9 @@ export const removeGuest = (tripId: string, memberId: string) => call<string>('r
 /** 手機通知：給手機訂閱用的公開金鑰 */
 export const pushKey = () => call<string | null>('push_public_key')
 export const getPush = (endpoint: string) => call<PushOn>('get_push', { p_endpoint: endpoint })
-/** 三個都關就刪掉這支手機 */
+/** 三個都關就刪掉這支手機。quiet 可能沒有：舊版存在手機裡的設定，伺服器會照原本的 */
 export const setPush = (sub: { endpoint: string; p256dh: string; auth: string }, on: PushOn) =>
-  call<void>('set_push', { p_endpoint: sub.endpoint, p_p256dh: sub.p256dh, p_auth: sub.auth, p_tomorrow: on.tomorrow, p_soon: on.soon, p_edits: on.edits })
+  call<void>('set_push', { p_endpoint: sub.endpoint, p_p256dh: sub.p256dh, p_auth: sub.auth, p_tomorrow: on.tomorrow, p_soon: on.soon, p_edits: on.edits, p_quiet: on.quiet })
 
 export const sendOp = (tripId: string, id: string, op: Op) => call<number>('apply_op', { p_trip: tripId, p_id: id, p_op: op })
 export const undoChange = (tripId: string, changeId: string, id: string, force: boolean) =>

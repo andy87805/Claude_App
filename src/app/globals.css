@@ -397,6 +397,12 @@ fieldset.who-grid { margin: 0; padding: 0; border: 0; }
 .switch input:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
 .switch:has(:disabled) { cursor: default; }
 .switch input:disabled { opacity: .5; cursor: default; }
+/* 屬於上面「家人改了行程」的，往內縮 */
+.quiet { margin: 0 0 14px; padding: 0 12px; border-radius: 18px; background: #fff; }
+.quiet p { display: flex; align-items: center; gap: 6px; margin: 0 0 10px; font-weight: 700; }
+.quiet p b { flex: none; font-weight: 900; }
+.quiet > small { display: block; padding-bottom: 14px; color: var(--mut); font-size: 14px; line-height: 1.4; }
+.quiet select { flex: 1; min-width: 0; min-height: 48px; padding: 8px 0; appearance: none; border: 2px solid #c9cedb; border-radius: 14px; background: #fff; font-size: 16px; font-weight: 700; text-align: center; text-align-last: center; white-space: nowrap; }
 
 /* 想去清單 */
 .wish { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; background: var(--pk); }

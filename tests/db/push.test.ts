@@ -4,9 +4,9 @@ import type { Snapshot } from '@/lib/types'
 import { anon, call, create, enter, join, newTrip, newUser } from './helpers'
 import { quote, sql } from './sql'
 
-type On = { tomorrow?: boolean; soon?: boolean; edits?: boolean }
+type On = { tomorrow?: boolean; soon?: boolean; edits?: boolean; quiet?: number[] }
 const on = (u: SupabaseClient, which: On, endpoint = `https://fcm.googleapis.com/fcm/send/${randomUUID()}`) =>
-  call(u, 'set_push', { p_endpoint: endpoint, p_p256dh: `B${'A'.repeat(86)}`, p_auth: 'A'.repeat(22), p_tomorrow: which.tomorrow ?? false, p_soon: which.soon ?? false, p_edits: which.edits ?? false }).then(() => endpoint)
+  call(u, 'set_push', { p_endpoint: endpoint, p_p256dh: `B${'A'.repeat(86)}`, p_auth: 'A'.repeat(22), p_tomorrow: which.tomorrow ?? false, p_soon: which.soon ?? false, p_edits: which.edits ?? false, ...(which.quiet && { p_quiet: which.quiet }) }).then(() => endpoint)
 const uid = async (u: SupabaseClient) => (await u.auth.getUser()).data.user!.id
 /** 假裝現在是 at，看這個人會收到什麼 */
 async function tick(at: string, u: SupabaseClient) {
@@ -33,7 +33,7 @@ async function setup(tz = 'Asia/Tokyo') {
     return id
   }
   const id = Object.fromEntries(s.members.map((m) => [m.name, m.id])) as Record<'甲' | '乙' | '丙', string>
-  return { a, b, tripId, get, s, send, add, id }
+  return { a, b, tripId, get, s, send, add, id, password }
 }
 const flight = (from: string, who: string[] = []) => ({ kind: 'flight', stayMin: 180, flight: { no: 'BR198', from, to: '成田', code: '', who } })
 const stay = (nights: number) => ({ kind: 'stay', stayMin: 0, stay: { nights, outMin: null, meals: null, paid: null, site: '', booker: null, alt: '' } })
@@ -41,7 +41,7 @@ const stay = (nights: number) => ({ kind: 'stay', stayMin: 0, stay: { nights, ou
 test('開關：讀得到自己這支手機的，全關就刪掉；換訂閱不會留下舊的', async () => {
   const { a, b } = await setup()
   const state = (u: SupabaseClient, e: string) => call(u, 'get_push', { p_endpoint: e })
-  const off = { tomorrow: false, soon: false, edits: false }
+  const off = { tomorrow: false, soon: false, edits: false, quiet: [22, 7, 22, 7] }
   const first = await on(a, { soon: true })
   expect(await state(a, first)).toEqual({ ...off, soon: true })
   expect(await state(b, first)).toEqual(off)
@@ -149,6 +149,41 @@ describe('家人改了行程', () => {
     expect(await tick('2027-01-06T14:20Z', s.a)).toEqual([])
     expect(await tick('2027-01-06T22:55Z', s.a)).toEqual([])
     expect(await texts('2027-01-06T23:00Z', s.a)).toEqual(['乙改了「測試旅程」｜刪除了「一」、改了第 1 天的「二」、改了第 1 天的「三」，還有 2 項'])
+  })
+
+  test('不吵的時間每支手機各自設定，平日假日分開，也可以整晚都通知', async () => {
+    const s = await start()
+    const late = [23, 6, 1, 10] // 平日 23–6，假日凌晨 1 點–10 點
+    const phones: [SupabaseClient, number[]][] = [[await newUser(), late], [await newUser(), []]]
+    for (const [u, quiet] of phones) {
+      await enter(u, s.password, '甲')
+      await on(u, { edits: true, quiet })
+    }
+    // 舊版的 APP 不會給時間：照原本設的
+    await on(phones[0]![0], { edits: true, tomorrow: true })
+    sql(`update private.push_subs set edits_at = '2027-01-01T00:00Z' where user_id in (${(await Promise.all(phones.map(([u]) => uid(u)))).map(quote).join()})`)
+    const who = [s.a, ...phones.map(([u]) => u)]
+    /** 台灣時間 time 有人改，隔 15 分鐘誰會收到：沒改過設定的、平日假日不同的、整晚都通知的 */
+    const heard = async (time: string, name: string) => {
+      await s.add(0, name, {}, s.b)
+      const moment = new Date(`${time}+08:00`)
+      at(s, moment.toISOString())
+      const out = []
+      for (const u of who) out.push((await tick(new Date(moment.getTime() + 15 * 60_000).toISOString(), u)).length)
+      return out
+    }
+    expect(await heard('2027-01-07T22:10', '星期四晚上')).toEqual([0, 1, 1])
+    expect(await heard('2027-01-08T06:10', '星期五早上')).toEqual([0, 1, 1])
+    expect(await heard('2027-01-08T23:10', '星期五深夜')).toEqual([0, 0, 1])
+    expect(await heard('2027-01-09T00:10', '半夜 12 點不會換規則')).toEqual([0, 0, 1])
+    expect(await heard('2027-01-09T08:10', '星期六早上')).toEqual([1, 0, 1])
+    expect(await heard('2027-01-09T10:10', '星期六睡飽')).toEqual([1, 1, 1])
+    expect(await heard('2027-01-10T00:10', '星期六深夜')).toEqual([0, 1, 1])
+    expect(await heard('2027-01-10T01:10', '星期日凌晨')).toEqual([0, 0, 1])
+    expect(await heard('2027-01-11T00:30', '星期日深夜')).toEqual([0, 1, 1])
+    expect(await heard('2027-01-11T01:10', '星期一凌晨')).toEqual([0, 0, 1])
+    expect(await heard('2027-01-11T06:10', '星期一早上')).toEqual([0, 1, 1])
+    for (const bad of [[22, 7], [12, 7, 22, 7], [22, 13, 22, 7], [22, 7, 24, 7], [22, 7, 22, null]]) await expect(on(s.a, { edits: true, quiet: bad as number[] }), String(bad)).rejects.toThrow('invalid_input')
   })
 
   test('復原掉的不送；打開開關之前的不送', async () => {
