@@ -1,4 +1,4 @@
-import { card, expect, expectNoSideScroll, inviteLink, makeTrip, test, visit } from './helpers'
+import { card, expect, expectNoSideScroll, inviteLink, joinAs, makeTrip, order, test, visit } from './helpers'
 import { PNG } from './png'
 
 const FLIGHT = { kind: 'flight', no: 'CI 108', from: '桃園', to: '成田', date: '2027-02-10', start: 530, end: 780, code: 'ABC123', note: '第一航廈' }
@@ -10,11 +10,11 @@ test('貼文字和照片，讀出航班和住宿，看過才加入行程', async
   const sent: { text: string; images: string[] }[] = []
   await a.route('**/api/read', (r) => (sent.push(r.request().postDataJSON()), r.fulfill({ json: { ok: true, items: [FLIGHT, STAY, { ...FLIGHT, no: 'CI 109', date: '2028-05-01' }] } })))
   await a.getByRole('button', { name: '新增行程' }).click()
-  await expect(a.getByRole('button', { name: '貼上或拍照，自動填' })).toContainText('僅限航班和住宿')
+  await expect(a.getByRole('button', { name: '貼上或拍照，自動填' })).toContainText('航班、住宿、行程都可以')
   await expectNoSideScroll(a)
   await a.getByRole('button', { name: '貼上或拍照，自動填' }).click()
   const sheet = a.getByRole('dialog', { name: '自動填' })
-  await expect(sheet.getByRole('button', { name: '讀出航班和住宿' })).toBeDisabled()
+  await expect(sheet.getByRole('button', { name: /開始讀取|重新讀取/ })).toBeDisabled()
   await sheet.getByLabel('貼上文字').fill('CI108 桃園成田')
   await sheet.getByLabel('加照片或截圖').setInputFiles([{ name: 'a.png', mimeType: 'image/png', buffer: PNG }, { name: 'b.png', mimeType: 'image/png', buffer: PNG }])
   await expect(sheet.getByRole('button', { name: /拿掉第/ })).toHaveCount(2)
@@ -38,7 +38,7 @@ test('貼文字和照片，讀出航班和住宿，看過才加入行程', async
   await sheet.getByLabel('加照片或截圖').setInputFiles({ name: 'c.png', mimeType: 'image/png', buffer: PNG })
   await sheet.getByRole('button', { name: '拿掉第 2 張' }).click()
   await expectNoSideScroll(a)
-  await sheet.getByRole('button', { name: '讀出航班和住宿' }).click()
+  await sheet.getByRole('button', { name: /開始讀取|重新讀取/ }).click()
   await expect(sheet.getByRole('listitem')).toHaveCount(3)
   expect(sent[0]!.text).toBe('CI108 桃園成田')
   expect(sent[0]!.images).toHaveLength(1)
@@ -75,8 +75,8 @@ test('貼文字和照片，讀出航班和住宿，看過才加入行程', async
   await flight.getByRole('button', { name: '關閉' }).click()
 
   // 同一份再讀一次：已經有的不能再加，只剩新的
-  await sheet.getByRole('button', { name: '讀出航班和住宿' }).click()
-  await expect(sheet.getByRole('heading', { name: '1 筆新的，點開看過再加入' })).toBeVisible()
+  await sheet.getByRole('button', { name: /開始讀取|重新讀取/ }).click()
+  await expect(sheet.getByRole('heading', { name: '1 筆航班和住宿，點開看過再加入' })).toBeVisible()
   await expect(sheet.getByRole('listitem').filter({ hasText: '已經有了' })).toHaveCount(2)
   await expect(sheet.getByRole('button', { name: /上野東誠飯店/ })).toBeDisabled()
   await expect(sheet.getByRole('button', { name: /CI 109/ })).toBeEnabled()
@@ -95,11 +95,11 @@ test('讀不到、額度用完都說清楚，貼的內容還在；客人沒有�
   await a.getByRole('button', { name: '貼上或拍照，自動填' }).click()
   const sheet = a.getByRole('dialog', { name: '自動填' })
   await sheet.getByLabel('貼上文字').fill('你好')
-  await sheet.getByRole('button', { name: '讀出航班和住宿' }).click()
+  await sheet.getByRole('button', { name: /開始讀取|重新讀取/ }).click()
   await expect(sheet.getByRole('status')).toContainText('今天的免費次數用完了')
   json = { ok: true, items: [] }
-  await sheet.getByRole('button', { name: '讀出航班和住宿' }).click()
-  await expect(sheet.getByRole('status')).toContainText('沒有讀到航班或住宿')
+  await sheet.getByRole('button', { name: /開始讀取|重新讀取/ }).click()
+  await expect(sheet.getByRole('status')).toContainText('沒有讀到航班、住宿或行程')
   await expect(sheet.getByLabel('貼上文字')).toHaveValue('你好')
   await sheet.getByLabel('加照片或截圖').setInputFiles({ name: 'x.png', mimeType: 'image/png', buffer: Buffer.from('壞掉') })
   await expect(sheet.getByRole('status')).toContainText('打不開')
@@ -116,16 +116,16 @@ test('旅程總覽也能自動填：連續加好幾天，留在總覽就看得�
   await makeTrip(a, { end: '2027-02-13', whole: true })
   await a.route('**/api/read', (r) => r.fulfill({ json: { ok: true, items: [{ ...FLIGHT, date: '2027-02-13' }, { ...STAY, date: '2027-02-11' }] } }))
   await expectNoSideScroll(a)
-  await a.getByRole('button', { name: /自動填航班和住宿/ }).click()
+  await a.getByRole('button', { name: /自動填行程/ }).click()
   const sheet = a.getByRole('dialog', { name: '自動填' })
   await sheet.getByLabel('貼上文字').fill('CI108')
-  await sheet.getByRole('button', { name: '讀出航班和住宿' }).click()
+  await sheet.getByRole('button', { name: /開始讀取|重新讀取/ }).click()
   await sheet.getByRole('button', { name: /CI 108/ }).click()
   await a.getByRole('dialog', { name: '新增行程' }).getByRole('button', { name: '加入行程' }).click()
   await sheet.getByRole('button', { name: /上野東誠飯店/ }).click()
   await a.getByRole('dialog', { name: '新增住宿' }).getByRole('button', { name: '下一步：選位置' }).click()
   await a.getByRole('button', { name: '只加名稱' }).click()
-  await expect(sheet.getByRole('heading', { name: '都加好了' })).toBeVisible()
+  await expect(sheet.getByRole('heading', { name: '航班和住宿都加好了' })).toBeVisible()
   await sheet.getByRole('button', { name: '關閉' }).click()
   const days = a.getByRole('region', { name: '每一天' })
   await expect(days).toContainText('上野東誠飯店2/11 到 2/13，2 晚')
@@ -135,4 +135,49 @@ test('旅程總覽也能自動填：連續加好幾天，留在總覽就看得�
   await g.getByRole('button', { name: '旅程', exact: true }).click()
   await expect(g.getByRole('button', { name: /打包行李/ })).toBeVisible()
   await expect(g.getByRole('button', { name: /自動填/ })).toHaveCount(0)
+})
+
+test('讀到一整份行程：照天勾好一次加入，沒寫哪一天的放進想去清單', async ({ phone }) => {
+  const [a, b] = [await phone({ width: 320 }), await phone()]
+  await joinAs(b, (await makeTrip(a)).family, '乙')
+  const plan = (name: string, more: object = {}) => ({ kind: 'place', name, date: '2027-02-10', part: '', start: null, end: null, note: '', ...more })
+  await a.route('**/api/read', (r) => r.fulfill({ json: { ok: true, items: [
+    plan('淺草寺', { part: '早上', note: '求籤' }), plan('壽司大', { start: 720 }), plan('晴空塔'), plan('不想去的店'),
+    plan('新幹線 東京到京都', { kind: 'ride', date: '2027-02-11', start: 543, end: 675 }),
+    plan('阿美橫町', { date: null }), plan('隅田川遊船票', { kind: 'ticket', date: null }), plan('金閣寺', { date: '2028-05-01' }),
+  ] } }))
+  await a.getByRole('button', { name: '新增行程' }).click()
+  await a.getByRole('button', { name: '貼上或拍照，自動填' }).click()
+  const sheet = a.getByRole('dialog', { name: '自動填' })
+  await sheet.getByLabel('貼上文字').fill('第一天早上淺草寺')
+  await sheet.getByRole('button', { name: '開始讀取' }).click()
+  const first = sheet.getByRole('group', { name: /^第 1 天/ })
+  await expect(first.getByRole('listitem')).toHaveCount(4)
+  await expect(first.getByRole('listitem').first()).toContainText('早上')
+  await expect(sheet.getByRole('group', { name: /^第 2 天/ })).toContainText('09:03 到 11:15')
+  await expectNoSideScroll(a)
+  await first.getByRole('checkbox', { name: /不想去的店/ }).uncheck()
+  // 票券不能放進想去清單，要先選哪一天
+  await expect(sheet.getByRole('checkbox', { name: /隅田川遊船票/ })).toBeDisabled()
+  await sheet.getByLabel('隅田川遊船票要放哪裡').selectOption({ index: 2 })
+  await expect(sheet.getByRole('checkbox', { name: /隅田川遊船票/ })).toBeChecked()
+  await expectNoSideScroll(a)
+  await expect(sheet.getByRole('group', { name: '沒有對到日期' })).toContainText('不在這趟的日期裡')
+  await sheet.getByRole('button', { name: '加入 7 個行程' }).click()
+  await expect(sheet.getByText('加好了', { exact: true })).toHaveCount(7)
+  await expect(sheet.getByRole('button', { name: '加入 0 個行程' })).toBeDisabled()
+
+  // 再讀一次：已經有的不會勾
+  await sheet.getByRole('button', { name: '重新讀取' }).click()
+  await expect(sheet.getByText('已經有了')).toHaveCount(7)
+  await expect(sheet.getByRole('button', { name: '加入 1 個行程' })).toBeVisible()
+  await sheet.getByRole('button', { name: '關閉' }).click()
+
+  // 家人那邊也看得到，順序照資料，沒寫時間的沒有時間
+  for (const p of [a, b]) await expect.poll(() => order(p)).toEqual(['淺草寺', '壽司大', '晴空塔'])
+  await expect(card(b, '淺草寺').getByTestId('arrive')).toHaveCount(0)
+  await expect(card(b, '壽司大').getByTestId('arrive')).toHaveText('12:00')
+  await b.getByRole('button', { name: '旅程', exact: true }).click()
+  await expect(b.getByRole('region', { name: '想去清單' })).toContainText('阿美橫町')
+  await expect(b.getByRole('region', { name: '想去清單' })).toContainText('金閣寺')
 })

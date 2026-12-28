@@ -170,7 +170,7 @@ export async function askTraffic(tripId: string, dayId: string): Promise<Traffic
   }
 }
 
-/** 從訂位文字或照片讀出航班和住宿。由我們的伺服器去問 AI，金鑰才不會外流 */
+/** 從文字或照片讀出航班、住宿和行程。由我們的伺服器去問 AI，金鑰才不會外流 */
 export async function askReading(tripId: string, text: string, images: string[]): Promise<ReadAnswer> {
   try {
     const { data } = await supabase().auth.getSession()

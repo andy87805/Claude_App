@@ -209,6 +209,16 @@ button.who { width: 100%; height: 100%; }
 .found button:disabled { background: var(--tile); cursor: default; }
 .found b { display: block; font-size: 17px; line-height: 1.3; overflow-wrap: anywhere; }
 .found small { font-size: 15px; font-weight: 700; }
+.plans h4 { margin: 4px 0 8px; font-size: 15px; font-weight: 800; }
+.plans ul { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin: 0; padding: 0; list-style: none; }
+.plans li { display: grid; gap: 8px; padding: 8px 12px; border-radius: 16px; background: var(--tile); }
+.plans li:has(input:checked) { background: var(--sk); }
+.plans label { display: grid; grid-template-columns: 26px 40px minmax(0, 1fr); align-items: center; gap: 10px; min-height: 48px; cursor: pointer; }
+.plans input { width: 26px; height: 26px; margin: 0; accent-color: var(--ink); cursor: pointer; }
+.plans select { width: 100%; min-height: 48px; padding: 0 12px; border: 0; border-radius: 12px; background: #fff; color: inherit; font: inherit; font-weight: 700; }
+.plans b { display: block; line-height: 1.3; overflow-wrap: anywhere; }
+.plans small { display: block; font-size: 14px; font-weight: 700; }
+.plans .more { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: pre-line; font-weight: 500; overflow-wrap: anywhere; }
 fieldset.who-grid { margin: 0; padding: 0; border: 0; }
 .kinds { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; border: 0; }
 .kinds legend, .who-grid legend, .tag { padding: 0 0 6px; font-size: 15px; font-weight: 700; }

@@ -2,11 +2,12 @@ import { type FormEvent, type MouseEvent, useEffect, useRef, useState } from 're
 import { Sheet } from '@/components/Sheet'
 import { Sticker } from '@/components/Sticker'
 import { askReading } from '@/lib/api'
-import { already, checkOut, dateHint, dayOf, MAX_TEXT, type ReadItem } from '@/lib/reading'
+import { already, checkOut, dateHint, dayOf, isPlan, MAX_TEXT, type ReadFlight, type ReadPlan, type ReadStay } from '@/lib/reading'
 import { MAX_PHOTOS, readable } from '@/lib/shots'
 import { shortDate } from '@/lib/stays'
 import { toTime } from '@/lib/text'
 import { useTripContext } from './context'
+import { ReadPlans } from './ReadPlans'
 import { StayForm } from './StayForm'
 import { StopForm } from './StopForm'
 
@@ -18,8 +19,9 @@ const WHY = {
   failed: '現在讀不到，等一下再按一次，或先自己填。',
 }
 
-const titleOf = (item: ReadItem) => (item.kind === 'stay' ? item.name : [item.no, [item.from, item.to].filter(Boolean).join('到')].filter(Boolean).join(' '))
-const whenOf = (item: ReadItem) => {
+type Booking = ReadFlight | ReadStay
+const titleOf = (item: Booking) => (item.kind === 'stay' ? item.name : [item.no, [item.from, item.to].filter(Boolean).join('到')].filter(Boolean).join(' '))
+const whenOf = (item: Booking) => {
   if (!item.date) return '沒看到日期'
   if (item.kind === 'stay') return item.nights ? `${shortDate(item.date)} 到 ${shortDate(checkOut(item)!)}，${item.nights} 晚` : `${shortDate(item.date)} 入住`
   return `${shortDate(item.date)}${item.start === null ? '' : ` ${toTime(item.start)}`}${item.end === null ? '' : ` 到 ${toTime(item.end)}`}`
@@ -27,7 +29,7 @@ const whenOf = (item: ReadItem) => {
 
 /** 打開自動填的按鈕，放在新增行程和新增住宿最上面 */
 export const ReadButton = ({ onClick }: { onClick(): void }) => (
-  <button type="button" className="btn read-button" onClick={onClick}><span>貼上或拍照，自動填</span><small>僅限航班和住宿</small></button>
+  <button type="button" className="btn read-button" onClick={onClick}><span>貼上或拍照，自動填</span><small>航班、住宿、行程都可以</small></button>
 )
 
 /** 「旅程」裡的一格。加完留在總覽，下面每一天就看得到。客人不能用 */
@@ -39,7 +41,7 @@ export function ReadTile() {
     <>
       <button type="button" className="tile album read-tile" onClick={() => setOpen(true)}>
         <Sticker id="airport" />
-        <span><b>自動填航班和住宿</b>貼上文字或選照片，幫你填好</span>
+        <span><b>自動填行程</b>航班、住宿、景點，貼文字或選照片</span>
         <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
       </button>
       {open && <ReadSheet dayId={view.days[0]!.id} onClose={() => setOpen(false)} />}
@@ -52,7 +54,7 @@ type Shot = { url: string; parts: string[] }
 
 type Props = { dayId: string; onClose(): void; onAdded?(dayId: string): void }
 
-/** 貼上訂位文字或照片，讀出航班和住宿。每一筆都打開表單看過才加入，這裡不會直接改行程 */
+/** 貼上文字或照片，讀出航班、住宿和行程。航班和住宿打開表單看過才加入；行程勾好一次加入 */
 export function ReadSheet({ dayId, onClose, onAdded }: Props) {
   const { view, connected } = useTripContext()
   const [text, setText] = useState('')
@@ -62,9 +64,10 @@ export function ReadSheet({ dayId, onClose, onAdded }: Props) {
   useEffect(() => () => urls.current.forEach((u) => URL.revokeObjectURL(u)), [])
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
-  const [items, setItems] = useState<ReadItem[]>([])
-  const [open, setOpen] = useState<ReadItem | null>(null)
-  const [done, setDone] = useState<ReadItem[]>([])
+  const [items, setItems] = useState<Booking[]>([])
+  const [plans, setPlans] = useState<ReadPlan[]>([])
+  const [open, setOpen] = useState<Booking | null>(null)
+  const [done, setDone] = useState<Booking[]>([])
   const [last, setLast] = useState<string | null>(null)
 
   /** 全部加完、關掉才換到那一天；先換的話這一頁會跟著不見 */
@@ -98,12 +101,14 @@ export function ReadSheet({ dayId, onClose, onAdded }: Props) {
     setBusy(true)
     setMessage('')
     setItems([])
+    setPlans([])
     setDone([])
     const answer = await askReading(view.trip.id, text, photos.flatMap((p) => p.parts))
     setBusy(false)
     if (!answer.ok) return setMessage(WHY[answer.why])
-    setItems(answer.items)
-    if (answer.items.length === 0) setMessage('沒有讀到航班或住宿。換一張清楚一點的照片，或多貼一點文字。')
+    setItems(answer.items.filter((i) => !isPlan(i)))
+    setPlans(answer.items.filter(isPlan))
+    if (answer.items.length === 0) setMessage('沒有讀到航班、住宿或行程。換一張清楚一點的照片，或多貼一點文字。')
   }
 
   const rows = items.map((item) => ({ item, added: done.includes(item), old: already(view, item) }))
@@ -121,7 +126,7 @@ export function ReadSheet({ dayId, onClose, onAdded }: Props) {
       <form className="stack reading" onSubmit={read}>
         <label className="field">
           <span>貼上文字</span>
-          <textarea rows={5} maxLength={MAX_TEXT} value={text} placeholder="訂房信、機票明細，或 LINE 上的訊息" onChange={(e) => setText(e.target.value)}
+          <textarea rows={5} maxLength={MAX_TEXT} value={text} placeholder="訂房信、機票、行程表，或 LINE 上的訊息" onChange={(e) => setText(e.target.value)}
             onPaste={(e) => {
               const files = [...e.clipboardData.files].filter((f) => f.type.startsWith('image/'))
               if (files.length === 0) return
@@ -151,8 +156,8 @@ export function ReadSheet({ dayId, onClose, onAdded }: Props) {
         <p className="note">內容會交給 Cloudflare 的 AI 讀，讀完不留。護照和信用卡號碼不用貼。</p>
         {message && <p className="note warn" role="status">{message}</p>}
         {items.length > 0 && (
-          <section className="stack" aria-label="讀到的資料">
-            <h3>{fresh ? `${fresh} 筆新的，點開看過再加入` : done.length ? '都加好了' : '這些行程裡都已經有了'}</h3>
+          <section className="stack" aria-label="讀到的航班和住宿">
+            <h3>{fresh ? `${fresh} 筆航班和住宿，點開看過再加入` : done.length ? '航班和住宿都加好了' : '航班和住宿都已經有了'}</h3>
             <ul className="found">
               {rows.map(({ item, added, old }) => {
                 const hint = dateHint(view.days, item)
@@ -175,7 +180,8 @@ export function ReadSheet({ dayId, onClose, onAdded }: Props) {
             </ul>
           </section>
         )}
-        <button className={items.length ? 'btn' : 'btn main'} disabled={busy || !connected || (!text.trim() && photos.length === 0)}>{busy ? '讀取中…' : '讀出航班和住宿'}</button>
+        {plans.length > 0 && <ReadPlans plans={plans} onAdded={(id) => id && setLast((old) => old ?? id)} />}
+        <button className={items.length || plans.length ? 'btn' : 'btn main'} disabled={busy || !connected || (!text.trim() && photos.length === 0)}>{busy ? '讀取中…' : items.length || plans.length ? '重新讀取' : '開始讀取'}</button>
       </form>
       {zoom && <Zoom shot={zoom} title={`第 ${photos.indexOf(zoom) + 1} 張照片`} onDrop={() => drop(zoom)} onClose={() => setZoom(null)} />}
       {open?.kind === 'flight' && <StopForm key={JSON.stringify(open)} {...form!} start="flight" draft={open} />}

@@ -1,5 +1,5 @@
 import { POST } from '@/app/api/read/route'
-import { already, dateHint, parseReading, type ReadItem } from '@/lib/reading'
+import { already, dateHint, parseReading, type ReadItem, rules } from '@/lib/reading'
 import type { Day, Snapshot } from '@/lib/types'
 
 const FLIGHT = { no: 'ci 108', from: '桃園', to: '成田', date: '2027-02-02', depart: '08:50', arrive: '13:00', code: 'ABC123', note: '第一航廈' }
@@ -41,6 +41,23 @@ test('看不懂的欄位留空，不讓怪東西進表單', () => {
   // 沒有名稱的、重複的不要；太多只留前 12 筆
   expect(answer({ flights: [{ note: '?' }, 'x', null, FLIGHT, FLIGHT], stays: [{ name: '' }] })).toHaveLength(1)
   expect(answer({ stays: Array.from({ length: 30 }, (_, i) => ({ ...STAY, name: `飯店 ${i}` })) })).toHaveLength(12)
+})
+
+const PLAN = { name: '淺草寺', type: 'place', date: '2027-02-03', part: 'morning', start: null, end: null, note: '求籤' }
+
+test('讀出行程、交通和票券；沒寫時間就空著，只記早上或下午', () => {
+  expect(answer({ plans: [PLAN, { ...PLAN, name: '新幹線 東京到京都', type: 'ride', start: '09:03', end: '11:15' }, { ...PLAN, name: '晴空塔門票', type: 'ticket', date: null, part: '傍晚' }] })).toEqual([
+    { kind: 'place', name: '淺草寺', date: '2027-02-03', part: '早上', start: null, end: null, note: '求籤' },
+    { kind: 'ride', name: '新幹線 東京到京都', date: '2027-02-03', part: '', start: 543, end: 675, note: '求籤' },
+    { kind: 'ticket', name: '晴空塔門票', date: null, part: '', start: null, end: null, note: '求籤' },
+  ])
+  // 看不懂的種類當作一般行程；沒名稱的不要；很多天的行程表也放得下
+  expect(answer({ plans: [{ name: ' 逛街 ', type: '?' }, { type: 'place' }] })).toEqual([{ kind: 'place', name: '逛街', date: null, part: '', start: null, end: null, note: '' }])
+  expect(answer({ plans: Array.from({ length: 90 }, (_, i) => ({ ...PLAN, name: `景點 ${i}` })), stays: [STAY] })).toHaveLength(61)
+})
+
+test('告訴 AI 第幾天是幾月幾號、星期幾', () => {
+  expect(rules('2027-02-27', '2027-03-01')).toContain('第1天 2027-02-27（六）、第2天 2027-02-28（日）、第3天 2027-03-01（一）')
 })
 
 describe('/api/read', () => {
@@ -124,4 +141,13 @@ test('日期不在旅程裡要說明；行程裡已經有的標出來', () => {
   expect(already(view(sleep('上野東誠飯店', { nights: 2 })), stay)).toBe('differs')
   expect(already(view(sleep('淺草飯店')), stay)).toBeNull()
   expect(already(view(sleep('飯店')), stay)).toBeNull()
+  // 行程：同一天、名稱差一點也認得；沒寫哪一天的就看每一天和想去清單
+  const [plan, someday] = answer({ plans: [{ ...PLAN, date: '2027-02-02', start: '10:00' }, { ...PLAN, date: null }] }) as [ReadItem, ReadItem]
+  const visit = (name: string, more: object = {}) => ({ dayId: 'd1', name, fixedMin: null, ...more })
+  expect(already(view(visit('去淺草寺拜拜')), plan)).toBe('same')
+  expect(already(view(visit('淺草寺', { fixedMin: 540 })), plan)).toBe('differs')
+  expect(already(view(visit('淺草寺', { dayId: 'd2' })), plan)).toBeNull()
+  expect(already(view(visit('淺草寺', { dayId: 'd2' })), someday)).toBe('same')
+  expect(already({ ...view(), wishes: [{ id: 'w', name: '淺草寺', stopId: null, likes: [] }] } as unknown as Snapshot, someday)).toBe('same')
+  expect(already(view(visit('淺草')), plan)).toBeNull()
 })
