@@ -8,7 +8,8 @@ export type ReadStay = { kind: 'stay'; name: string; alt: string; date: string |
 export type ReadItem = ReadFlight | ReadStay
 export type ReadAnswer = { ok: true; items: ReadItem[] } | { ok: false; why: 'off' | 'denied' | 'bad' | 'quota' | 'failed' }
 
-export const MAX_IMAGES = 8
+/** 長截圖切開後的張數 */
+export const MAX_IMAGES = 16
 export const MAX_TEXT = 8000
 /** 全部照片加起來，Vercel 一次最多收 4.5MB */
 export const MAX_BYTES = 4_000_000
@@ -24,9 +25,10 @@ export const rules = (start: string, end: string) => `你負責從訂位資料�
 - 日期寫成 YYYY-MM-DD，時間寫成 24 小時制 HH:MM，照資料上的當地時間，不要換算。
 - 這趟旅程是 ${start} 到 ${end}。資料沒寫年份時，用這段期間的年份。
 - 每一段飛行是一筆；轉機分開寫，去程和回程分開寫。同一班有好幾位旅客只寫一筆。照片可能是同一張長圖切開的，重複的只寫一次。
-- no 是航班編號，例如 CI 108。depart 是起飛、arrive 是抵達。code 是訂位代號（PNR，通常六碼），不是票號。
-- from、to 用繁體中文寫城市或機場的簡稱，例如 桃園、松山、成田、羽田、關西。
-- name 是飯店名稱，有中文就用中文；local_name 是日文或英文原名，和 name 一樣就填 null。
+- no 是航班編號，例如 CI 108。只寫航空公司中文名時換成代碼：華航 CI、長榮 BR、星宇 JX、虎航 IT、日航 JL、全日空 NH、樂桃 MM、國泰 CX、酷航 TR。depart 是起飛、arrive 是抵達。
+- code 是訂位代號（也叫 PNR、Booking Reference，六碼英文數字），常常只在最上面寫一次，裡面的每一班都要填上。不是票號。
+- from、to 用繁體中文寫城市或機場的簡稱，例如 桃園、成田。機場代碼：TPE 桃園、TSA 松山、KHH 高雄、RMQ 台中、NRT 成田、HND 羽田、KIX 關西、NGO 名古屋、FUK 福岡、CTS 新千歲、OKA 那霸、ICN 仁川、HKG 香港。
+- name 是飯店名稱，有中文就用中文，沒有就照原文；local_name 是日文或英文原名。
 - check_in、check_out 是入住和退房日期。check_in_time 是最早可以入住的時間，check_out_time 是最晚退房的時間。
 - meals 只能是 "none"（不含餐）、"breakfast"（含早餐）、"dinner"（含晚餐）、"both"（早晚餐都含）或 null（沒寫）。
 - paid：已付款是 true；到店付款或還沒付款是 false；沒寫是 null。
@@ -34,6 +36,11 @@ export const rules = (start: string, end: string) => `你負責從訂位資料�
 - note 用繁體中文寫其他有用的，一行一項：航廈、座位、行李、訂單編號、房型、電話、地址、總價。不要寫護照號碼、信用卡號、票號和旅客姓名。`
 
 const text = (v: unknown, most: number) => (typeof v === 'string' || typeof v === 'number' ? String(v).trim().slice(0, most) : '')
+/** 「華航 CI 100」「CI0100」都寫成 CI 100；認不出來的照原樣 */
+const flightNo = (v: string) => {
+  const [, line, no] = /(?<![A-Z0-9])([A-Z][A-Z0-9]|\d[A-Z])[\s-]*0*(\d{1,4})(?!\d)/.exec(v.toUpperCase()) ?? []
+  return line ? `${line} ${no}` : v.toUpperCase().slice(0, 12)
+}
 const time = (v: unknown) => {
   const [, h, m] = /^(\d{1,2}):(\d{2})$/.exec(text(v, 9)) ?? []
   return h !== undefined && Number(h) < 24 && Number(m) < 60 ? toMinutes(`${h.padStart(2, '0')}:${m}`) : null
@@ -58,13 +65,14 @@ export function parseReading(raw: string): ReadItem[] | null {
     return Array.isArray(rows) ? rows.filter((r): r is Record<string, unknown> => typeof r === 'object' && r !== null) : []
   }
   const flights = list('flights').map((r): ReadFlight => ({
-    kind: 'flight', no: text(r.no, 12).toUpperCase(), from: text(r.from, 12), to: text(r.to, 12), date: day(r.date), start: time(r.depart), end: time(r.arrive), code: text(r.code, 12), note: text(r.note, 500),
+    kind: 'flight', no: flightNo(text(r.no, 30)), from: text(r.from, 12), to: text(r.to, 12), date: day(r.date), start: time(r.depart), end: time(r.arrive), code: text(r.code, 12), note: text(r.note, 500),
   }))
   const stays = list('stays').map((r): ReadStay => {
     const [date, out] = [day(r.check_in), day(r.check_out)]
+    const [name, alt] = [text(r.name, 40), text(r.local_name, 60)]
     const nights = date && out ? (Date.parse(out) - Date.parse(date)) / 86_400_000 : 0
     return {
-      kind: 'stay', name: text(r.name, 40), alt: text(r.local_name, 60), date, nights: nights >= 1 && nights <= 60 ? nights : null, start: time(r.check_in_time), end: time(r.check_out_time),
+      kind: 'stay', name, alt: alt === name ? '' : alt, date, nights: nights >= 1 && nights <= 60 ? nights : null, start: time(r.check_in_time), end: time(r.check_out_time),
       meals: MEAL_NAMES.find((m) => m === r.meals) ?? null, paid: typeof r.paid === 'boolean' ? r.paid : null, site: text(r.site, 40), note: text(r.note, 500),
     }
   })

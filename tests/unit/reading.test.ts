@@ -13,6 +13,12 @@ test('讀出航班和住宿；住幾晚自己算', () => {
   ])
 })
 
+test('航班編號整理成一樣的寫法', () => {
+  const no = (v: string) => (answer({ flights: [{ ...FLIGHT, no: v }] })![0] as { no: string }).no
+  expect(['華航 CI 100', 'CI100', 'ci-0100', 'CI 100 (V)'].map(no)).toEqual(Array(4).fill('CI 100'))
+  expect(['7C1101', '3K 721', '長榮198', '華航'].map(no)).toEqual(['7C 1101', '3K 721', '長榮198', '華航'])
+})
+
 test('AI 前後多說話、包在程式碼框裡也讀得到；完全不是資料就當作失敗', () => {
   expect(parseReading('好的，結果如下：\n```json\n' + JSON.stringify({ flights: [FLIGHT], stays: [] }) + '\n```\n希望有幫助')).toHaveLength(1)
   expect(answer({ flights: [], stays: [] })).toEqual([])
@@ -27,6 +33,8 @@ test('看不懂的欄位留空，不讓怪東西進表單', () => {
   })!
   expect(flight).toEqual({ kind: 'flight', no: '7', from: '桃'.repeat(12), to: '', date: null, start: null, end: null, code: '', note: 'x'.repeat(500) })
   expect(stay).toEqual({ kind: 'stay', name: '飯店', alt: '', date: null, nights: null, start: 545, end: null, meals: null, paid: null, site: '', note: '' })
+  // 當地名稱跟名稱一樣就不用重複寫
+  expect(answer({ stays: [{ name: '湯宿', local_name: '湯宿' }] })![0]).toMatchObject({ alt: '' })
   // 退房在入住之前、住太久：不可信
   expect(answer({ stays: [{ ...STAY, check_out: '2027-02-01' }] })![0]).toMatchObject({ nights: null })
   expect(answer({ stays: [{ ...STAY, check_out: '2028-02-01' }] })![0]).toMatchObject({ nights: null })
@@ -72,7 +80,7 @@ describe('/api/read', () => {
   })
 
   test('沒有內容、不是照片、太大都不送', async () => {
-    for (const bad of [{}, { text: '  ' }, { images: ['https://evil.example/x.jpg'] }, { images: ['data:image/svg+xml;base64,AAAA'] }, { images: Array(9).fill(photo) }, { images: [`${photo}${'A'.repeat(4_200_000)}`] }]) {
+    for (const bad of [{}, { text: '  ' }, { images: ['https://evil.example/x.jpg'] }, { images: ['data:image/svg+xml;base64,AAAA'] }, { images: Array(17).fill(photo) }, { images: [`${photo}${'A'.repeat(4_200_000)}`] }]) {
       const calls = servers(Response.json(trip))
       expect(await ask(bad), JSON.stringify(bad).slice(0, 60)).toEqual({ ok: false, why: 'bad' })
       expect(calls.some((c) => c.url.includes('cloudflare'))).toBe(false)
