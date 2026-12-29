@@ -127,6 +127,7 @@ aside{position:sticky;top:20px;display:flex;flex-direction:column;gap:16px}
 .bk .acts{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}
 .bk .acts .btn{flex:1}
 .link{font-size:12px;font-weight:600;color:var(--mute);text-decoration:underline;text-underline-offset:3px;margin-top:10px;display:inline-flex;align-items:center;gap:5px}
+.link[hidden]{display:none}
 .link:hover{color:var(--ink)}
 .link .ic{width:14px;height:14px}
 .steps{list-style:none;counter-reset:st;display:flex;flex-direction:column;gap:14px;margin-bottom:4px}
@@ -137,6 +138,7 @@ aside{position:sticky;top:20px;display:flex;flex-direction:column;gap:16px}
 .cmd{display:flex;align-items:center;gap:8px;margin-top:8px;background:var(--soft);border-radius:12px;padding:8px 8px 8px 12px}
 .cmd code{flex:1;min-width:0;font:12px/1.5 ui-monospace,Consolas,monospace;word-break:break-all;user-select:all}
 .cmd .btn{flex:none}
+.cmd code.long{max-height:96px;overflow:auto}
 .tip{margin-top:14px;padding:12px 14px;border-radius:14px;box-shadow:inset 0 0 0 1.5px var(--line);font-size:12px;color:var(--mute);line-height:1.7}
 .tip b{color:var(--ink)}
 .tip.warn{box-shadow:inset 0 0 0 1.5px var(--danger);color:var(--danger)}
@@ -390,6 +392,7 @@ textarea.inp{height:150px;min-height:110px;max-height:46vh;padding:12px 14px;res
       </div>
       <p class="note" id="note">資料存在這台電腦的瀏覽器裡，不會上傳。瀏覽器資料被清除時，按「匯入」選備份檔就能還原。</p>
       <button class="link" id="lnkBtn" type="button"><svg class="ic"><use href="#key"/></svg>用快捷鍵開啟（桌面捷徑）</button>
+      <button class="link" id="opnBtn" type="button" hidden><svg class="ic"><use href="#folder"/></svg><span></span></button>
       <input type="file" id="impFile" accept=".json,application/json" hidden>
     </section>
     <section class="card keys-card">
@@ -551,10 +554,10 @@ function linkOf(str){
 const firstURL=s=>{const m=s.match(URL_PART);return m?linkOf(m[1]):null};
 const RUN_TIP=IS_MAC?'在 Finder 按 ⌘⇧G 貼上':'按 Win+R 貼上';
 const KIND={web:['ext','開啟網頁'],folder:['folder',`複製資料夾路徑（${RUN_TIP}就能開啟）`],file:['file',`複製檔案路徑（${RUN_TIP}就能開啟）`]};
-// 網址：新分頁開啟；本機路徑：點一下複製路徑
+// 網址：新分頁開啟；本機路徑：設定過「直接開啟路徑」就打開，否則複製路徑
 const linkAttrs=L=>L.kind==='web'
   ?`href="${esc(L.url)}" target="_blank" rel="noopener noreferrer" data-kind="web" title="${KIND.web[1]}"`
-  :`href="#" data-kind="${L.kind}" data-path="${esc(L.path)}" title="${KIND[L.kind][1]}"`;
+  :`href="#" data-kind="${L.kind}" data-path="${esc(L.path)}" title="${openURL(L.path)?(L.kind==='folder'?'開啟資料夾':'開啟檔案'):KIND[L.kind][1]}"`;
 // 「名稱：內容」→ {k,v}；網址、時間（10:30）、磁碟代號（C:\）不算
 function splitLabel(line){
   const m=line.match(/^\s*([^:：\n]{1,20}?)\s*(?:：|:\s)\s*(\S.*)$/);
@@ -569,6 +572,7 @@ function suggestLines(text){const ls=linesOf(text);return ls.length>=2&&ls.every
 // 複製本機路徑後，告訴使用者怎麼用檔案總管／Finder 開
 function pathTip(text){
   const L=linkOf(text);if(!L||L.kind==='web')return '';
+  if(openURL(L.path))return '點路徑文字（或按 O）可以直接開啟';
   if(IS_MAC)return '在 Finder 按 ⌘⇧G 貼上，就能前往這個位置';
   if(IS_WIN||/^[a-zA-Z]:|^\\\\/.test(unq(text)))return '按 Win+R → 貼上 → Enter，就能用檔案總管開啟';
   return '';
@@ -780,13 +784,24 @@ function toggleLines(it){
   const el=cardOf(it.id);if(el)el.focus({preventScroll:true});
   toast(it.lines?'每一行可以分開複製了':'改回整段複製','check',{key:'lines',ms:1500,sub:it.lines?'「名稱：內容」只會複製冒號後面；Shift＋點一下複製整行':''});
 }
-// 點連結：網址照常開新分頁；本機路徑改成複製（網頁無法替你按 Win+R）
+// 點連結：網址照常開新分頁；本機路徑交給小幫手打開，沒設定過就改成複製（網頁無法替你按 Win+R）
+let lastOpen={path:'',at:0};
 async function onOpen(a,e,it){
-  const kind=a.dataset.kind;
+  const kind=a.dataset.kind,path=a.dataset.path;
   if(kind==='web')return;
   e.preventDefault();
-  if(!await writeClip(a.dataset.path)){toast('複製失敗，瀏覽器不允許存取剪貼簿','x',{bad:true});return}
+  const url=openURL(path);
+  if(url){
+    if(lastOpen.path===path&&Date.now()-lastOpen.at<1000)return; // 習慣點兩下也只開一次
+    lastOpen={path,at:Date.now()};
+    location.href=url;
+  }else if(!await writeClip(path)){toast('複製失敗，瀏覽器不允許存取剪貼簿','x',{bad:true});return}
   if(it){it.count++;it.last=Date.now();save();const el=cardOf(it.id);if(el)$('.meta',el).innerHTML=metaHTML(it)}
+  if(url){
+    toast(kind==='folder'?'正在開啟資料夾':'正在開啟檔案',KIND[kind][0],{key:'copy',ms:4000,
+      action:{label:'改為複製',fn:async()=>{if(await writeClip(path))toast('已複製路徑','check',{key:'copy',sub:'按 Win+R → Ctrl+V → Enter 就能開啟'})}}});
+    return;
+  }
   const row=a.closest('.ln');if(row)flashRow(row);
   toast(kind==='folder'?'已複製資料夾路徑':'已複製檔案路徑',KIND[kind][0],{key:'copy',ms:5000,
     sub:IS_MAC?'在 Finder 按 ⌘⇧G → 貼上 → Enter 就能前往':'按 Win+R → Ctrl+V → Enter 就能開啟'});
@@ -847,7 +862,7 @@ function openItem(id,preset={}){
   const init={title:it?it.title:(preset.title||''),content:it?it.content:(preset.content||'')};
   openModal(`<h3>${it?'編輯內容':'新增內容'}<button class="x" type="button" data-close="1" title="關閉 (Esc)">${ic('x')}</button></h3>
     <div class="fld"><div class="lbl">內容<b class="cnt num" id="mCnt"></b></div><textarea class="inp" id="mContent" placeholder="要複製的文字，可以多行" spellcheck="false"></textarea>
-      <p class="hint">插入會自動帶入的變數：<code data-var="{{date}}">日期</code> <code data-var="{{time}}">時間</code> <code data-var="{{weekday}}">星期</code><br>網址點一下就開啟；資料夾或檔案路徑（例如 C:\\報告\\2026.xlsx）點一下會複製，再按 Win+R 貼上就能開啟</p></div>
+      <p class="hint">插入會自動帶入的變數：<code data-var="{{date}}">日期</code> <code data-var="{{time}}">時間</code> <code data-var="{{weekday}}">星期</code><br>網址點一下就開啟；資料夾或檔案路徑（例如 C:\\報告\\2026.xlsx）點一下會複製，再按 Win+R 貼上就能開啟；設定過「直接開啟路徑」後，點一下就會打開</p></div>
     <div class="fld"><div class="lbl">標題<b>可留空，會用內容第一行</b></div><input class="inp" id="mTitle" maxlength="80" autocomplete="off"></div>
     <div class="fld"><div class="lbl">分類</div><div class="chips" id="mChips">${chipsHTML(sel)}</div></div>
     <div class="row" id="mLines" style="margin-bottom:8px"><div>每行分開複製<small>每一行都能單獨複製；「名稱：內容」只複製冒號後面</small></div><i class="sw${lines?' on':''}"></i></div>
@@ -1481,9 +1496,76 @@ function openShortcutHelp(){
 }
 $('#lnkBtn').addEventListener('click',openShortcutHelp);
 
+/* ---------- 直接開啟路徑（Windows）----------
+   網頁不能自己叫出檔案總管，所以在目前使用者的登錄檔登記 clipbox-open: 這種連結，交給一小段腳本開啟。
+   連結格式：clipbox-open:密碼.路徑（每個字 4 位十六進位，避開中文、空格、引號的轉換問題）
+   密碼每台電腦隨機產生，只存在這個瀏覽器，不會進備份；其他網站不知道密碼就開不了東西 */
+const OPN_KEY=KEY+'.opener', OPN_SCHEME='clipbox-open';
+const OPN={token:'',on:false};
+function readOpener(){let o=null;try{o=JSON.parse(lsGet(OPN_KEY))}catch(e){}OPN.token=o&&/^[0-9a-f]{32}$/.test(o.token)?o.token:'';OPN.on=!!(OPN.token&&o.on)}
+const saveOpener=()=>lsSet(OPN_KEY,JSON.stringify(OPN));
+// 轉成 Windows 路徑；不是 Windows 的本機路徑就回傳空字串
+function winPath(path){
+  let s=unq(path);
+  if(/^file:\/\//i.test(s)){
+    try{s=decodeURIComponent(s.slice(7))}catch(e){return ''}
+    if(/^\/[^/]/.test(s)&&!/^\/[a-zA-Z]:/.test(s))return ''; // 沒有磁碟代號也沒有伺服器名稱
+    s=/^\/+[a-zA-Z]:/.test(s)?s.replace(/^\/+/,''):'\\\\'+s.replace(/^\/+/,'');
+  }
+  s=s.replace(/\//g,'\\');
+  return /^([a-zA-Z]:\\|\\\\[^\\])/.test(s)&&!/["<>|?*\x00-\x1f]/.test(s)?s:'';
+}
+function openerURL(path){
+  const s=winPath(path);
+  // 太長的網址 Windows 不收，改走複製
+  return s&&s.length<=450?`${OPN_SCHEME}:${OPN.token}.${s.replace(/[^]/g,c=>c.charCodeAt(0).toString(16).padStart(4,'0'))}`:'';
+}
+const openURL=path=>IS_WIN&&OPN.on?openerURL(path):'';
+// 小幫手腳本（Windows 內建的 JScript）。整段會放進 PowerShell 的單引號裡，所以不能出現單引號
+const openerScript=()=>String.raw`(function(){var k="${OPN.token}",a=WScript.Arguments,m=/^clipbox-open:([0-9a-f]+)\.((?:[0-9a-f]{4})+)$/i.exec(a.length?a(0):""),s=new ActiveXObject("WScript.Shell");function say(x){s.Popup(x,0,"\u5e38\u7528\u526a\u8cbc\u7c3f",48)}if(!m||m[1]!==k){say("\u9019\u500b\u8981\u6c42\u4e0d\u662f\u4f86\u81ea\u4f60\u7684\u526a\u8cbc\u7c3f\uff0c\u5df2\u64cb\u4e0b\u3002\n\u5982\u679c\u662f\u4f60\u81ea\u5df1\u9ede\u7684\uff0c\u8acb\u91cd\u65b0\u8a2d\u5b9a\u300c\u76f4\u63a5\u958b\u555f\u8def\u5f91\u300d\u3002");return}var p=m[2].replace(/.{4}/g,function(h){return String.fromCharCode(parseInt(h,16))});if(!/^([a-z]:\\|\\\\[^\\])/i.test(p)||/["<>|?*\x00-\x1f]/.test(p)){say("\u4e0d\u652f\u63f4\u7684\u8def\u5f91\uff1a\n"+p);return}var f=new ActiveXObject("Scripting.FileSystemObject");if(!/^\\\\[^\\]+\\?$/.test(p)&&!f.FolderExists(p)&&!f.FileExists(p)){say("\u627e\u4e0d\u5230\u9019\u500b\u4f4d\u7f6e\uff1a\n"+p);return}new ActiveXObject("Shell.Application").ShellExecute(p,"",f.GetParentFolderName(p),"",1);WScript.Sleep(500)})();`;
+const openerInstall=()=>`& {$ErrorActionPreference='Stop'; $d="$env:LOCALAPPDATA\\ClipBoardOpener"; $k='HKCU:\\Software\\Classes\\${OPN_SCHEME}'; New-Item $d -ItemType Directory -Force | Out-Null; Set-Content "$d\\open.js" -Encoding ASCII -Value '${openerScript()}'; New-Item "$k\\shell\\open\\command" -Force | Out-Null; Set-ItemProperty $k '(default)' 'URL:ClipBoard Opener'; Set-ItemProperty $k 'URL Protocol' ''; Set-ItemProperty "$k\\shell\\open\\command" '(default)' "\`"$env:SystemRoot\\System32\\wscript.exe\`" //Nologo //E:JScript \`"$d\\open.js\`" \`"%1\`""; Write-Host '設定完成，請回到剪貼簿按「測試」' -ForegroundColor Green}`;
+const openerRemove=`Remove-Item 'HKCU:\\Software\\Classes\\${OPN_SCHEME}',"$env:LOCALAPPDATA\\ClipBoardOpener" -Recurse -Force`;
+function renderOpener(){const b=$('#opnBtn');b.hidden=!IS_WIN;$('span',b).textContent=OPN.on?'直接開啟路徑：已啟用':'設定直接開啟路徑'}
+function openOpener(){
+  if(!OPN.token){OPN.token=[...crypto.getRandomValues(new Uint8Array(16))].map(b=>b.toString(16).padStart(2,'0')).join('');saveOpener()}
+  const cmd=openerInstall();
+  // 測試用的資料夾：剪貼簿自己所在的位置；不是從電腦開啟時用一定存在的公用資料夾
+  const testDir=location.protocol==='file:'&&winPath(location.href.split(/[?#]/)[0].replace(/[^/]*$/,''))||'C:\\Users\\Public';
+  openModal(`<h3>直接開啟路徑<button class="x" type="button" data-close="1" title="關閉 (Esc)">${ic('x')}</button></h3>
+    <p class="hint" style="margin:-8px 0 16px">設定一次之後，點路徑就會用檔案總管打開資料夾，或用原本的程式打開檔案。只影響你的 Windows 帳號，不需要管理員權限，每台電腦要各設定一次。</p>
+    <ol class="steps">
+      <li><div>按「開始」，輸入 <b>PowerShell</b>，按 Enter 開啟（不要用「以系統管理員身分執行」）</div></li>
+      <li><div>複製這一段，貼到 PowerShell 按 Enter，看到綠色的「設定完成」就好了
+        <div class="cmd"><code class="long" id="opnCmd">${esc(cmd)}</code><button class="btn sm" type="button" id="opnCopy">${ic('copy')}複製</button></div></div></li>
+      <li><div>按「測試」，瀏覽器問是否要開啟「Microsoft Windows Based Script Host」時，勾選<b>一律允許</b>再按「開啟」
+        <div class="cmd"><code>${esc(testDir)}</code><button class="btn sm" type="button" id="opnTest">${ic('folder')}測試</button></div></div></li>
+      <li><div>資料夾有打開的話，按右下角「<b>啟用</b>」</div></li>
+    </ol>
+    <div class="tip">
+      ・按「測試」沒有反應：代表第 2 步沒有成功。公司電腦可能不允許執行 PowerShell 或腳本，這樣就只能繼續用複製的方式。<br>
+      ・啟用後「複製」按鈕還是複製；逐行模式點行尾的圖示才是開啟。<br>
+      ・換瀏覽器或清除瀏覽器資料後，要重新設定一次。<br>
+      ・想完全移除：先按「停用」，再把這一段貼到 PowerShell
+        <div class="cmd"><code id="opnRm">${esc(openerRemove)}</code><button class="btn ghost sm" type="button" id="opnRmCopy">${ic('copy')}複製</button></div>
+    </div>
+    <div class="mf"><span class="sp"></span>${OPN.on?'<button class="btn ghost sm" type="button" id="opnOff">停用</button><button class="btn sm" type="button" data-close="1">完成</button>':'<button class="btn ghost sm" type="button" data-close="1">先不要</button><button class="btn sm" type="button" id="opnOn">啟用</button>'}</div>`,
+  {dirty:()=>false,save(){closeModal()}});
+  const copyBtn=(id,text)=>$(id).addEventListener('click',async()=>{
+    if(await writeClip(text)){const b=$(id);b.innerHTML=`${ic('check')}已複製`;setTimeout(()=>{if(b.isConnected)b.innerHTML=`${ic('copy')}複製`},1500)}
+  });
+  copyBtn('#opnCopy',cmd);copyBtn('#opnRmCopy',openerRemove);
+  $('#opnTest').addEventListener('click',()=>{location.href=openerURL(testDir)});
+  const set=on=>{OPN.on=on;saveOpener();renderOpener();render();closeModal();
+    toast(on?'已啟用，點路徑就會直接開啟':'已停用，點路徑改回複製','folder',{ms:3000})};
+  $('#opnOn')?.addEventListener('click',()=>set(true));
+  $('#opnOff')?.addEventListener('click',()=>set(false));
+}
+$('#opnBtn').addEventListener('click',openOpener);
+
 /* ---------- 其他 ---------- */
 addEventListener('storage',e=>{
   if(e.key===KEY+'.bsig'){BK.sig=e.newValue||'';BK.last=+lsGet(KEY+'.blast')||BK.last;renderBk();return} // 其他視窗已備份
+  if(e.key===OPN_KEY){readOpener();renderOpener();render();return} // 其他視窗改了「直接開啟路徑」
   if(e.key===KEY&&e.newValue&&!modal){try{const d=normalize(JSON.parse(e.newValue));if(d){db=d;seeded=false;render();renderBk()}}catch(err){}}
 });
 addEventListener('resize',()=>movePill(true));
@@ -1491,6 +1573,7 @@ setInterval(()=>{renderBk();if(!modal&&!dragId&&document.visibilityState==='visi
 
 if(MOD==='⌘')$$('.keys kbd').forEach(k=>{if(k.textContent==='Ctrl')k.textContent='⌘'});
 try{localStorage.setItem(KEY+'.test','1');localStorage.removeItem(KEY+'.test')}catch(e){storageOK=false}
+readOpener();renderOpener();
 load();render(true);
 if(!storageOK)save();
 initBackup();
