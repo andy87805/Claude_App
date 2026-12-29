@@ -96,6 +96,20 @@ test('每日備份包含帳目；以前沒有帳目的備份放回去，不會�
   expect((await get()).costs).toHaveLength(2)
 })
 
+test('分類：記得住、能改；舊版的 APP 沒給就留著原本的；亂寫的不收', async () => {
+  const { get, send, make } = await setup()
+  const c = make({ kind: 'food' })
+  await send(c)
+  expect((await get()).costs![0]!.kind).toBe('food')
+  await send({ ...c, t: 'cost.edit', kind: 'fun' })
+  const { kind: _, ...old } = c as typeof c & { kind: string }
+  await send({ ...old, t: 'cost.edit', amount: 5 })
+  expect((await get()).costs![0]).toMatchObject({ kind: 'fun', amount: 5 })
+  await send(make())
+  expect((await get()).costs![1]).not.toHaveProperty('kind')
+  await expect(send(make({ kind: 'x' }))).rejects.toThrow('invalid_input')
+})
+
 test('不能直接讀寫資料表', async () => {
   const { a } = await setup()
   expect((await a.from('costs').select('*')).error).not.toBeNull()

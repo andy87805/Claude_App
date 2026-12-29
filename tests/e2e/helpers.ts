@@ -148,6 +148,8 @@ export async function addStops(page: Page, ...names: string[]) {
 /** 某個地點的卡片 */
 export const card = (page: Page, name: string) => page.getByRole('listitem', { name, exact: true })
 export const openCard = (page: Page, name: string) => card(page, name).getByRole('button', { name: /詳細/ }).click()
+/** 打開卡片裡的「更多」 */
+export const openMore = (box: Locator) => box.getByRole('button', { name: '更多' }).click()
 export const order = (page: Page) => page.getByTestId('stop-name').allTextContents()
 
 /** 加地點，選清單的第一個 */

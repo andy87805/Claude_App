@@ -63,7 +63,8 @@ function dayText(what: string, p: DayPatch): string {
   return `改了${what}的內容`
 }
 
-function tripText({ name, startDate, endDate, tz, place }: TripPatch): string {
+function tripText({ name, startDate, endDate, tz, place, album }: TripPatch): string {
+  if (album !== undefined) return album ? '放了共用相簿' : '拿掉了共用相簿'
   const parts = [name && '名稱', startDate && '日期', place ? '目的地' : tz && '時區'].filter(Boolean)
   if (parts.length > 1) return `改了旅程的${parts.join('、')}`
   if (name) return `把旅程改名為「${name}」`

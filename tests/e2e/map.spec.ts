@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { askPlace, addStops, card, expect, expectNoSideScroll, joinAs, makeTrip, openCard, order, pickStops, taiwan, test } from './helpers'
+import { askPlace, addStops, card, expect, expectNoSideScroll, joinAs, makeTrip, openCard, order, pickStops, taiwan, test, openMore } from './helpers'
 
 const PLACES: Record<string, [number, number]> = { 安平古堡: [23.0016, 120.1606], 赤崁樓: [22.9975, 120.2025], 花園夜市: [23.0115, 120.2] }
 const TILE = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkqPr/HwAEOQKAZ1x9AAAAAABJRU5ErkJggg==', 'base64')
@@ -85,6 +85,7 @@ test('找不到的地點可以搜尋後自己標，家人也看得到；放大�
   // 從清單選的，用名稱打開；拖動地圖自己對準的，用座標打開
   expect(new URL((await pins(b).getAttribute('href'))!).searchParams.get('query')).toBe('外婆家')
   await openCard(a, '外婆家')
+  await openMore(card(a, '外婆家'))
   await card(a, '外婆家').getByRole('button', { name: '改地圖上的位置' }).click()
   const map = (await box.getByRole('group', { name: /拖動/ }).boundingBox())!
   await a.mouse.move(map.x + 120, map.y + 120)
@@ -163,6 +164,7 @@ test('加地點時先選是哪一個：空格寫法也找得到，同名的看�
 
   // 標錯的可以重新選
   await openCard(b, '度小月')
+  await openMore(card(b, '度小月'))
   await card(b, '度小月').getByRole('button', { name: '改地圖上的位置' }).click()
   await b.getByRole('button', { name: /臺北市大安區/ }).click({ timeout: 15_000 })
   await b.getByRole('button', { name: '放在這裡' }).click()

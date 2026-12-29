@@ -1,6 +1,7 @@
 import { type ReactNode, useId, useState } from 'react'
 import { Avatar } from '@/components/Avatar'
 import { DraftField } from '@/components/DraftField'
+import { More } from '@/components/More'
 import { draftKey } from '@/lib/drafts'
 import { placeUrl } from '@/lib/gmaps'
 import { isMemo, isPlace, isRide, kindOf, KINDS } from '@/lib/kinds'
@@ -80,6 +81,8 @@ export function StopDetails({ id, stop }: { id: string; stop: Stop }) {
     notify(`「${stop.name}」刪除了，可以在「最近修改」復原`)
   }
 
+  const move = <button type="button" className="btn" disabled={!connected} onClick={() => setPlacing(true)}>{stop.lat == null ? '在地圖上標出位置' : '改地圖上的位置'}</button>
+
   return (
     <div className="details" id={id}>
       {stop.photo && <PhotoBox stop={stop} />}
@@ -102,11 +105,9 @@ export function StopDetails({ id, stop }: { id: string; stop: Stop }) {
       ) : (
         canStamp(date, today) && <StampButton stop={stop} />
       ))}
-      {place && <>
-      <a className="btn dark" href={placeUrl(stop)} target="_blank" rel="noopener noreferrer">用 Google 地圖打開</a>
-      <button type="button" className="btn" disabled={!connected} onClick={() => setPlacing(true)}>{stop.lat == null ? '在地圖上標出位置' : '改地圖上的位置'}</button>
+      {place && <a className="btn dark" href={placeUrl(stop)} target="_blank" rel="noopener noreferrer">用 Google 地圖打開</a>}
+      {place && stop.lat == null && move}
       {placing && <StopPlacer stop={stop} onClose={() => setPlacing(false)} />}
-      </>}
       {stop.kind === 'ride' && (
         <div className="pair">
           <DraftField label="出發" type="time" value={stop.fixedMin === null ? '' : toTime(stop.fixedMin)}
@@ -128,16 +129,19 @@ export function StopDetails({ id, stop }: { id: string; stop: Stop }) {
       {!flight && <><DraftField label="名稱" required value={stop.name} maxLength={40} draftKey={draftKey(view.trip.id, 'stop', stop.id, 'name')} onCommit={(name) => update({ name })} />
       <DraftField label="備註" multiline value={stop.note} maxLength={500} draftKey={draftKey(view.trip.id, 'stop', stop.id, 'note')} placeholder={place ? '例如：記得帶傘、要先訂位' : '訂位編號、集合地點、注意事項'}
         onCommit={(note) => update({ note })} /></>}
-      {place && !stop.photo && <PhotoBox stop={stop} />}
-      {place && <StickerPicker value={stop.sticker} onPick={(sticker) => update({ sticker })} />}
-      <label className="field">
-        <span>移到別天</span>
-        <select value="" disabled={view.days.length < 2} onChange={(e) => moveTo(e.target.value)}>
-          <option value="" disabled>選日期</option>
-          {view.days.map((d, i) => d.id !== stop.dayId && <option key={d.id} value={d.id}>{dayLabel(d.date, i)}</option>)}
-        </select>
-      </label>
-      <button type="button" className="btn" onClick={remove}>{place ? '刪除這個地點' : `刪除這個${KINDS.find((k) => k.id === kindOf(stop))?.label ?? '行程'}`}</button>
+      <More>
+        {place && stop.lat != null && move}
+        {place && !stop.photo && <PhotoBox stop={stop} />}
+        {place && <StickerPicker value={stop.sticker} onPick={(sticker) => update({ sticker })} />}
+        <label className="field">
+          <span>移到別天</span>
+          <select value="" disabled={view.days.length < 2} onChange={(e) => moveTo(e.target.value)}>
+            <option value="" disabled>選日期</option>
+            {view.days.map((d, i) => d.id !== stop.dayId && <option key={d.id} value={d.id}>{dayLabel(d.date, i)}</option>)}
+          </select>
+        </label>
+        <button type="button" className="btn" onClick={remove}>{place ? '刪除這個地點' : `刪除這個${KINDS.find((k) => k.id === kindOf(stop))?.label ?? '行程'}`}</button>
+      </More>
     </div>
   )
 }

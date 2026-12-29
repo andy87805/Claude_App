@@ -4,13 +4,12 @@ import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Sheet } from '@/components/Sheet'
 import { Sticker } from '@/components/Sticker'
 import { isComposingKey } from '@/lib/ime'
-import { balances, costText, currencies, EVEN, inTwd, moneyName, type Payment, rateText, refreshRates, savedRate, settle, spent, twd } from '@/lib/money'
+import { balances, COST_KINDS, costText, currencies, EVEN, guessKind, inTwd, kindsOf, moneyName, type Payment, peopleOf, rateText, refreshRates, savedRate, settle, spent, twd } from '@/lib/money'
 import { localDate } from '@/lib/next'
 import { everyone } from '@/lib/people'
 import { shortDate } from '@/lib/stays'
-import { guessSticker } from '@/lib/stickers'
 import { dayLabel } from '@/lib/text'
-import type { Cost, Currency, Snapshot } from '@/lib/types'
+import type { Cost, CostKind, Currency, Snapshot } from '@/lib/types'
 import { useTripContext } from './context'
 
 /** 記帳時先選好的日子：旅行期間是今天，還沒出發是出發前，回來後是最後一天 */
@@ -99,6 +98,7 @@ function Ledger({ onClose }: { onClose(): void }) {
             </ul>
           )}
         </section>
+        {costs.some((c) => !c.repay) && <Where costs={costs} />}
         <section className="receipt" aria-label="每一筆">
           <ul>
             {newestFirst(costs).map((c) => <li key={c.id} aria-label={c.name}><Entry cost={c} onOpen={mayEdit(c) ? () => (c.repay ? setUndoing(c) : setForm(c)) : null} /></li>)}
@@ -124,6 +124,45 @@ function Ledger({ onClose }: { onClose(): void }) {
   )
 }
 
+/** 花在哪裡、每個人花了多少。每一條都寫出金額，不用猜長度 */
+function Where({ costs }: { costs: Cost[] }) {
+  const { name, face } = useMembers()
+  const kinds = kindsOf(costs)
+  const people = peopleOf(costs)
+  const total = spent(costs)
+  const bar = (part: number, most: number) => <i className="share-bar" aria-hidden="true"><i style={{ width: `${(part / most) * 100}%` }} /></i>
+  return (
+    <>
+      <section className="where" aria-labelledby="where-kinds">
+        <h3 id="where-kinds">花在哪裡</h3>
+        <ul>
+          {kinds.map(({ kind, amount }) => (
+            <li key={kind}>
+              <Sticker id={COST_KINDS[kind][1]} size={36} />
+              <span><b>{COST_KINDS[kind][0]}</b><small>{Math.round((amount / total) * 100)}%</small></span>
+              <strong>{twd(amount)} 元</strong>
+              {bar(amount, kinds[0]!.amount)}
+            </li>
+          ))}
+        </ul>
+      </section>
+      <section className="where" aria-labelledby="where-people">
+        <h3 id="where-people">每個人花了多少</h3>
+        <ul>
+          {people.map(({ id, share, paid }) => (
+            <li key={id}>
+              {face(id, 36)}
+              <span><b>{name(id)}</b>{paid > 0 && <small>先付了 {twd(paid)} 元</small>}</span>
+              <strong>{twd(share)} 元</strong>
+              {bar(share, people[0]!.share)}
+            </li>
+          ))}
+        </ul>
+      </section>
+    </>
+  )
+}
+
 function Entry({ cost: c, onOpen }: { cost: Cost; onOpen: (() => void) | null }) {
   const { view, unsent } = useTripContext()
   const { name, face } = useMembers()
@@ -131,7 +170,7 @@ function Entry({ cost: c, onOpen }: { cost: Cost; onOpen: (() => void) | null })
   const all = view.members.length === c.split.length && view.members.every((m) => c.split.includes(m.id))
   const body = (
     <>
-      {c.repay ? face(c.payer, 42) : <Sticker id={guessSticker(c.name)} size={42} />}
+      {c.repay ? face(c.payer, 42) : <Sticker id={COST_KINDS[c.kind ?? guessKind(c.name)][1]} size={42} />}
       <span className="what">
         <b>{c.repay ? `${name(c.payer)}還給${name(c.split[0]!)}` : c.name}</b>
         <small>{c.repay ? day : `${day}，${name(c.payer)}先付`}</small>
@@ -158,7 +197,7 @@ function CostForm({ cost: old, onClose }: { cost?: Cost; onClose(): void }) {
   const [f, setF] = useState({
     name: old?.name ?? '', amount: old ? String(old.amount) : '', currency: old?.currency ?? choices[0]!,
     payer: old?.payer ?? (view.members.find((m) => m.id === view.me) ?? view.members[0]!).id,
-    split: old?.split ?? view.members.map((m) => m.id), date: old ? old.date : dateNow(view),
+    split: old?.split ?? view.members.map((m) => m.id), date: old ? old.date : dateNow(view), kind: old?.kind ?? null as CostKind | null,
   })
   const set = (patch: Partial<typeof f>) => setF((now) => ({ ...now, ...patch }))
   const [asking, setAsking] = useState(false)
@@ -169,6 +208,8 @@ function CostForm({ cost: old, onClose }: { cost?: Cost; onClose(): void }) {
   const rate = f.currency === 'TWD' ? 1 : own === null ? auto : Number(own)
   const amount = Number(f.amount)
   const name = f.name.trim()
+  // 沒自己選過就跟著名稱猜
+  const kind = f.kind ?? guessKind(name)
   const ok = Boolean(name && amount > 0 && rate && rate > 0 && rate <= 1000 && f.split.length)
   const total = amount * (rate ?? 0)
   const digits = (text: string, places: number) => new RegExp(`^\\d{0,9}(\\.\\d{0,${places}})?$`).test(text)
@@ -178,7 +219,7 @@ function CostForm({ cost: old, onClose }: { cost?: Cost; onClose(): void }) {
     if (!ok) return
     void dispatch({
       t: old ? 'cost.edit' : 'cost.add', id: old?.id ?? crypto.randomUUID(), name, amount, currency: f.currency, rate: rate!, payer: f.payer,
-      split: people.map((m) => m.id).filter((id) => f.split.includes(id)), date: f.date, repay: false,
+      split: people.map((m) => m.id).filter((id) => f.split.includes(id)), date: f.date, repay: false, kind,
     })
     notify(old ? '改好了' : `記好了：${name}`)
     onClose()
@@ -210,6 +251,10 @@ function CostForm({ cost: old, onClose }: { cost?: Cost; onClose(): void }) {
           <span>買了什麼</span>
           <input value={f.name} maxLength={40} required autoComplete="off" placeholder="例如：晚餐、門票、計程車" onChange={(e) => set({ name: e.target.value })} onKeyDown={(e) => e.key === 'Enter' && isComposingKey(e) && e.preventDefault()} />
         </label>
+        <fieldset className="kinds">
+          <legend>哪一類</legend>
+          {(Object.keys(COST_KINDS) as CostKind[]).map((k) => <label key={k}><input type="radio" name="kind" checked={k === kind} onChange={() => set({ kind: k })} />{COST_KINDS[k][0]}</label>)}
+        </fieldset>
         <fieldset className="who-grid five">
           <legend>誰先付</legend>
           {people.map((m) => <label key={m.id} className="who"><input type="radio" name="payer" checked={f.payer === m.id} onChange={() => set({ payer: m.id })} />{face(m.id, 52)}{m.name}</label>)}

@@ -51,18 +51,21 @@ export type Wish = { id: string; name: string; memberId: string; lat: number | n
 
 export type Currency = 'TWD' | 'JPY' | 'KRW' | 'HKD' | 'CNY' | 'SGD' | 'MYR' | 'THB' | 'VND' | 'AUD' | 'GBP' | 'EUR' | 'USD'
 
+/** 吃的、交通、住宿、門票玩樂、買東西、其他 */
+export type CostKind = 'food' | 'move' | 'stay' | 'fun' | 'shop' | 'other'
+
 /**
  * 一筆帳。rate 是記的時候 1 單位等於幾元台幣；payer 先付，split 的人平分；date 是 null 表示出發前。
- * repay 是還錢：payer 給 split 的那一個人。memberId 是誰記的
+ * repay 是還錢：payer 給 split 的那一個人。memberId 是誰記的。沒有 kind 的是加分類之前記的，用 guessKind 推
  */
-export type Cost = { id: string; name: string; amount: number; currency: Currency; rate: number; payer: string; split: string[]; date: string | null; repay: boolean; memberId: string }
+export type Cost = { id: string; name: string; amount: number; currency: Currency; rate: number; payer: string; split: string[]; date: string | null; repay: boolean; kind?: CostKind; memberId: string }
 
 /** 打包清單的一樣東西 */
 export type PackItem = { id: string; memberId: string; name: string; done: boolean }
 
 export type StopPatch = Partial<Pick<Stop, 'name' | 'placeId' | 'stayMin' | 'fixedMin' | 'sticker' | 'note' | 'stamped' | 'stay' | 'flight' | 'photo'>>
 export type DayPatch = Partial<Pick<Day, 'title' | 'city' | 'startMin' | 'mode'>>
-export type TripPatch = Partial<Pick<Trip, 'name' | 'startDate' | 'endDate' | 'tz' | 'place' | 'country'>>
+export type TripPatch = Partial<Pick<Trip, 'name' | 'startDate' | 'endDate' | 'tz' | 'place' | 'country' | 'album'>>
 /** 改日期時地點跟著誰：order 第 1 天還是第 1 天；dates 留在原本的日期 */
 export type Keep = 'order' | 'dates'
 
@@ -118,8 +121,8 @@ export type Change = {
   undoOf: string | null
 }
 
-/** place 是家人自己寫的「去哪裡」，舊的旅程是空的；當地時間看 tz。country 是哪幾國（兩碼，用空格隔開），空的由 flagsOf 推 */
-export type Trip = { id: string; name: string; startDate: string; endDate: string; tz: string; place?: string; country?: string; rev: number }
+/** place 是家人自己寫的「去哪裡」，舊的旅程是空的；當地時間看 tz。country 是哪幾國（兩碼，用空格隔開），空的由 flagsOf 推。album 是共用相簿的連結 */
+export type Trip = { id: string; name: string; startDate: string; endDate: string; tz: string; place?: string; country?: string; album?: string; rev: number }
 
 export type Snapshot = {
   trip: Trip

@@ -2,11 +2,12 @@
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import type { Page } from '@playwright/test'
-import { addStops, card, expect, joinAs, makeTrip, openCard, order, setLeg, test, toDays } from './helpers'
+import { addStops, card, expect, joinAs, makeTrip, openCard, order, setLeg, test, toDays, openMore } from './helpers'
 
 const grip = (p: Page, name: string) => card(p, name).getByRole('button', { name: /移動/ })
 const remove = async (p: Page, name: string) => {
   await openCard(p, name)
+  await openMore(card(p, name))
   await card(p, name).getByRole('button', { name: '刪除這個地點' }).click()
 }
 async function hold(p: Page, name: string, toY: number) {

@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
-import { addStops, card, expect, expectNoSideScroll, inviteLink, joinAs, makeTrip, openChanges, taiwan, test, toDays, visit } from './helpers'
+import { addStops, card, expect, expectNoSideScroll, inviteLink, joinAs, makeTrip, openChanges, taiwan, test, toDays, visit, openMore } from './helpers'
 
 const list = (p: Page) => p.getByRole('region', { name: '想去清單' })
 const wish = (p: Page, name: string) => list(p).getByRole('listitem', { name, exact: true })
@@ -60,6 +60,7 @@ test('想去清單：全家一起加、按愛心，愛心多的在前；排進�
   // 那一天刪掉後，回到清單
   await days(b).getByRole('button', { name: /第 2 天/ }).click()
   await card(b, '奇美博物館').getByRole('button', { name: /奇美博物館/ }).first().click()
+  await openMore(card(b, '奇美博物館'))
   await card(b, '奇美博物館').getByRole('button', { name: /刪除/ }).click()
   await expect.poll(() => names(a)).toEqual(['奇美博物館', '安平古堡'])
 
@@ -174,10 +175,12 @@ test('總覽裡點住宿、航班、地點，直接打開那一筆的修改頁�
   // 移到別天、刪除：做完自己關掉
   await days(a).getByRole('button', { name: /安平古堡/ }).click()
   await expect(place.getByLabel('備註')).toHaveValue('記得帶傘')
+  await openMore(place)
   await place.getByLabel('移到別天').selectOption({ index: 1 })
   await expect(place).toHaveCount(0)
   await expect(days(a).locator('.dayrow').nth(1)).toContainText('安平古堡')
   await days(a).getByRole('button', { name: /安平古堡/ }).click()
+  await openMore(place)
   await place.getByRole('button', { name: '刪除這個地點' }).click()
   await expect(place).toHaveCount(0)
   await expect(days(a).getByText('安平古堡')).toHaveCount(0)

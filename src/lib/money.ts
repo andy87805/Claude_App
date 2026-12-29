@@ -1,4 +1,4 @@
-import type { Cost, Currency } from './types'
+import type { Cost, CostKind, Currency } from './types'
 
 /** 名稱、寫在金額前面的符號 */
 const MONEY: Record<Currency, [name: string, sign: string]> = {
@@ -32,6 +32,42 @@ export function balances(costs: Cost[]): Record<string, number> {
     for (const id of c.split) all[id] = (all[id] ?? 0) - inTwd(c) / c.split.length
   }
   return all
+}
+
+/** 名稱、貼紙 */
+export const COST_KINDS: Record<CostKind, [label: string, sticker: string]> = {
+  food: ['吃的', 'restaurant'], move: ['交通', 'station'], stay: ['住宿', 'hotel'], fun: ['門票玩樂', 'themepark'], shop: ['買東西', 'shopping'], other: ['其他', 'pin'],
+}
+/** 由上往下找第一個符合的 */
+const GUESS: [CostKind, RegExp][] = [
+  ['food', /早餐|午餐|晚餐|宵夜|點心|吃/],
+  ['stay', /飯店|旅館|民宿|住宿|酒店|旅店|房費|hotel/i],
+  ['fun', /纜車|門票|入場|樂園|迪士尼|環球|滑雪|雪具|溫泉|泡湯|博物館|美術館|水族館|動物園|體驗|表演|展望台/],
+  ['move', /車|機票|航班|高鐵|新幹線|捷運|地鐵|加油|油錢|停車|過路費|船|渡輪|公車|巴士|uber|taxi|交通|suica|icoca|西瓜卡|悠遊卡/i],
+  ['shop', /伴手禮|紀念品|禮物|藥妝|免稅|衣|褲|鞋|包包|玩具|超市|百貨|購物|唐吉|outlet/i],
+  ['food', /餐|飯|麵|鍋|燒肉|烤肉|壽司|海鮮|牛排|居酒屋|小吃|咖啡|甜點|蛋糕|冰|茶|飲料|水果|零食|麵包|便當|超商|便利商店|啤酒|酒/],
+]
+export const guessKind = (name: string): CostKind => GUESS.find(([, r]) => r.test(name))?.[0] ?? 'other'
+
+/** 花在哪裡，多的在前。還錢不算 */
+export function kindsOf(costs: Cost[]): { kind: CostKind; amount: number }[] {
+  const all = new Map<CostKind, number>()
+  for (const c of costs) if (!c.repay) {
+    const kind = c.kind ?? guessKind(c.name)
+    all.set(kind, (all.get(kind) ?? 0) + inTwd(c))
+  }
+  return [...all].map(([kind, amount]) => ({ kind, amount })).sort((a, b) => b.amount - a.amount)
+}
+
+/** 每個人分到多少（share）、先付了多少（paid），分到多的在前。還錢不算 */
+export function peopleOf(costs: Cost[]): { id: string; share: number; paid: number }[] {
+  const all = new Map<string, { id: string; share: number; paid: number }>()
+  const of = (id: string) => all.get(id) ?? all.set(id, { id, share: 0, paid: 0 }).get(id)!
+  for (const c of costs) if (!c.repay) {
+    of(c.payer).paid += inTwd(c)
+    for (const id of c.split) of(id).share += inTwd(c) / c.split.length
+  }
+  return [...all.values()].sort((a, b) => b.share - a.share || b.paid - a.paid)
 }
 
 export type Payment = { from: string; to: string; amount: number }

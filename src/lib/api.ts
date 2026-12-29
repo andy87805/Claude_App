@@ -128,6 +128,9 @@ export const getPush = (endpoint: string) => call<PushOn>('get_push', { p_endpoi
 export const setPush = (sub: { endpoint: string; p256dh: string; auth: string }, on: PushOn) =>
   call<void>('set_push', { p_endpoint: sub.endpoint, p_p256dh: sub.p256dh, p_auth: sub.auth, p_tomorrow: on.tomorrow, p_soon: on.soon, p_edits: on.edits, p_quiet: on.quiet })
 
+/** 手機行事曆用的私人代號，每個人在每趟旅程都有一個 */
+export const calendarLink = (tripId: string) => call<string>('calendar_link', { p_trip: tripId })
+
 export const sendOp = (tripId: string, id: string, op: Op) => call<number>('apply_op', { p_trip: tripId, p_id: id, p_op: op })
 export const undoChange = (tripId: string, changeId: string, id: string, force: boolean) =>
   call<number>('undo_change', { p_trip: tripId, p_change: changeId, p_id: id, p_force: force })

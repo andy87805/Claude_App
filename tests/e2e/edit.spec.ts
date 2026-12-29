@@ -1,4 +1,4 @@
-import { addStops, card, expect, expectNoSideScroll, joinAs, makeTrip, openCard, openDay, order, setLeg, test, toDays } from './helpers'
+import { addStops, card, expect, expectNoSideScroll, joinAs, makeTrip, openCard, openDay, order, setLeg, test, toDays, openMore } from './helpers'
 
 test('行程預設沒有時間，自己填了才有；路上時間可以另外填', async ({ phone }) => {
   const a = await phone()
@@ -84,6 +84,7 @@ test('用鍵盤上移、移到第 2 天', async ({ phone }) => {
   await expect.poll(() => order(a)).toEqual(['三', '一', '二'])
   await expect(grip).toBeFocused()
   await openCard(a, '一')
+  await openMore(card(a, '一'))
   await card(a, '一').getByLabel('移到別天').selectOption({ label: '第 2 天 2 月 11 日（四）' })
   await expect.poll(() => order(a)).toEqual(['三', '二'])
   await a.getByRole('button', { name: /第 2 天/ }).click()

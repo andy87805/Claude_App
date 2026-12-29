@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { addStops, card, expect, expectNoSideScroll, joinAs, makeTrip, openCard, openDay, settled, order, setLeg, taiwan, test, openChanges } from './helpers'
+import { addStops, card, expect, expectNoSideScroll, joinAs, makeTrip, openCard, openDay, settled, order, setLeg, taiwan, test, openChanges, openMore } from './helpers'
 
 const EIGHT = ['乙', '丙', '丁', '戊', '己', '庚', '辛']
 
@@ -163,6 +163,7 @@ test('換貼紙，家人的手機也跟著換；可以只用鍵盤', async ({ ph
   await addStops(a, '安平古堡')
   await joinAs(b, family, '乙')
   await openCard(a, '安平古堡')
+  await openMore(card(a, '安平古堡'))
   const button = card(a, '安平古堡').getByRole('button', { name: '貼紙：古蹟，點一下更換' })
   await button.click()
   const choices = card(a, '安平古堡').getByRole('group', { name: '選一張貼紙' })
@@ -178,6 +179,7 @@ test('換貼紙，家人的手機也跟著換；可以只用鍵盤', async ({ ph
   await expect(choices).toBeHidden()
   await expect(card(a, '安平古堡').getByRole('button', { name: '貼紙：海邊，點一下更換' })).toBeFocused()
   await openCard(b, '安平古堡')
+  await openMore(card(b, '安平古堡'))
   await expect(card(b, '安平古堡').getByRole('button', { name: '貼紙：海邊，點一下更換' })).toBeVisible()
 })
 

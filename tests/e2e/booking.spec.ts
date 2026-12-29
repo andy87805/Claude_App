@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { addStops, askPlace, card, expect, expectNoSideScroll, joinAs, makeTrip, openCard, openChanges, order, test } from './helpers'
+import { addStops, askPlace, card, expect, expectNoSideScroll, joinAs, makeTrip, openCard, openChanges, order, test, openMore } from './helpers'
 import { PNG } from './png'
 
 const add = async (page: Page, kind: string) => {
@@ -57,6 +57,7 @@ test('住宿只填一次，入住到退房每天都有；家人看得到，改�
   await day(a, '2/13').click()
   await expect(card(a, '上野飯店')).toContainText('今天退房')
 
+  await openMore(hotel)
   await hotel.getByRole('button', { name: '刪除住宿' }).click()
   await expect(card(a, '上野飯店')).toHaveCount(0)
   await openChanges(b)
@@ -179,6 +180,7 @@ test('加地點後自動放照片；可以拿掉、自己挑、貼網址；壞�
   await expectNoSideScroll(b)
   await temple.getByRole('button', { name: '拿掉照片' }).click()
   await expect(card(a, '淺草寺').locator('.snap')).toHaveCount(0)
+  await openMore(temple)
   await temple.getByRole('button', { name: '加照片' }).click()
   const box = b.getByRole('dialog', { name: '「淺草寺」的照片' })
   await expect(box.getByRole('list', { name: '找到的照片' }).getByRole('listitem')).toHaveCount(2, { timeout: 15_000 })

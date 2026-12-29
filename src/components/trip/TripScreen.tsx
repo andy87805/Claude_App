@@ -28,6 +28,7 @@ import { BookingTile } from './BookingTile'
 import { TripContext, type TripContextValue } from './context'
 import { DayHeader } from './DayHeader'
 import { DayTabs } from './DayTabs'
+import { ExtrasTile } from './ExtrasTile'
 import { HeroTile } from './HeroTile'
 import { MoneyTile } from './MoneyTile'
 import { PackPage } from './PackPage'
@@ -209,6 +210,7 @@ function Loaded({ context }: { context: TripContextValue }) {
             <PackTile onOpen={() => turnTo('pack')} />
             <ReadTile />
             <TripDays onPick={chooseDay} />
+            <ExtrasTile />
           </>
         )}
         {page === 'day' && (

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { balances, costText, currencies, fresh, refreshRates, savedRate, settle, spent } from '@/lib/money'
+import { balances, costText, currencies, fresh, guessKind, kindsOf, peopleOf, refreshRates, savedRate, settle, spent } from '@/lib/money'
 import { applyOp } from '@/lib/ops'
 import type { Cost } from '@/lib/types'
 import { ZONES } from '@/lib/zones'
@@ -92,4 +92,25 @@ test('前端先套用：記、改、刪；記過的不會重複', () => {
   expect(applyOp(one, { t: 'cost.add', ...c }).costs).toHaveLength(1)
   expect(applyOp(one, { t: 'cost.edit', ...c, amount: 200 }).costs![0]).toMatchObject({ amount: 200, memberId: 'm1' })
   expect(applyOp(one, { t: 'cost.remove', id: c.id }).costs).toEqual([])
+})
+
+test('分類：從名稱猜，猜不到是其他', () => {
+  const guess = (names: string) => names.split(' ').map(guessKind).join(' ')
+  expect(guess('居酒屋晚餐 拉麵 飯店早餐 超商飲料 蛋糕')).toBe('food food food food food')
+  expect(guess('計程車 車票 機票 新幹線 加油 停車費 租車 地鐵卡')).toBe('move move move move move move move move')
+  expect(guess('草津飯店 溫泉旅館 民宿 住宿費')).toBe('stay stay stay stay')
+  expect(guess('門票 滑雪 纜車 迪士尼 泡湯')).toBe('fun fun fun fun fun')
+  expect(guess('伴手禮 藥妝 衣服 免稅店')).toBe('shop shop shop shop')
+  expect(guess('網卡 保險 小費')).toBe('other other other')
+})
+
+test('花在哪裡：多的排前面，還錢不算；舊的帳用猜的；加起來等於總數', () => {
+  const costs = [cost('a', 100, ['a', 'b']), cost('a', 1000, ['a'], { name: '計程車', currency: 'JPY', rate: 0.2 }), cost('b', 50, ['b'], { name: '晚餐', kind: 'fun' }), cost('b', 30, ['a'], { name: '還錢', repay: true })]
+  expect(kindsOf(costs)).toEqual([{ kind: 'move', amount: 200 }, { kind: 'food', amount: 100 }, { kind: 'fun', amount: 50 }])
+  expect(kindsOf([])).toEqual([])
+})
+
+test('每個人花了多少：分到的份和先付的分開算，還錢不算', () => {
+  const costs = [cost('a', 900, ['a', 'b', 'c']), cost('b', 100, ['c']), cost('c', 400, ['a'], { repay: true })]
+  expect(peopleOf(costs)).toEqual([{ id: 'c', share: 400, paid: 0 }, { id: 'a', share: 300, paid: 900 }, { id: 'b', share: 300, paid: 100 }])
 })

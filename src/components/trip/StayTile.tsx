@@ -1,5 +1,6 @@
 import { useId, useState } from 'react'
 import { Avatar } from '@/components/Avatar'
+import { More } from '@/components/More'
 import { placeUrl } from '@/lib/gmaps'
 import { MEALS, type Night, shortDate, staysOn, stayText } from '@/lib/stays'
 import { dateText, toTime } from '@/lib/text'
@@ -70,6 +71,7 @@ function Details({ id, night: { stop, stay, from, to } }: { id: string; night: N
   const { view, dispatch, connected, notify, avatars } = useTripContext()
   const [form, setForm] = useState<'edit' | 'place' | null>(null)
   const booker = [...view.members, ...(view.away ?? [])].find((m) => m.id === stay.booker)
+  const move = <button type="button" className="btn" disabled={!connected} onClick={() => setForm('place')}>{stop.lat == null ? '在地圖上標出位置' : '改地圖上的位置'}</button>
   return (
     <div className="details" id={id}>
       {stop.photo && <PhotoBox stop={stop} />}
@@ -86,14 +88,19 @@ function Details({ id, night: { stop, stay, from, to } }: { id: string; night: N
         <div><dt>誰訂的</dt><dd>{booker ? <><Avatar memberId={booker.id} name={booker.name} src={avatars[booker.id]} size={30} />{booker.name}</> : '還沒填'}</dd></div>
       </dl>
       {stop.note && <p className="words">{stop.note}</p>}
-      <a className="btn dark" href={placeUrl(stop)} target="_blank" rel="noopener noreferrer">用 Google 地圖打開</a>
-      <button type="button" className="btn" onClick={() => setForm('edit')}>修改住宿</button>
-      <button type="button" className="btn" disabled={!connected} onClick={() => setForm('place')}>{stop.lat == null ? '在地圖上標出位置' : '改地圖上的位置'}</button>
-      {!stop.photo && <PhotoBox stop={stop} />}
-      <button type="button" className="btn" onClick={() => {
-        void dispatch({ t: 'stop.remove', id: stop.id })
-        notify(`「${stop.name}」刪除了，可以在「最近修改」復原`)
-      }}>刪除住宿</button>
+      <div className="pair">
+        <a className="btn dark" href={placeUrl(stop)} target="_blank" rel="noopener noreferrer">Google 地圖</a>
+        <button type="button" className="btn" onClick={() => setForm('edit')}>修改住宿</button>
+      </div>
+      {stop.lat == null && move}
+      <More>
+        {stop.lat != null && move}
+        {!stop.photo && <PhotoBox stop={stop} />}
+        <button type="button" className="btn" onClick={() => {
+          void dispatch({ t: 'stop.remove', id: stop.id })
+          notify(`「${stop.name}」刪除了，可以在「最近修改」復原`)
+        }}>刪除住宿</button>
+      </More>
       {form === 'edit' && <StayForm dayId={stop.dayId} stop={stop} onClose={() => setForm(null)} />}
       {form === 'place' && <StopPlacer stop={stop} onClose={() => setForm(null)} />}
     </div>

@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { addStops, card, expect, expectNoSideScroll, joinAs, makeTrip, openCard, order, test, openChanges } from './helpers'
+import { addStops, card, expect, expectNoSideScroll, joinAs, makeTrip, openCard, order, test, openChanges, openMore } from './helpers'
 
 type Phone = (opts?: { width?: number; height?: number }) => Promise<Page>
 
@@ -48,6 +48,7 @@ test('乙刪除地點，甲從最近修改復原，兩邊都回來', async ({ ph
   const { a, b } = await two(phone)
   await addStops(a, '安平古堡')
   await openCard(b, '安平古堡')
+  await openMore(card(b, '安平古堡'))
   await card(b, '安平古堡').getByRole('button', { name: '刪除這個地點' }).click()
   await expect(card(a, '安平古堡')).toBeHidden()
   await openChanges(a)
