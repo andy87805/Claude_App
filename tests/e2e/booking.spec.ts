@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { addStops, askPlace, card, expect, expectNoSideScroll, joinAs, makeTrip, openChanges, order, test } from './helpers'
+import { addStops, askPlace, card, expect, expectNoSideScroll, joinAs, makeTrip, openCard, openChanges, order, test } from './helpers'
 import { PNG } from './png'
 
 const add = async (page: Page, kind: string) => {
@@ -139,6 +139,12 @@ test('待辦可以打勾，票券和備註不影響時間；交通有出發和�
   await form.getByLabel('抵達').fill('00:20')
   await form.getByRole('button', { name: '加入行程' }).click()
   await expect(card(b, '特急列車')).toContainText('次日 00:20 抵達')
+  // 清空抵達就是不寫抵達，不會變成 00:00
+  await openCard(a, '特急列車')
+  await card(a, '特急列車').getByLabel('抵達').fill('')
+  await card(a, '特急列車').getByLabel('抵達').blur()
+  await expect(card(b, '特急列車')).not.toContainText('00:20 抵達')
+  await expect(card(b, '特急列車')).not.toContainText('抵達')
   // 加到別天就切過去
   form = await add(a, '備註')
   await form.getByLabel('名稱').fill('穿好走的鞋')

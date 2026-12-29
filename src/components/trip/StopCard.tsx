@@ -38,7 +38,7 @@ export function StopCard({ timed, badge, open, onToggle, grip }: Props) {
           <span className="card-name">
             <b data-testid="stop-name">{stop.name}</b>
             {unsent.has(stop.id) && <small className="wait">等著送出</small>}
-            {lands !== null && <small>{clock(lands)} 抵達</small>}
+            {lands !== null && <small className="lands">{clock(lands)} 抵達</small>}
             {!open && stop.note && <small>{stop.note}</small>}
             {!open && stop.flight && <Riders who={stop.flight.who} size={28} />}
           </span>
@@ -112,7 +112,10 @@ export function StopDetails({ id, stop }: { id: string; stop: Stop }) {
           <DraftField label="出發" type="time" value={stop.fixedMin === null ? '' : toTime(stop.fixedMin)}
             onCommit={(time) => update({ fixedMin: toMinutes(time) })} />
           <DraftField label="抵達" type="time" value={stop.fixedMin === null || !stop.stayMin ? '' : toTime((stop.fixedMin + stop.stayMin) % 1440)} disabled={stop.fixedMin === null}
-            onCommit={(time) => update({ stayMin: (toMinutes(time)! - stop.fixedMin! + 1440) % 1440 })} />
+            onCommit={(time) => {
+              const end = toMinutes(time)
+              return update({ stayMin: end === null ? 0 : (end - stop.fixedMin! + 1440) % 1440 })
+            }} />
         </div>
       )}
       {(place || isMemo(stop)) && (

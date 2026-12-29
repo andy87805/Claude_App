@@ -1,6 +1,6 @@
-import { kindOf } from './kinds'
+import { isRide, kindOf } from './kinds'
 import { dateText, durationText, MODE_LABEL, rangeText, toTime } from './text'
-import type { Change, DayPatch, Snapshot, StopPatch, TripPatch } from './types'
+import type { Change, DayPatch, Snapshot, Stop, StopPatch, TripPatch } from './types'
 import { zoneName } from './zones'
 
 /** 一筆修改紀錄的說明，例如「乙把「安平古堡」移到第 2 天」 */
@@ -18,7 +18,7 @@ export function describe(change: Change, s: Snapshot): string {
     case 'stop.add':
       return `${who}加了${what}`
     case 'stop.update':
-      return who + stopText(what, op.patch, s.stops.some((x) => x.id === op.id && kindOf(x) === 'todo'))
+      return who + stopText(what, op.patch, s.stops.find((x) => x.id === op.id))
     case 'stop.move': {
       if (change.sameDay) return `${who}調整了${what}的順序`
       const day = dayNo(op.dayId)
@@ -37,13 +37,15 @@ export function describe(change: Change, s: Snapshot): string {
   }
 }
 
-function stopText(what: string, p: StopPatch, todo: boolean): string {
+function stopText(what: string, p: StopPatch, stop: Stop | undefined): string {
+  const todo = stop && kindOf(stop) === 'todo'
   if (Object.keys(p).length > 1) return `改了${what}的內容`
   if (p.stamped !== undefined && todo) return p.stamped ? `做完了${what}` : `把${what}改回還沒做`
   if (p.stamped !== undefined) return p.stamped ? `在${what}蓋章了` : `取消了${what}的蓋章`
   if (p.stay !== undefined) return `改了${what}的住宿資料`
   if (p.photo !== undefined) return p.photo ? `放了${what}的照片` : `拿掉了${what}的照片`
   if (p.name !== undefined) return `把${what}改名為「${p.name}」`
+  if (p.stayMin !== undefined && stop && isRide(stop)) return p.stayMin ? `改了${what}的抵達時間` : `拿掉${what}的抵達時間`
   if (p.stayMin !== undefined) return `把${what}停留改成 ${durationText(p.stayMin)}`
   if (p.fixedMin === null) return `拿掉${what}的時間`
   if (p.fixedMin !== undefined) return `把${what}的時間改成 ${toTime(p.fixedMin)}`

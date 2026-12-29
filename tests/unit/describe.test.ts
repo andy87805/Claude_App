@@ -47,3 +47,10 @@ test.each<[Op, Partial<Change>, string]>([
 ])('%j %j → %s', (op, more, text) => {
   expect(say(change(op, more), snapshot())).toBe(text)
 })
+
+test('交通和航班改的是抵達時間，不是停留', () => {
+  const view = snapshot()
+  view.stops = [{ ...stop('a', 'a0'), kind: 'ride' }]
+  expect(say(change(update({ stayMin: 90 })), view)).toBe('乙改了「安平古堡」的抵達時間')
+  expect(say(change(update({ stayMin: 0 })), view)).toBe('乙拿掉「安平古堡」的抵達時間')
+})

@@ -7,8 +7,8 @@ const MONEY: Record<Currency, [name: string, sign: string]> = {
 }
 const LOCAL: Record<string, Currency[]> = {
   'Asia/Tokyo': ['JPY'], 'Asia/Seoul': ['KRW'], 'Asia/Hong_Kong': ['HKD'], 'Asia/Shanghai': ['CNY'], 'Asia/Singapore': ['SGD', 'MYR'], 'Asia/Bangkok': ['THB', 'VND'],
-  'Australia/Sydney': ['AUD'], 'Europe/London': ['GBP'], 'Europe/Paris': ['EUR'], 'Europe/Athens': ['EUR'], 'America/New_York': ['USD'], 'America/Chicago': ['USD'], 'Pacific/Honolulu': ['USD'], 'Pacific/Guam': ['USD'], 'Pacific/Palau': ['USD'],
-  'Australia/Brisbane': ['AUD'], 'Australia/Perth': ['AUD'], 'America/Los_Angeles': ['USD'],
+  'Australia/Sydney': ['AUD'], 'Europe/London': ['GBP', 'EUR'], 'Europe/Paris': ['EUR'], 'Europe/Athens': ['EUR'], 'America/New_York': ['USD'], 'America/Chicago': ['USD'], 'Pacific/Honolulu': ['USD'], 'Pacific/Guam': ['USD'], 'Pacific/Palau': ['USD'],
+  'Australia/Brisbane': ['AUD'], 'Australia/Perth': ['AUD'], 'America/Los_Angeles': ['USD'], 'America/Denver': ['USD'], 'America/Phoenix': ['USD'],
 }
 
 export const moneyName = (c: Currency) => MONEY[c][0]

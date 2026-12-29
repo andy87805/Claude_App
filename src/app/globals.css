@@ -62,6 +62,7 @@ button { background: none; border: 0; padding: 0; cursor: pointer; touch-action:
 .field > span, .field > label, .field > label > span { font-size: 15px; font-weight: 700; }
 .field > label:has(select) { display: grid; gap: 4px; font-size: inherit; font-weight: inherit; }
 .field input, .field select, .field textarea { width: 100%; min-height: 48px; padding: 8px 12px; border: 2px solid #c9cedb; border-radius: 14px; background: #fff; }
+.field select { text-overflow: ellipsis; }
 .field input:focus, .field select:focus, .field textarea:focus { border-color: var(--ink); }
 .field small { color: var(--mut); font-size: 14px; }
 .options { display: grid; gap: 6px; min-width: 0; margin: 0; padding: 0; border: 0; }
@@ -90,6 +91,7 @@ button { background: none; border: 0; padding: 0; cursor: pointer; touch-action:
 .who:has([type='checkbox']:not(:checked)) .avatar { opacity: .45; }
 /* 建立旅程時一開始都沒勾，不要看起來像不能按 */
 .pink .who:has([type='checkbox']:not(:checked)) .avatar { opacity: 1; }
+.pink .avatar:not(.photo) { border: 3px solid #fff; }
 button.who { width: 100%; height: 100%; }
 .who:has(:focus-visible) { outline: 3px solid #1f74c9; }
 
@@ -184,9 +186,9 @@ button.who { width: 100%; height: 100%; }
 .riders.named > span { display: grid; justify-items: center; margin: 0; font-size: 14px; font-weight: 700; }
 
 /* 新增行程、新增住宿 */
-.sheet > form.stack { min-height: 0; overflow-y: auto; padding: 4px; }
+.sheet > form.stack { grid-auto-rows: max-content; min-height: 0; overflow-y: auto; padding: 4px; }
 /* 表單比畫面長時，送出的按鈕固定在最下面 */
-.sheet > form.stack > .btn.main { position: sticky; bottom: 0; z-index: 1; flex: none; box-shadow: 0 0 0 5px #fff; }
+.sheet > form.stack > .btn.main { position: sticky; bottom: 0; z-index: 1; flex: none; box-shadow: 0 0 0 5px #fff, 0 16px 0 5px #fff; }
 .sheet > form.stack > .btn.main:disabled { opacity: 1; background: #ffb597; color: rgb(20 22 29 / .55); }
 @media (min-width: 960px) { .sheet:has(> form.stack) { width: 620px; height: auto; max-height: calc(100dvh - 48px); } }
 /* 自動填：貼文字或照片，讀出來的一筆一筆列出來 */
@@ -301,7 +303,8 @@ fieldset.who-grid { margin: 0; padding: 0; border: 0; }
   .bar.over { background: none; box-shadow: none; }
   .grid {
     grid-template-columns: repeat(12, minmax(0, 1fr));
-    grid-template-rows: auto auto auto 90px repeat(5, auto) 1fr;
+    /* 第四列沒有自己的內容，主角卡比左邊高的部分都算在它身上，看板和天氣才不會被撐開 */
+    grid-template-rows: repeat(9, auto) 1fr;
     grid-template-areas:
       'top top top top top top top top top top top top'
       'board board board board board hero hero hero hero hero hero hero'
@@ -372,7 +375,7 @@ fieldset.who-grid { margin: 0; padding: 0; border: 0; }
 .sum b { margin-right: 4px; font-size: clamp(22px, 7.4vw, 30px); font-weight: 900; line-height: 1.1; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .ledger { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 14px; }
-.ledger > .btn.main { position: sticky; bottom: 0; z-index: 1; box-shadow: 0 0 0 5px #fff; }
+.ledger > .btn.main { position: sticky; bottom: 0; z-index: 1; box-shadow: 0 0 0 5px #fff, 0 16px 0 5px #fff; }
 .ledger > .note { padding: 0 6px; }
 .settle { padding: 14px; border-radius: 22px; background: #b9ecd2; }
 .settle h3 { margin: 0; font-size: 19px; font-weight: 900; }
@@ -546,6 +549,7 @@ fieldset.who-grid { margin: 0; padding: 0; border: 0; }
 .card time { flex: none; max-width: 76px; font-size: 19px; font-weight: 900; line-height: 1.2; text-align: right; font-variant-numeric: tabular-nums; }
 .card.k-flight:not(.open) { background: #dff0ff; }
 .card.k-ticket:not(.open), .card.k-todo:not(.open), .card.k-memo:not(.open) { background: #fff6dc; }
+.card-name small.lands { white-space: normal; }
 .card-name small.wait, .wish small.wait { color: #8a3d00; font-weight: 700; }
 .finished .card-name b { text-decoration: line-through; text-decoration-thickness: 2px; }
 .boarding { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
@@ -581,6 +585,8 @@ fieldset.who-grid { margin: 0; padding: 0; border: 0; }
 .leg { display: flex; align-items: center; gap: 6px; margin-left: 22px; padding: 6px 0 6px 14px; border-left: 3px dotted #9aa1b1; font-size: 15px; font-weight: 700; }
 .leg select, .minutes input { font-size: 16px; }
 .leg select, .chip, .minutes input { min-height: 44px; border: 0; border-radius: 12px; background: #fff; padding: 4px 10px; }
+.leg .chip { flex: none; white-space: nowrap; }
+.leg select { min-width: 0; }
 .chip { display: inline-grid; place-items: center; color: inherit; text-decoration: none; font-weight: 800; }
 .minutes { display: flex; align-items: center; gap: 6px; }
 .minutes input { width: 64px; border: 2px solid var(--ink); }

@@ -41,6 +41,9 @@ test('幣別：每個時區都有，台灣只有台幣；金額寫法', () => {
   expect(currencies('Asia/Tokyo')).toEqual(['JPY', 'TWD'])
   expect(currencies('Asia/Bangkok')).toEqual(['THB', 'VND', 'TWD'])
   expect(currencies('Mars/Base')).toEqual(['TWD'])
+  // 英國的時區也包含愛爾蘭和葡萄牙
+  expect(currencies('Europe/London')).toEqual(['GBP', 'EUR', 'TWD'])
+  for (const tz of ['America/Denver', 'America/Phoenix']) expect(currencies(tz)).toEqual(['USD', 'TWD'])
   for (const [tz] of ZONES) if (tz !== 'Asia/Taipei') expect(currencies(tz).length, tz).toBeGreaterThan(1)
   expect(costText(47000, 'JPY')).toBe('¥47,000')
   expect(costText(12.5, 'USD')).toBe('US$12.5')

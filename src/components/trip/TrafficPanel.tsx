@@ -17,7 +17,7 @@ export function TrafficPanel({ day, timed }: { day: Day; timed: Timed[] }) {
   const { view, dispatch, connected, notify } = useTripContext()
   const legs = driveLegs(day, timed)
   // 換了一天、換了順序，舊的結果就不算數
-  const key = JSON.stringify([day.id, day.startMin, legs.map((l) => [l.from.id, l.to.id, l.from.lat, l.to.lat])])
+  const key = JSON.stringify([day.id, day.startMin, legs.map((l) => [l.from.id, l.to.id, l.from.lat, l.from.lon, l.to.lat, l.to.lon])])
   const [result, setResult] = useState<{ key: string; drives?: Drive[]; message?: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const shown = result?.key === key ? result : null

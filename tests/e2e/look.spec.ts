@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { addStops, card, expect, expectNoSideScroll, joinAs, makeTrip, openCard, openDay, settled, order, setLeg, test, openChanges } from './helpers'
+import { addStops, card, expect, expectNoSideScroll, joinAs, makeTrip, openCard, openDay, settled, order, setLeg, taiwan, test, openChanges } from './helpers'
 
 const EIGHT = ['乙', '丙', '丁', '戊', '己', '庚', '辛']
 
@@ -109,6 +109,36 @@ test('寬螢幕：行程在左，貓咪和地圖在右', async ({ phone }) => {
   await settled(a)
   expect(await left('hero')).toBeGreaterThan(await left('list'))
   expect(await left('route')).toBe(await left('hero'))
+})
+
+test('寬螢幕：看板、天氣、行程緊緊接著，中間不會空一大塊', async ({ phone }) => {
+  const a = await phone({ width: 1280 })
+  await makeTrip(a, { start: taiwan(0), end: taiwan(2) }) // 旅行當天主角卡多一個蓋章按鈕，最高
+  await addStops(a, '安平古堡')
+  await settled(a)
+  const box = async (name: string) => (await a.locator(`.grid > .${name}`).boundingBox())!
+  const [board, sky, list] = [await box('board'), await box('weather'), await box('list')]
+  expect(sky.y - (board.y + board.height)).toBeLessThan(16)
+  expect(list.y - (sky.y + sky.height)).toBeLessThan(16)
+})
+
+test('最窄的手機：自動填的說明不會跑出按鈕，路段的按鈕不換行，抵達時間看得完整', async ({ phone }) => {
+  const a = await phone({ width: 320, height: 640 })
+  await makeTrip(a)
+  await addStops(a, '安平古堡', '度小月')
+  for (const chip of await card(a, '度小月').locator('.leg .chip').all()) expect((await chip.boundingBox())!.height).toBeLessThan(46)
+  await a.getByRole('button', { name: '新增行程' }).click()
+  const form = a.getByRole('dialog', { name: '新增行程' })
+  const read = form.locator('.read-button')
+  const [outer, inner] = [(await read.boundingBox())!, (await read.locator('small').boundingBox())!]
+  expect(inner.y + inner.height).toBeLessThanOrEqual(outer.y + outer.height)
+  await form.getByRole('radio', { name: '交通' }).check()
+  await form.getByLabel('名稱').fill('夜間巴士')
+  await form.getByLabel('出發').fill('23:30')
+  await form.getByLabel('抵達').fill('02:30')
+  await form.getByRole('button', { name: '加入行程' }).click()
+  const lands = card(a, '夜間巴士').getByText('次日 02:30 抵達')
+  expect(await lands.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true)
 })
 
 test('主角卡顯示第一站，按貓不會改到行程', async ({ phone }) => {
