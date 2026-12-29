@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next'
 import type { ReactNode } from 'react'
 import { OfflineReady } from '@/components/OfflineReady'
 import { EARLY_SKY } from '@/lib/sky'
+import { EARLY_THEME } from '@/lib/theme'
 import './globals.css'
 
 export const metadata: Metadata = {
@@ -25,7 +26,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <link rel="stylesheet" href={FONT} />
       </head>
       <body>
-        <script dangerouslySetInnerHTML={{ __html: EARLY_SKY }} />
+        <script dangerouslySetInnerHTML={{ __html: `${EARLY_THEME};${EARLY_SKY}` }} />
         {children}
         <OfflineReady />
       </body>

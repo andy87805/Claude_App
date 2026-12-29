@@ -173,3 +173,64 @@ export async function setLeg(page: Page, to: string, minutes: number) {
   await card(page, to).getByLabel(/要幾分鐘/).fill(String(minutes))
   await card(page, to).getByLabel(/要幾分鐘/).press('Enter')
 }
+
+/** 畫面上看得到的字，和後面的底色分不清楚的（對比不到 4.5） */
+export const faint = (p: Page) => p.evaluate(() => {
+  const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!
+  const rgba = (c: string) => {
+    ctx.clearRect(0, 0, 1, 1)
+    ctx.fillStyle = c
+    ctx.fillRect(0, 0, 1, 1)
+    return [...ctx.getImageData(0, 0, 1, 1).data] as [number, number, number, number]
+  }
+  const light = (c: number[]) => c.slice(0, 3).map((v) => v / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((n, v, i) => n + v * [0.2126, 0.7152, 0.0722][i]!, 0)
+  const bad = new Set<string>()
+  const root = [...document.querySelectorAll('dialog[open]')].at(-1) ?? document.body
+  const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+  while (walk.nextNode()) {
+    const el = walk.currentNode.parentElement!
+    const text = walk.currentNode.textContent!.trim()
+    if (!text || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) || el.closest('script, svg, .sr, .leaflet-container, :disabled, .ticket, .hero, .days [aria-current]')) continue
+    // 一層一層往下找，半透明的就疊起來
+    const layers: number[][] = []
+    for (let at: Element | null = el; at; at = at.parentElement) {
+      const c = rgba(getComputedStyle(at).backgroundColor)
+      if (c[3]) layers.push(c)
+      if (c[3] === 255) break
+    }
+    const back = layers.reverse().reduce((under, c) => under.map((v, i) => v + (c[i]! - v) * (c[3]! / 255)), [255, 255, 255])
+    const [a, b] = [light(rgba(getComputedStyle(el).color)), light(back)].sort((x, y) => y - x)
+    const ratio = (a! + 0.05) / (b! + 0.05)
+    if (ratio < 4.5) bad.add(`${text.slice(0, 16)} ${ratio.toFixed(1)} .${el.className || el.tagName} in .${el.closest('[class]')?.className}`)
+  }
+  return [...bad]
+})
+
+/** 今天出發、下雪、有住宿和票券的一天，每小時的天氣打開 */
+export async function snowy(page: Page) {
+  const days = Array.from({ length: 16 }, (_, i) => taiwan(i))
+  const each = <T,>(n: number, f: (i: number) => T) => Array.from({ length: n }, (_, i) => f(i))
+  await page.context().route(/open-meteo\.com/, (r) => r.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: {
+    daily: { time: days, weather_code: each(16, () => 73), temperature_2m_max: each(16, () => 1), temperature_2m_min: each(16, () => -7), precipitation_probability_max: each(16, () => 80), snowfall_sum: each(16, () => 12.4) },
+    hourly: { time: days.flatMap((d) => each(24, (h) => `${d}T${String(h).padStart(2, '0')}:00`)), weather_code: each(384, () => 73), temperature_2m: each(384, (i) => (i % 24) - 14), precipitation_probability: each(384, () => 60), snowfall: each(384, () => 1.2) },
+  } }))
+  await makeTrip(page, { start: taiwan(0), end: taiwan(3) })
+  await page.getByRole('button', { name: '當天設定' }).click()
+  await page.getByLabel('城市').fill('台南')
+  await page.getByLabel('城市').blur()
+  await page.getByRole('button', { name: '當天設定' }).click()
+  await addStops(page, '安平古堡')
+  await page.getByRole('button', { name: '新增行程' }).click()
+  const form = page.getByRole('dialog', { name: '新增行程' })
+  await form.getByText('票券', { exact: true }).click()
+  await form.getByLabel('名稱').fill('纜車票')
+  await form.getByRole('button', { name: '加入' }).click()
+  await page.getByRole('button', { name: '新增住宿' }).click()
+  await page.getByLabel('飯店名稱').fill('雪山飯店')
+  await page.getByLabel('付款').selectOption('還沒付款')
+  await page.getByRole('button', { name: '下一步：選位置' }).click()
+  await page.getByRole('button', { name: '只加名稱' }).click()
+  await page.getByRole('region', { name: '住宿', exact: true }).getByRole('button', { name: /看詳細/ }).click()
+  await page.getByRole('button', { name: '每小時' }).click()
+  await settled(page)
+}

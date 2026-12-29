@@ -1,7 +1,8 @@
 import { type CSSProperties, memo, type ReactNode, useEffect } from 'react'
 import { ELSEWHERE, LANDMARKS } from '@/art/landmarks'
 import { Cutout } from '@/components/Sticker'
-import { paintBar } from '@/lib/statusBar'
+import { paintSky } from '@/lib/statusBar'
+import { night } from '@/lib/theme'
 
 const landOf = (tz: string) => LANDMARKS[tz] ?? ELSEWHERE
 
@@ -14,9 +15,9 @@ export const Landmarks = memo(function Landmarks({ tz }: { tz: string }) {
 export function Backdrop({ tz, children }: { tz: string; children: ReactNode }) {
   const { sky, hill } = landOf(tz)
   // 手機最上面的狀態列、拉過頭時露出來的地方，也用同一個顏色
-  useEffect(() => paintBar(sky), [sky])
+  useEffect(() => paintSky(sky), [sky])
   return (
-    <div className="world" style={{ '--sky': sky, '--hill': hill } as CSSProperties}>
+    <div className="world" style={{ '--day-sky': sky, '--day-hill': hill, '--night-sky': night(sky), '--night-hill': night(hill) } as CSSProperties}>
       <div className="backdrop" aria-hidden="true">
         <svg className="puffs" viewBox="0 0 400 110" fill="#fff" preserveAspectRatio="xMidYMin slice">
           <path d="M150 44a11 11 0 0 1 2-22a17 17 0 0 1 32-4a12 12 0 0 1 8 26zM300 34a13 13 0 0 1 3-26a19 19 0 0 1 35-5a14 14 0 0 1 9 31zM18 98a9 9 0 0 1 2-18a14 14 0 0 1 26-3a10 10 0 0 1 6 21z" />

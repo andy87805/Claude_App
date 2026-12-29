@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useEffect, useMemo, useState } from 'react'
 import { Flags } from '@/components/Flags'
 import { PushSwitches } from '@/components/PushSwitches'
+import { ThemeChoice } from '@/components/ThemeChoice'
 import { getTrip } from '@/lib/api'
 import { saveBackup } from '@/lib/backup'
 import { type Home, loadHome, splitTrips } from '@/lib/home'
@@ -34,6 +35,7 @@ export default function SettingsPage() {
           {home.trips.length > 0 && <Backups trips={trips} />}
         </>
       )}
+      <ThemeChoice />
     </main>
   )
 }

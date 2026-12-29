@@ -1,3 +1,5 @@
+import { PAGE } from './theme'
+
 /** 首頁的天空：看這支手機現在幾點 */
 export type Time = 'dawn' | 'day' | 'dusk' | 'night'
 
@@ -34,4 +36,4 @@ export function moonPath(age: number, r: number): string {
 export const TOP: Record<Time, string> = { dawn: '#b9c6ff', day: '#8fcfff', dusk: '#9a8fe6', night: '#6f7ac4' }
 
 /** 畫面出來之前就先塗好，晚上打開才不會先閃一下白天。寫在網頁最前面，所以是一段文字。狀態列的顏色（theme-color）整個網頁只有這一個 */
-export const EARLY_SKY = `(function(){var m=document.createElement('meta'),e=document.documentElement;m.name='theme-color';m.content='#ffffff';if(location.pathname==='/'){var d=new Date(),h=d.getHours()+d.getMinutes()/60,t=h<5?'night':h<7?'dawn':h<16.5?'day':h<18.5?'dusk':'night';e.dataset.sky=t;m.content=e.style.background=${JSON.stringify(TOP)}[t]}document.head.appendChild(m)})()`
+export const EARLY_SKY = `(function(){var m=document.createElement('meta'),e=document.documentElement;m.name='theme-color';m.content=e.dataset.theme==='dark'?'${PAGE.dark}':'${PAGE.light}';if(location.pathname==='/'){var d=new Date(),h=d.getHours()+d.getMinutes()/60,t=h<5?'night':h<7?'dawn':h<16.5?'day':h<18.5?'dusk':'night';e.dataset.sky=t;m.content=e.style.background=${JSON.stringify(TOP)}[t]}document.head.appendChild(m)})()`
