@@ -39,6 +39,7 @@ import { RouteTile } from './RouteTile'
 import { StatusBanner } from './StatusBanner'
 import { StayTile } from './StayTile'
 import { ReadTile } from './ReadSheet'
+import { ReadyTile } from './ReadyTile'
 import { StopForm } from './StopForm'
 import { StopList } from './StopList'
 import { TopBar } from './TopBar'
@@ -202,6 +203,7 @@ function Loaded({ context }: { context: TripContextValue }) {
         {page === 'pack' && <PackPage rainy={weather.rainy} />}
         {page === 'all' && (
           <>
+            <ReadyTile onDay={chooseDay} onPack={() => turnTo('pack')} />
             <MoneyTile />
             <WishTile />
             <PackTile onOpen={() => turnTo('pack')} />
@@ -212,8 +214,7 @@ function Loaded({ context }: { context: TripContextValue }) {
         {page === 'day' && (
           <>
             <HeroTile day={day} timed={timed} sky={weather.info[day.id]!.day?.sky ?? 'sun'} />
-            <WeatherTile info={weather.info[day.id]!} />
-            <StayTile key={`stay ${day.id}`} day={day} openId={openId} onOpen={setOpenId} onAdded={showDay} />
+            <WeatherTile key={`sky ${day.id}`} day={day} info={weather.info[day.id]!} />
             <section className="tile stack list" ref={listTile}>
               <header className="list-head">
                 <div>
@@ -227,6 +228,7 @@ function Loaded({ context }: { context: TripContextValue }) {
               <button type="button" className="btn main" onClick={() => setAdding(true)}>新增行程</button>
               {adding && <StopForm dayId={day.id} onClose={() => setAdding(false)} onAdded={showDay} />}
             </section>
+            <StayTile key={`stay ${day.id}`} day={day} openId={openId} onOpen={setOpenId} onAdded={showDay} />
             {timed.some((t) => t.number !== null) && <RouteTile day={day} timed={timed} near={near} />}
             <BookingTile />
             <PassportTile onPick={(stop) => pick(stop.id, stop.dayId)} />

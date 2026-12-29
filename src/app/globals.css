@@ -233,7 +233,7 @@ fieldset.who-grid { margin: 0; padding: 0; border: 0; }
 /* 今天路線 */
 .route { display: grid; gap: 10px; overflow: hidden; background: #8fd0ff; }
 .tile-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.pill { padding: 4px 13px; border-radius: 20px; background: #fff; font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.pill { flex: none; white-space: nowrap; padding: 4px 13px; border-radius: 20px; background: #fff; font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .route .note { color: var(--ink); }
 .map-box { position: relative; }
 .map { isolation: isolate; height: 300px; border-radius: 16px; background: #dfe9d8; font: inherit; }
@@ -343,10 +343,11 @@ fieldset.who-grid { margin: 0; padding: 0; border: 0; }
       'faces faces faces faces bag bag bag bag items items items items';
   }
   .grid.whole {
-    grid-template-rows: auto auto auto auto auto auto auto auto 1fr;
+    grid-template-rows: repeat(9, auto) 1fr;
     grid-template-areas:
       'top top top top top top top top top top top top'
       'board board board board board bases bases bases bases bases bases bases'
+      'ready ready ready ready ready bases bases bases bases bases bases bases'
       'purse purse purse purse purse bases bases bases bases bases bases bases'
       'wish wish wish wish wish bases bases bases bases bases bases bases'
       'pack pack pack pack pack bases bases bases bases bases bases bases'
@@ -355,6 +356,7 @@ fieldset.who-grid { margin: 0; padding: 0; border: 0; }
       'setup setup setup setup setup bases bases bases bases bases bases bases'
       '. . . . . bases bases bases bases bases bases bases';
   }
+  .ready { grid-area: ready; }
   .purse { grid-area: purse; }
   .wish { grid-area: wish; }
   .pack-tile { grid-area: pack; }
@@ -648,6 +650,19 @@ fieldset.who-grid { margin: 0; padding: 0; border: 0; }
 .cat > span { display: block; height: 100%; transform-origin: 50% 90%; }
 .cat .stk { height: 100%; animation: bob .5s ease-in-out infinite alternate; transform-origin: 50% 100%; }
 @keyframes bob { from { transform: rotate(-1.2deg); } to { transform: translateY(-5px) rotate(1.5deg); } }
+/* 手機上矮一點，當天的行程一打開就看得到 */
+@media (max-width: 959px) {
+  .hero { height: calc(164px + var(--bar)); }
+  /* 蓋章的按鈕放在風景的右下角，不另外佔一排 */
+  .hero.stampable { --bar: 0px; background: var(--sk); }
+  .hero.stampable .landmark { left: 136px; right: auto; width: 66px; height: 66px; }
+  .hero-text { padding: 10px 14px; line-height: 1.35; }
+  .next, .when b { font-size: 23px; }
+  .cat { width: 122px; }
+  .landmark { width: 80px; height: 80px; bottom: calc(14px + var(--bar)); }
+  .hero.stampable > .stamp-button { left: auto; bottom: 10px; padding: 4px 16px 4px 12px; border-radius: 24px; }
+}
+@media (max-width: 349px) { .hero.stampable .landmark { display: none; } }
 @media (min-width: 960px) {
   .hero { height: auto; min-height: calc(350px + var(--bar)); align-self: stretch; }
   .cat { width: 292px; }
@@ -672,22 +687,47 @@ fieldset.who-grid { margin: 0; padding: 0; border: 0; }
 .slot-name { display: -webkit-box; max-width: 100%; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 13px; font-weight: 700; line-height: 1.2; text-align: center; }
 
 /* 天氣 */
-/* 一條就好：左邊氣溫，右邊城市；資料舊了再加上更新時間 */
-.weather { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 12px; padding: 8px 16px; background: var(--ye); }
+/* 一條就好：左邊氣溫，右邊是哪裡和「每小時」；點開才在下面列出來 */
+.weather { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 10px; padding: 8px 10px 8px 14px; background: var(--ye); }
 .weather[data-sky='rain'], .weather[data-sky='storm'] { background: #c3ccda; }
 .weather[data-sky='cloud'], .weather[data-sky='fog'], .weather[data-sky='snow'] { background: #cfe6f6; }
-.weather h2 { grid-column: 2; justify-self: end; font-size: 16px; text-align: right; }
-.weather h2 small { margin-left: 6px; font-size: 16px; font-weight: 700; }
-.forecast, .reason { grid-column: 1; grid-row: 1 / 3; }
-.forecast { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0 12px; font-weight: 700; }
+.spot-side { display: grid; justify-items: end; text-align: right; }
+.weather h2 { font-size: 15px; }
+.weather h2 small { margin-left: 6px; font-size: 15px; font-weight: 700; }
+.spot-side button { min-width: 76px; min-height: 44px; padding: 0 14px; border-radius: 22px; background: rgb(255 255 255 / .75); font-size: 15px; font-weight: 800; }
+.forecast { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0 12px; font-weight: 700; line-height: 1.35; }
 .forecast .stk { grid-row: span 2; }
-.forecast .degrees { align-self: end; font-size: 27px; font-weight: 900; line-height: 1.15; font-variant-numeric: tabular-nums; }
-.forecast p:last-child { align-self: start; }
+.forecast .degrees { align-self: end; font-size: 25px; font-weight: 900; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.forecast p:last-child { align-self: start; font-size: 15px; }
 .reason { padding: 6px 0; }
-.weather:not(:has(.stale)) h2 { grid-row: 1 / 3; }
+.unplaced { display: grid; justify-items: start; gap: 8px; }
+.unplaced .btn { min-height: 44px; border-radius: 22px; }
+.by-hour { position: relative; grid-column: 1 / -1; display: flex; gap: 4px; margin: 8px -10px 2px -14px; padding: 0 12px 6px; overflow-x: auto; scroll-padding-left: 12px; }
+.by-hour li { flex: none; display: grid; justify-items: center; min-width: 62px; padding: 8px 4px; border-radius: 16px; background: rgb(255 255 255 / .6); font-variant-numeric: tabular-nums; }
+.by-hour time { font-size: 14px; font-weight: 700; }
+.by-hour b { font-size: 19px; font-weight: 900; line-height: 1.3; }
+.by-hour small { min-height: 21px; font-size: 14px; font-weight: 700; }
+
+/* 出發前檢查 */
+.ready { display: grid; gap: 10px; background: var(--sk); }
+.ready h2 small { display: block; font-size: 15px; font-weight: 700; }
+.ready ul { display: grid; gap: 6px; }
+.ready li { border-radius: 18px; background: #fff; }
+.check { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 54px; padding: 6px 14px 6px 10px; border-radius: 18px; font-weight: 800; line-height: 1.35; text-align: left; }
+.check > span:not(.stk) { flex: 1; }
+.check > svg { flex: none; transition: rotate .25s; }
+.check[aria-expanded='true'] > svg { rotate: 180deg; }
+.check.go > svg { rotate: -90deg; }
+.fixes { display: flex; flex-wrap: wrap; gap: 8px; padding: 2px 12px 12px; }
+.fixes .note { flex-basis: 100%; }
+.fixes .btn { min-height: 44px; padding: 4px 16px; border-radius: 22px; background: var(--ye); font-size: 15px; }
+.ready > .note { color: var(--ink); }
+.ready > .note a { display: inline-block; padding: 11px 0; font-weight: 800; }
+.all-set { display: flex; align-items: center; gap: 12px; font-size: 17px; font-weight: 800; }
+
 .credits { margin: -10px 0; color: var(--mut); font-size: 12px; text-align: center; }
 .credits a { display: inline-block; padding: 14px 0; color: inherit; line-height: 16px; }
-.stale { grid-column: 2; justify-self: end; font-size: 13px; text-align: right; }
+.stale { font-size: 13px; }
 .hero[data-sky='rain'], .hero[data-sky='storm'] { --sk: #c3ccda; }
 .hero[data-sky='cloud'], .hero[data-sky='snow'] { --sk: #d3e4f0; }
 .hero[data-sky='fog'] { --sk: #dfe5ea; }

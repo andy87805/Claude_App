@@ -1,7 +1,10 @@
 import { knownPlace, type Spot } from './places'
 
 export type Sky = 'sun' | 'cloud' | 'fog' | 'rain' | 'snow' | 'storm'
-export type DayWeather = { date: string; sky: Sky; high: number; low: number; rain: number | null }
+/** snow 是那一小時會積幾公分 */
+export type Hour = { hour: number; sky: Sky; temp: number; rain: number | null; snow: number }
+/** snow 是那天會積幾公分。舊版存在手機裡的沒有 snow 和 hours */
+export type DayWeather = { date: string; sky: Sky; high: number; low: number; rain: number | null; snow?: number | null; hours?: Hour[] }
 export type Forecast = { at: string; days: DayWeather[] }
 
 export const SKY_LABEL: Record<Sky, string> = { sun: '晴', cloud: '多雲', fog: '起霧', rain: '下雨', snow: '下雪', storm: '雷雨' }
@@ -28,15 +31,26 @@ export const rainText = (days: number[]): string => (days.length ? `第 ${days.j
 
 /** 把天氣服務的回應整理成一天一筆，缺溫度的日子略過 */
 export function parseForecast(data: unknown): DayWeather[] {
-  const daily = (data as { daily?: Record<string, unknown[] | undefined> } | null)?.daily
-  const num = (key: string, i: number) => {
-    const v = daily?.[key]?.[i]
+  type Table = Record<string, unknown[] | undefined>
+  const { daily, hourly } = (data ?? {}) as { daily?: Table; hourly?: Table }
+  const read = (table: Table | undefined, key: string, i: number) => {
+    const v = table?.[key]?.[i]
     return typeof v === 'number' && Number.isFinite(v) ? v : null
   }
+  const num = (key: string, i: number) => read(daily, key, i)
+  const tenth = (n: number) => Math.round(n * 10) / 10
+  const hours: Record<string, Hour[]> = {}
+  hourly?.time?.forEach((time, i) => {
+    const [code, temp] = [read(hourly, 'weather_code', i), read(hourly, 'temperature_2m', i)]
+    if (typeof time !== 'string' || code === null || temp === null) return
+    // 加 0 是把 -0 變成 0
+    ;(hours[time.slice(0, 10)] ??= []).push({ hour: Number(time.slice(11, 13)), sky: skyOf(code), temp: Math.round(temp) + 0, rain: read(hourly, 'precipitation_probability', i), snow: tenth(read(hourly, 'snowfall', i) ?? 0) })
+  })
   return (daily?.time ?? []).flatMap((date, i) => {
     const [code, high, low] = [num('weather_code', i), num('temperature_2m_max', i), num('temperature_2m_min', i)]
     if (typeof date !== 'string' || code === null || high === null || low === null) return []
-    return [{ date, sky: skyOf(code), high: Math.round(high), low: Math.round(low), rain: num('precipitation_probability_max', i) }]
+    const snow = num('snowfall_sum', i)
+    return [{ date, sky: skyOf(code), high: Math.round(high) + 0, low: Math.round(low) + 0, rain: num('precipitation_probability_max', i), snow: snow === null ? null : tenth(snow), ...(hours[date] && { hours: hours[date] }) }]
   })
 }
 
@@ -92,7 +106,8 @@ export function fetchForecast(spot: Spot, tz: string): Promise<Forecast> {
   if (running) return running
   const job = get('https://api.open-meteo.com/v1/forecast', {
     latitude: spot.lat.toFixed(2), longitude: spot.lon.toFixed(2), timezone: tz, forecast_days: String(FORECAST_DAYS),
-    daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max',
+    daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,snowfall_sum',
+    hourly: 'temperature_2m,weather_code,precipitation_probability,snowfall',
   })
     .then((data) => {
       const forecast = { at: new Date().toISOString(), days: parseForecast(data) }

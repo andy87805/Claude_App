@@ -35,10 +35,22 @@ test('整理預報：四捨五入，缺資料的日子略過', () => {
       precipitation_probability_max: [70, 10, 5],
     },
   }
-  expect(parseForecast(data)).toEqual([{ date: '2027-02-10', sky: 'rain', high: 27, low: 21, rain: 70 }])
+  expect(parseForecast(data)).toEqual([{ date: '2027-02-10', sky: 'rain', high: 27, low: 21, rain: 70, snow: null }])
   for (const bad of [null, {}, { daily: {} }, { daily: { time: ['2027-02-10'] } }, 'x']) expect(parseForecast(bad)).toEqual([])
 })
 
 test('雨天寫成一句話', () => {
   expect([rainText([]), rainText([2]), rainText([1, 3, 4])]).toEqual(['', '第 2 天會下雨', '第 1、3、4 天會下雨'])
+})
+
+test('每小時的溫度和雪：照日期分好，缺溫度的那一小時略過；舊資料沒有就沒有', () => {
+  const [a, b] = parseForecast({
+    daily: { time: ['2027-02-10', '2027-02-11'], weather_code: [73, 3], temperature_2m_max: [1, 4], temperature_2m_min: [-6, -2], snowfall_sum: [5.46, 0] },
+    hourly: {
+      time: ['2027-02-10T00:00', '2027-02-10T13:00', '2027-02-10T14:00', '2027-02-11T09:00'], temperature_2m: [-5.6, 0.4, null, 3], weather_code: [73, 71, 71, 3],
+      precipitation_probability: [80, null, 10, 5], snowfall: [0.7, 0.28, 0, 0],
+    },
+  })
+  expect(a).toMatchObject({ snow: 5.5, hours: [{ hour: 0, sky: 'snow', temp: -6, rain: 80, snow: 0.7 }, { hour: 13, sky: 'snow', temp: 0, rain: null, snow: 0.3 }] })
+  expect(b).toMatchObject({ snow: 0, hours: [{ hour: 9, sky: 'cloud', temp: 3, rain: 5, snow: 0 }] })
 })

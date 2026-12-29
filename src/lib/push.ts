@@ -1,7 +1,7 @@
 import { getPush, pushKey, type PushOn, setPush } from './api'
 
 export const ALL_OFF: PushOn = { tomorrow: false, soon: false, edits: false, quiet: [22, 7, 22, 7] }
-const any = (on: PushOn) => on.tomorrow || on.soon || on.edits
+export const any = (on: PushOn) => on.tomorrow || on.soon || on.edits
 const KEY = 'push'
 
 /** install：iPhone 要先加到主畫面才能收通知。blocked：手機的設定裡關掉了 */
