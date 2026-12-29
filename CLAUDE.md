@@ -23,3 +23,4 @@
 7. 安全規則（測試會檢查）：
    - 查詢模組只能使用查詢類指令（`tests/ReadOnly.Tests.ps1`）。
    - 管理模組會修改 AD 的指令只能出現在 `Invoke-ADChangeItem`，而且只能在使用者輸入大寫 `YES` 後執行（`tests/ManagementSafety.Tests.ps1`）。
+   - 寫入資料夾權限（`SetAccessControl`）只能出現在 `Save-FolderSecurity`，修改前必須先備份；不可以變更擁有者、中斷繼承、整批覆蓋權限，也不可以修改磁碟根目錄、系統資料夾，以及 SYSTEM / Administrators 的權限。
