@@ -1,6 +1,6 @@
 const COLORS = ['#ffc93a', '#bfe3ff', '#ff9ebc', '#8fe0bb', '#ffb08a', '#d5c6ff']
 
-function colorOf(id: string): string {
+export function colorOf(id: string): string {
   let n = 0
   for (const c of id) n = (n * 31 + c.charCodeAt(0)) >>> 0
   return COLORS[n % COLORS.length]!
