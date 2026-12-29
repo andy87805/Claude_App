@@ -2,6 +2,8 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
+<!-- 第二道防線：只執行下面那一段程式，擋掉混進內容裡的程式碼，也禁止頁面連線到外面 -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-clipbox'; style-src 'unsafe-inline'; img-src data: blob:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>常用剪貼簿</title>
 <link rel="icon" type="image/svg+xml" sizes="any" href='data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512"%3E%3Crect width="512" height="512" rx="112" fill="%230c0c0d"/%3E%3Crect x="104" y="104" width="304" height="360" rx="56" fill="%23fff"/%3E%3Crect x="168" y="56" width="176" height="104" rx="40" fill="%232bd96b" stroke="%230c0c0d" stroke-width="24" paint-order="stroke"/%3E%3Crect x="164" y="236" width="184" height="48" rx="24" fill="%230c0c0d"/%3E%3Crect x="164" y="328" width="120" height="48" rx="24" fill="%232bd96b"/%3E%3C/svg%3E'>
@@ -427,7 +429,7 @@ textarea.inp{height:150px;min-height:110px;max-height:46vh;padding:12px 14px;res
 <div class="ov" id="ov" hidden><div class="mdl" id="mdl" role="dialog" aria-modal="true"></div></div>
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
-<script>
+<script nonce="clipbox">
 'use strict';
 const $=(s,e=document)=>e.querySelector(s), $$=(s,e=document)=>[...e.querySelectorAll(s)];
 const ic=(n,c='')=>`<svg class="ic ${c}"><use href="#${n}"/></svg>`;
@@ -458,17 +460,25 @@ function seed(){
     it(3,'本機網頁伺服器','python3 -m http.server 8000'),
   ]};
 }
+// 匯入檔和儲存區的內容都不可信：id、顏色會直接放進畫面的 HTML，格式不對就換掉，避免夾帶程式碼
+const ID_OK=/^[\w-]{1,64}$/, COLOR_OK=/^#[0-9a-f]{3,8}$/i;
 function normalize(d){
   if(!d||typeof d!=='object')return null;
   d.cats=Array.isArray(d.cats)?d.cats.filter(c=>c&&c.id&&typeof c.name==='string'):[];
   d.items=Array.isArray(d.items)?d.items.filter(i=>i&&i.id&&typeof i.content==='string'):[];
+  const safeId={};
+  d.cats.forEach(c=>{if(typeof c.id!=='string'||!ID_OK.test(c.id)){const n=uid();safeId['$'+c.id]=n;c.id=n}});
+  const ref=v=>safeId['$'+v]||(typeof v==='string'&&ID_OK.test(v)?v:null);
+  d.cats.forEach(c=>{c.parent=ref(c.parent)});
+  d.items.forEach(i=>{if(typeof i.id!=='string'||!ID_OK.test(i.id))i.id=uid();i.cat=ref(i.cat)});
   d.items.forEach(i=>{i.title=typeof i.title==='string'?i.title:'';i.count=+i.count||0;i.last=+i.last||0;i.created=+i.created||Date.now();i.pin=!!i.pin;i.priv=!!i.priv;i.lines=!!i.lines;if(i.cat&&!d.cats.some(c=>c.id===i.cat))i.cat=null});
-  d.cats.forEach((c,k)=>{if(!c.color)c.color=COLORS[k%COLORS.length]});
+  d.cats.forEach((c,k)=>{if(typeof c.color!=='string'||!COLOR_OK.test(c.color))c.color=COLORS[k%COLORS.length]});
   // 階層：上層不存在或指向自己就放回最上層；有循環就打斷
   const ids=new Set(d.cats.map(c=>c.id));
   d.cats.forEach(c=>{c.fold=!!c.fold;if(!c.parent||!ids.has(c.parent)||c.parent===c.id)c.parent=null});
   d.cats.forEach(c=>{const seen=new Set([c.id]);let q=c.parent;while(q){if(seen.has(q)){c.parent=null;break}seen.add(q);q=d.cats.find(x=>x.id===q)?.parent||null}});
   d.prefs=Object.assign({sort:'manual',cat:'all'},d.prefs||{});
+  if(typeof d.prefs.cat!=='string'||!ID_OK.test(d.prefs.cat))d.prefs.cat='all';
   return d;
 }
 // seeded：目前顯示的是範例資料、還沒寫入過。這時候絕不覆蓋儲存區裡已有的資料
@@ -1499,12 +1509,23 @@ $('#lnkBtn').addEventListener('click',openShortcutHelp);
 /* ---------- 直接開啟路徑（Windows）----------
    網頁不能自己叫出檔案總管，所以在目前使用者的登錄檔登記 clipbox-open: 這種連結，交給一小段腳本開啟。
    連結格式：clipbox-open:密碼.路徑（每個字 4 位十六進位，避開中文、空格、引號的轉換問題）
-   密碼每台電腦隨機產生，只存在這個瀏覽器，不會進備份；其他網站不知道密碼就開不了東西 */
-const OPN_KEY=KEY+'.opener', OPN_SCHEME='clipbox-open';
-const OPN={token:'',on:false};
-function readOpener(){let o=null;try{o=JSON.parse(lsGet(OPN_KEY))}catch(e){}OPN.token=o&&/^[0-9a-f]{32}$/.test(o.token)?o.token:'';OPN.on=!!(OPN.token&&o.on)}
-const saveOpener=()=>lsSet(OPN_KEY,JSON.stringify(OPN));
+   密碼每台電腦隨機產生，不會進備份，用來擋掉其他網站。但同一個瀏覽器打開的其他本機 HTML 檔讀得到同一份儲存區、
+   也就讀得到密碼，所以不能只靠它：會執行程式的檔案類型，小幫手一定先跳出 Windows 視窗問過才開
+   OPN_VER：小幫手腳本有安全性修改就加一，舊密碼會作廢，請使用者重新設定 */
+const OPN_KEY=KEY+'.opener', OPN_SCHEME='clipbox-open', OPN_VER=2;
+const OPN={token:'',on:false,old:false};
+const saveOpener=()=>lsSet(OPN_KEY,JSON.stringify({v:OPN_VER,...OPN}));
+function readOpener(){
+  let o=null;try{o=JSON.parse(lsGet(OPN_KEY))}catch(e){}
+  const cur=!!o&&o.v===OPN_VER;
+  OPN.token=cur&&/^[0-9a-f]{32}$/.test(o.token)?o.token:'';
+  OPN.on=!!(OPN.token&&o.on);
+  OPN.old=!!o&&(cur?!!o.old:!!o.on);
+  if(o&&!cur)saveOpener(); // 立刻丟掉舊密碼，舊的小幫手就不會再接受任何要求
+}
 // 轉成 Windows 路徑；不是 Windows 的本機路徑就回傳空字串
+// 只收 C:\… 和 \\伺服器\…（不收 \\?\、\\.\ 裝置路徑）；不收多餘的冒號（隱藏資料流）和會讓檔名看起來顛倒的字元
+const PATH_OK=/^([a-z]:\\|\\\\[^\\.?])/i, PATH_BAD=/["<>|?*\x00-\x1f\u200e\u200f\u202a-\u202e\u2066-\u2069]|^.[\s\S]*:[\s\S]*:|^\\\\[\s\S]*:/;
 function winPath(path){
   let s=unq(path);
   if(/^file:\/\//i.test(s)){
@@ -1513,7 +1534,7 @@ function winPath(path){
     s=/^\/+[a-zA-Z]:/.test(s)?s.replace(/^\/+/,''):'\\\\'+s.replace(/^\/+/,'');
   }
   s=s.replace(/\//g,'\\');
-  return /^([a-zA-Z]:\\|\\\\[^\\])/.test(s)&&!/["<>|?*\x00-\x1f]/.test(s)?s:'';
+  return PATH_OK.test(s)&&!PATH_BAD.test(s)?s:'';
 }
 function openerURL(path){
   const s=winPath(path);
@@ -1521,11 +1542,22 @@ function openerURL(path){
   return s&&s.length<=450?`${OPN_SCHEME}:${OPN.token}.${s.replace(/[^]/g,c=>c.charCodeAt(0).toString(16).padStart(4,'0'))}`:'';
 }
 const openURL=path=>IS_WIN&&OPN.on?openerURL(path):'';
-// 小幫手腳本（Windows 內建的 JScript）。整段會放進 PowerShell 的單引號裡，所以不能出現單引號
-const openerScript=()=>String.raw`(function(){var k="${OPN.token}",a=WScript.Arguments,m=/^clipbox-open:([0-9a-f]+)\.((?:[0-9a-f]{4})+)$/i.exec(a.length?a(0):""),s=new ActiveXObject("WScript.Shell");function say(x){s.Popup(x,0,"\u5e38\u7528\u526a\u8cbc\u7c3f",48)}if(!m||m[1]!==k){say("\u9019\u500b\u8981\u6c42\u4e0d\u662f\u4f86\u81ea\u4f60\u7684\u526a\u8cbc\u7c3f\uff0c\u5df2\u64cb\u4e0b\u3002\n\u5982\u679c\u662f\u4f60\u81ea\u5df1\u9ede\u7684\uff0c\u8acb\u91cd\u65b0\u8a2d\u5b9a\u300c\u76f4\u63a5\u958b\u555f\u8def\u5f91\u300d\u3002");return}var p=m[2].replace(/.{4}/g,function(h){return String.fromCharCode(parseInt(h,16))});if(!/^([a-z]:\\|\\\\[^\\])/i.test(p)||/["<>|?*\x00-\x1f]/.test(p)){say("\u4e0d\u652f\u63f4\u7684\u8def\u5f91\uff1a\n"+p);return}var f=new ActiveXObject("Scripting.FileSystemObject");if(!/^\\\\[^\\]+\\?$/.test(p)&&!f.FolderExists(p)&&!f.FileExists(p)){say("\u627e\u4e0d\u5230\u9019\u500b\u4f4d\u7f6e\uff1a\n"+p);return}new ActiveXObject("Shell.Application").ShellExecute(p,"",f.GetParentFolderName(p),"",1);WScript.Sleep(500)})();`;
+// 小幫手腳本（Windows 內建的 JScript，只能用舊語法）。整段會放進 PowerShell 的單引號裡，所以不能出現單引號；中文會轉成 \uXXXX
+// 直接開啟的只有資料夾和單純的文件、圖片、影音；其他（程式、腳本、捷徑、網頁、可能有巨集的 Office 檔…）先問，預設「否」
+const openerScript=()=>String.raw`(function(){
+var k="${OPN.token}",a=WScript.Arguments,m=/^clipbox-open:([0-9a-f]+)\.((?:[0-9a-f]{4})+)$/i.exec(a.length?a(0):""),s=new ActiveXObject("WScript.Shell"),t="常用剪貼簿";
+function say(x){s.Popup(x,0,t,4144)}
+if(!m||m[1]!==k){say("這個要求不是來自你的剪貼簿，已擋下。\n如果是你自己點的，請重新設定「直接開啟路徑」。");return}
+var p=m[2].replace(/.{4}/g,function(h){return String.fromCharCode(parseInt(h,16))});
+if(!${PATH_OK}.test(p)||${PATH_BAD}.test(p)){say("不支援的路徑，已擋下。");return}
+var f=new ActiveXObject("Scripting.FileSystemObject"),d=/^\\\\[^\\]+\\?$/.test(p)||f.FolderExists(p);
+if(!d&&!f.FileExists(p)){say("找不到這個位置：\n"+p);return}
+if(!d&&!/\.(txt|md|log|csv|tsv|json|pdf|docx|xlsx|pptx|odt|ods|odp|jpe?g|png|gif|bmp|webp|tiff?|heic|psd|ai|mp3|wav|m4a|flac|mp4|mov|mkv|avi|zip|7z|rar)$/i.test(p)&&s.Popup("這個檔案可能會執行程式，確定要開啟嗎？\n\n"+p+"\n\n如果不是你剛剛自己點的，請按「否」。",0,t,4404)!==6)return;
+new ActiveXObject("Shell.Application").ShellExecute(p,"",f.GetParentFolderName(p),"",1);WScript.Sleep(500)})();`
+  .replace(/\n/g,'').replace(/[^\x00-\x7e]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
 const openerInstall=()=>`& {$ErrorActionPreference='Stop'; $d="$env:LOCALAPPDATA\\ClipBoardOpener"; $k='HKCU:\\Software\\Classes\\${OPN_SCHEME}'; New-Item $d -ItemType Directory -Force | Out-Null; Set-Content "$d\\open.js" -Encoding ASCII -Value '${openerScript()}'; New-Item "$k\\shell\\open\\command" -Force | Out-Null; Set-ItemProperty $k '(default)' 'URL:ClipBoard Opener'; Set-ItemProperty $k 'URL Protocol' ''; Set-ItemProperty "$k\\shell\\open\\command" '(default)' "\`"$env:SystemRoot\\System32\\wscript.exe\`" //Nologo //E:JScript \`"$d\\open.js\`" \`"%1\`""; Write-Host '設定完成，請回到剪貼簿按「測試」' -ForegroundColor Green}`;
 const openerRemove=`Remove-Item 'HKCU:\\Software\\Classes\\${OPN_SCHEME}',"$env:LOCALAPPDATA\\ClipBoardOpener" -Recurse -Force`;
-function renderOpener(){const b=$('#opnBtn');b.hidden=!IS_WIN;$('span',b).textContent=OPN.on?'直接開啟路徑：已啟用':'設定直接開啟路徑'}
+function renderOpener(){const b=$('#opnBtn');b.hidden=!IS_WIN;$('span',b).textContent=OPN.on?'直接開啟路徑：已啟用':OPN.old?'直接開啟路徑：請重新設定（安全性更新）':'設定直接開啟路徑'}
 function openOpener(){
   if(!OPN.token){OPN.token=[...crypto.getRandomValues(new Uint8Array(16))].map(b=>b.toString(16).padStart(2,'0')).join('');saveOpener()}
   const cmd=openerInstall();
@@ -1533,6 +1565,7 @@ function openOpener(){
   const testDir=location.protocol==='file:'&&winPath(location.href.split(/[?#]/)[0].replace(/[^/]*$/,''))||'C:\\Users\\Public';
   openModal(`<h3>直接開啟路徑<button class="x" type="button" data-close="1" title="關閉 (Esc)">${ic('x')}</button></h3>
     <p class="hint" style="margin:-8px 0 16px">設定一次之後，點路徑就會用檔案總管打開資料夾，或用原本的程式打開檔案。只影響你的 Windows 帳號，不需要管理員權限，每台電腦要各設定一次。</p>
+    ${OPN.old?'<div class="tip warn" style="margin:0 0 14px">小幫手有安全性更新，舊的已經停止使用。請照下面的步驟重做一次，會直接蓋掉舊的。</div>':''}
     <ol class="steps">
       <li><div>按「開始」，輸入 <b>PowerShell</b>，按 Enter 開啟（不要用「以系統管理員身分執行」）</div></li>
       <li><div>複製這一段，貼到 PowerShell 按 Enter，看到綠色的「設定完成」就好了
@@ -1544,8 +1577,9 @@ function openOpener(){
     <div class="tip">
       ・按「測試」沒有反應：代表第 2 步沒有成功。公司電腦可能不允許執行 PowerShell 或腳本，這樣就只能繼續用複製的方式。<br>
       ・啟用後「複製」按鈕還是複製；逐行模式點行尾的圖示才是開啟。<br>
+      ・程式、腳本、捷徑、網頁檔、舊格式或有巨集的 Office 檔（.xls、.xlsm…）開啟前會先問你，不是自己點的就按「否」。<br>
       ・換瀏覽器或清除瀏覽器資料後，要重新設定一次。<br>
-      ・想完全移除：先按「停用」，再把這一段貼到 PowerShell
+      ・想完全移除：先按「停用」（之後想再用要重新設定），再把這一段貼到 PowerShell
         <div class="cmd"><code id="opnRm">${esc(openerRemove)}</code><button class="btn ghost sm" type="button" id="opnRmCopy">${ic('copy')}複製</button></div>
     </div>
     <div class="mf"><span class="sp"></span>${OPN.on?'<button class="btn ghost sm" type="button" id="opnOff">停用</button><button class="btn sm" type="button" data-close="1">完成</button>':'<button class="btn ghost sm" type="button" data-close="1">先不要</button><button class="btn sm" type="button" id="opnOn">啟用</button>'}</div>`,
@@ -1555,7 +1589,7 @@ function openOpener(){
   });
   copyBtn('#opnCopy',cmd);copyBtn('#opnRmCopy',openerRemove);
   $('#opnTest').addEventListener('click',()=>{location.href=openerURL(testDir)});
-  const set=on=>{OPN.on=on;saveOpener();renderOpener();render();closeModal();
+  const set=on=>{OPN.on=on;OPN.old=false;if(!on)OPN.token='';saveOpener();renderOpener();render();closeModal();
     toast(on?'已啟用，點路徑就會直接開啟':'已停用，點路徑改回複製','folder',{ms:3000})};
   $('#opnOn')?.addEventListener('click',()=>set(true));
   $('#opnOff')?.addEventListener('click',()=>set(false));
