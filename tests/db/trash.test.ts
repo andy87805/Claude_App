@@ -21,14 +21,15 @@ test('刪掉的旅程誰都看不到，開著的手機會收到通知；家人�
   await vi.waitFor(() => expect(phone.got).toHaveLength(1), 5000)
   await phone.close()
 
-  for (const u of [a, b, guest]) {
+  // 被拒絕要等好幾秒，三個人一起試
+  await Promise.all([a, b, guest].map(async (u) => {
     expect(await names(u, 'my_trips')).toEqual([])
     await expect(call(u, 'get_trip', { p_trip: tripId })).rejects.toThrow('not_member')
     await expect(call(u, 'apply_op', { p_trip: tripId, p_id: crypto.randomUUID(), p_op: { t: 'trip.update', patch: { name: 'x' } } })).rejects.toThrow('not_member')
     expect((await listen(u, tripId)).status).toBe('CHANNEL_ERROR')
     await u.removeAllChannels()
     for (const t of ['trips', 'stops', 'days']) expect((await u.from(t).select('*')).data).toEqual([])
-  }
+  }))
   await expect(call(await newUser(), 'peek_invite', { p_code: inviteCode })).rejects.toThrow('invite_invalid')
 
   const [t] = await call(b, 'trashed_trips', {})
