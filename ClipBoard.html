@@ -1510,9 +1510,9 @@ $('#lnkBtn').addEventListener('click',openShortcutHelp);
    網頁不能自己叫出檔案總管，所以在目前使用者的登錄檔登記 clipbox-open: 這種連結，交給一小段腳本開啟。
    連結格式：clipbox-open:密碼.路徑（每個字 4 位十六進位，避開中文、空格、引號的轉換問題）
    密碼每台電腦隨機產生，不會進備份，用來擋掉其他網站。但同一個瀏覽器打開的其他本機 HTML 檔讀得到同一份儲存區、
-   也就讀得到密碼，所以不能只靠它：會執行程式的檔案類型，小幫手一定先跳出 Windows 視窗問過才開
+   也就讀得到密碼，所以不能只靠它：小幫手只打開資料夾和安全的檔案類型，其他檔案只在檔案總管裡選取，絕不執行
    OPN_VER：小幫手腳本有安全性修改就加一，舊密碼會作廢，請使用者重新設定 */
-const OPN_KEY=KEY+'.opener', OPN_SCHEME='clipbox-open', OPN_VER=2;
+const OPN_KEY=KEY+'.opener', OPN_SCHEME='clipbox-open', OPN_VER=3;
 const OPN={token:'',on:false,old:false};
 const saveOpener=()=>lsSet(OPN_KEY,JSON.stringify({v:OPN_VER,...OPN}));
 function readOpener(){
@@ -1543,17 +1543,21 @@ function openerURL(path){
 }
 const openURL=path=>IS_WIN&&OPN.on?openerURL(path):'';
 // 小幫手腳本（Windows 內建的 JScript，只能用舊語法）。整段會放進 PowerShell 的單引號裡，所以不能出現單引號；中文會轉成 \uXXXX
-// 直接開啟的只有資料夾和單純的文件、圖片、影音；其他（程式、腳本、捷徑、網頁、可能有巨集的 Office 檔…）先問，預設「否」
+// 直接開啟的只有資料夾和單純的文件、圖片、影音；其他（程式、腳本、捷徑、網頁、壓縮檔、可能有巨集的 Office 檔…）只開所在資料夾並選取它
+// 路徑先轉成標準寫法再檢查一次，之後檢查和開啟用的都是同一個字串
 const openerScript=()=>String.raw`(function(){
 var k="${OPN.token}",a=WScript.Arguments,m=/^clipbox-open:([0-9a-f]+)\.((?:[0-9a-f]{4})+)$/i.exec(a.length?a(0):""),s=new ActiveXObject("WScript.Shell"),t="常用剪貼簿";
 function say(x){s.Popup(x,0,t,4144)}
 if(!m||m[1]!==k){say("這個要求不是來自你的剪貼簿，已擋下。\n如果是你自己點的，請重新設定「直接開啟路徑」。");return}
 var p=m[2].replace(/.{4}/g,function(h){return String.fromCharCode(parseInt(h,16))});
 if(!${PATH_OK}.test(p)||${PATH_BAD}.test(p)){say("不支援的路徑，已擋下。");return}
-var f=new ActiveXObject("Scripting.FileSystemObject"),d=/^\\\\[^\\]+\\?$/.test(p)||f.FolderExists(p);
+var f=new ActiveXObject("Scripting.FileSystemObject");p=f.GetAbsolutePathName(p);
+if(!${PATH_OK}.test(p)||${PATH_BAD}.test(p)){say("不支援的路徑，已擋下。");return}
+var h=new ActiveXObject("Shell.Application"),d=/^\\\\[^\\]+\\?$/.test(p)||f.FolderExists(p);
 if(!d&&!f.FileExists(p)){say("找不到這個位置：\n"+p);return}
-if(!d&&!/\.(txt|md|log|csv|tsv|json|pdf|docx|xlsx|pptx|odt|ods|odp|jpe?g|png|gif|bmp|webp|tiff?|heic|psd|ai|mp3|wav|m4a|flac|mp4|mov|mkv|avi|zip|7z|rar)$/i.test(p)&&s.Popup("這個檔案可能會執行程式，確定要開啟嗎？\n\n"+p+"\n\n如果不是你剛剛自己點的，請按「否」。",0,t,4404)!==6)return;
-new ActiveXObject("Shell.Application").ShellExecute(p,"",f.GetParentFolderName(p),"",1);WScript.Sleep(500)})();`
+if(d||/\.(txt|md|log|csv|tsv|json|pdf|docx|xlsx|pptx|odt|ods|odp|jpe?g|png|gif|bmp|webp|tiff?|heic|psd|ai|mp3|wav|m4a|flac|mp4|mov|mkv|avi)$/i.test(p))h.ShellExecute(p,"",f.GetParentFolderName(p),"",1);
+else h.ShellExecute(f.GetSpecialFolder(0).Path+"\\explorer.exe","/select,\""+p+"\"","","",1);
+WScript.Sleep(500)})();`
   .replace(/\n/g,'').replace(/[^\x00-\x7e]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
 const openerInstall=()=>`& {$ErrorActionPreference='Stop'; $d="$env:LOCALAPPDATA\\ClipBoardOpener"; $k='HKCU:\\Software\\Classes\\${OPN_SCHEME}'; New-Item $d -ItemType Directory -Force | Out-Null; Set-Content "$d\\open.js" -Encoding ASCII -Value '${openerScript()}'; New-Item "$k\\shell\\open\\command" -Force | Out-Null; Set-ItemProperty $k '(default)' 'URL:ClipBoard Opener'; Set-ItemProperty $k 'URL Protocol' ''; Set-ItemProperty "$k\\shell\\open\\command" '(default)' "\`"$env:SystemRoot\\System32\\wscript.exe\`" //Nologo //E:JScript \`"$d\\open.js\`" \`"%1\`""; Write-Host '設定完成，請回到剪貼簿按「測試」' -ForegroundColor Green}`;
 const openerRemove=`Remove-Item 'HKCU:\\Software\\Classes\\${OPN_SCHEME}',"$env:LOCALAPPDATA\\ClipBoardOpener" -Recurse -Force`;
@@ -1577,7 +1581,8 @@ function openOpener(){
     <div class="tip">
       ・按「測試」沒有反應：代表第 2 步沒有成功。公司電腦可能不允許執行 PowerShell 或腳本，這樣就只能繼續用複製的方式。<br>
       ・啟用後「複製」按鈕還是複製；逐行模式點行尾的圖示才是開啟。<br>
-      ・程式、腳本、捷徑、網頁檔、舊格式或有巨集的 Office 檔（.xls、.xlsm…）開啟前會先問你，不是自己點的就按「否」。<br>
+      ・為了安全，程式、腳本、捷徑、網頁檔、壓縮檔、舊格式或有巨集的 Office 檔（.xls、.xlsm…）不會直接開，而是打開所在資料夾並選取它，要用再自己點兩下。<br>
+      ・第 2 步的指令裡有這台電腦專用的密碼，不要貼給別人。不小心外流的話，按「停用」再重新設定一次就會換新的。<br>
       ・換瀏覽器或清除瀏覽器資料後，要重新設定一次。<br>
       ・想完全移除：先按「停用」（之後想再用要重新設定），再把這一段貼到 PowerShell
         <div class="cmd"><code id="opnRm">${esc(openerRemove)}</code><button class="btn ghost sm" type="button" id="opnRmCopy">${ic('copy')}複製</button></div>
