@@ -222,7 +222,7 @@ button.who { width: 100%; height: 100%; }
 .head > .marks { margin: -4px 0 -15px; }
 .head > .marks > svg { width: 78px; }
 /* 右邊讓給趴在看板上的貓 */
-.whole > .head > .marks { margin-top: 4px; padding-right: 108px; }
+.grid:not(.packing) > .head > .marks { margin-top: 4px; padding-right: 108px; }
 .list-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .list-head p { color: var(--mut); font-size: 15px; }
 .list-head .btn { flex: none; min-height: 44px; padding: 4px 14px; border-radius: 22px; font-size: 15px; }
