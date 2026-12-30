@@ -476,6 +476,9 @@ fieldset.who-grid { margin: 0; padding: 0; border: 0; }
 .photos > div p { font-size: 14px; line-height: 1.35; color: var(--mut); }
 .photos > .row { flex-wrap: nowrap; gap: 6px; }
 .photos > .row > * { flex: none; }
+/* 有三顆按鈕時放到下一排 */
+.photos > .row:has(.up) { grid-column: 1 / -1; }
+.photos > .row:has(.up) > a { flex: 1; padding-inline: 8px; }
 .scrolls { flex: 1; min-height: 0; align-content: start; overflow-y: auto; padding: 4px; }
 .sheet h3 { font-size: 17px; font-weight: 900; }
 .tips { display: grid; gap: 6px; margin: 0; padding: 0 0 0 24px; list-style: decimal; line-height: 1.5; }
