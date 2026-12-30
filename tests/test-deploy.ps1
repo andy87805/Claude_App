@@ -1,4 +1,5 @@
 ﻿# 在真的 Windows（PowerShell 5.1 + 工作排程器）上測試 deploy.ps1。會動到系統排程，只在拋棄式機器上跑。
+param([ValidateSet('flow','uac','noadmin')][string]$Part)
 $ErrorActionPreference = 'Continue'
 $root = 'C:\t'; $work = "$root\資料 夾"
 $src = Join-Path $PSScriptRoot '..\deploy.ps1'
@@ -46,6 +47,7 @@ Write-Host "PowerShell $($PSVersionTable.PSVersion) / $([Environment]::OSVersion
 $pol = Get-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System
 Write-Host "EnableLUA=$($pol.EnableLUA) ConsentPromptBehaviorAdmin=$($pol.ConsentPromptBehaviorAdmin)"
 
+if ($Part -eq 'flow') {
 foreach ($enc in 'Unicode', 'UTF8') {
     Write-Host "`n=== 完整流程（XML $enc）"
     $d = New-Case "ok$enc" 'system' $enc
@@ -80,26 +82,46 @@ $d = New-Case 'pwtask' 'password'
 Write-Host "    LogonType: $(([xml](Get-Content "$d\task.xml" -Raw)).Task.Principals.Principal.LogonType)"
 Run $d
 Check '顯示失敗並中止' ($code -eq 1 -and $text -match '\[3/4\]' -and $text -notmatch '\[4/4\]') $code
+}
 
-Write-Host "`n=== 提權：從非管理員權限、用右鍵選單的指令啟動"
-$d = New-Case 'uac' 'system'
-@"
+if ($Part -ne 'flow') {
+    $d = New-Case $Part 'system'
+    @"
 `$p = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
 "admin=`$(`$p.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator))" | Set-Content C:\t\before.txt
 powershell.exe "-Command" "if((Get-ExecutionPolicy ) -ne 'AllSigned') { Set-ExecutionPolicy -Scope Process Bypass }; & '$d\deploy.ps1'"  *> C:\t\launch.log
 "@ | Set-Content C:\t\launch.ps1 -Encoding UTF8
-$old = @(Get-Process powershell -ErrorAction Ignore | ForEach-Object Id)
-runas.exe /trustlevel:0x20000 "powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\t\launch.ps1"
-[void](Wait-For { Test-Path "$d\ran.txt" } 45)
-$new = @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.ProcessId -notin $old })
-$new | ForEach-Object { Write-Host "    程序 $($_.ProcessId): $($_.CommandLine)" }
-Get-Content C:\t\launch.log -ErrorAction Ignore | ForEach-Object { Write-Host "    | $_" }
-Check '起點確實不是管理員' ((Get-Content C:\t\before.txt -ErrorAction Ignore) -match 'admin=False') (Get-Content C:\t\before.txt -ErrorAction Ignore)
-$s1 = Get-Content "$d\step1.txt" -Encoding UTF8 -ErrorAction Ignore
-Check '重新開啟後是管理員' ($s1 -match 'admin=True') $s1
-Check '提權後四步驟跑完' (Test-Path "$d\ran.txt") ''
-Check '沒有無限重開' ($new.Count -le 3) $new.Count
-$new | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction Ignore }
+    $psArgs = '-NoProfile -ExecutionPolicy Bypass -File C:\t\launch.ps1'
+    function Get-Relaunched { @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -like '*deploy.ps1*-Elevated*' }) }
+
+    if ($Part -eq 'uac') {
+        Write-Host "`n=== 提權成功：UAC 受限身分，用右鍵選單的指令啟動"
+        $pr = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Limited
+        Register-ScheduledTask -TaskName 'launcher' -Action (New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $psArgs) -Principal $pr -Force | Out-Null
+        Start-ScheduledTask -TaskName 'launcher'
+        [void](Wait-For { Test-Path "$d\ran.txt" } 30)
+    } else {
+        Write-Host "`n=== 拿不到管理員：不能無限重開"
+        runas.exe /trustlevel:0x20000 "powershell.exe $psArgs"
+        [void](Wait-For { (Get-Relaunched).Count -gt 0 } 20)
+        Start-Sleep 8   # 若會無限重開，這段時間足以累積出多個程序
+    }
+    $new = Get-Relaunched
+    $new | ForEach-Object { Write-Host "    程序 $($_.ProcessId): $($_.CommandLine)" }
+    Get-Content C:\t\launch.log -ErrorAction Ignore | ForEach-Object { Write-Host "    | $_" }
+    $before = Get-Content C:\t\before.txt -ErrorAction Ignore
+    $s1 = Get-Content "$d\step1.txt" -Encoding UTF8 -ErrorAction Ignore
+    Check '起點確實不是管理員' ($before -match 'admin=False') $before
+    Check '只重開一次' ($new.Count -eq 1) $new.Count
+    if ($Part -eq 'uac') {
+        Check '重新開啟後是管理員' ($s1 -match 'admin=True') $s1
+        Check '檔案已複製' (Test-Path "$d\target\data\sub\x.txt") ''
+        Check '排程已匯入並執行' (Test-Path "$d\ran.txt") ''
+    } else {
+        Check '沒有執行任何步驟' (-not $s1 -and -not (Test-Path "$d\target")) $s1
+    }
+    $new | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction Ignore }
+}
 
 Write-Host "`n失敗數：$script:fail"
 exit [int]($script:fail -gt 0)
