@@ -96,17 +96,20 @@ powershell.exe "-Command" "if((Get-ExecutionPolicy ) -ne 'AllSigned') { Set-Exec
 
     if ($Part -eq 'uac') {
         Write-Host "`n=== 提權成功：UAC 受限身分，用右鍵選單的指令啟動"
-        $pr = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Limited
-        Register-ScheduledTask -TaskName 'launcher' -Action (New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $psArgs) -Principal $pr -Force | Out-Null
-        Start-ScheduledTask -TaskName 'launcher'
+        # 內建帳號不受 UAC 限制，另建一個一般的管理員帳號，登入後拿到的才是受限身分
+        $sec = ConvertTo-SecureString ('Aa1!' + [guid]::NewGuid().ToString('N').Substring(0, 10)) -AsPlainText -Force
+        New-LocalUser -Name uacuser -Password $sec | Out-Null
+        Add-LocalGroupMember -SID 'S-1-5-32-544' -Member uacuser
+        $cred = New-Object Management.Automation.PSCredential 'uacuser', $sec
+        Start-Process powershell.exe -Credential $cred -WorkingDirectory C:\t -ArgumentList $psArgs
         [void](Wait-For { Test-Path "$d\ran.txt" } 30)
     } else {
         Write-Host "`n=== 拿不到管理員：不能無限重開"
         runas.exe /trustlevel:0x20000 "powershell.exe $psArgs"
-        [void](Wait-For { (Get-Relaunched).Count -gt 0 } 20)
+        [void](Wait-For { @(Get-Relaunched).Count -gt 0 } 20)
         Start-Sleep 8   # 若會無限重開，這段時間足以累積出多個程序
     }
-    $new = Get-Relaunched
+    $new = @(Get-Relaunched)
     $new | ForEach-Object { Write-Host "    程序 $($_.ProcessId): $($_.CommandLine)" }
     Get-Content C:\t\launch.log -ErrorAction Ignore | ForEach-Object { Write-Host "    | $_" }
     $before = Get-Content C:\t\before.txt -ErrorAction Ignore
