@@ -1,6 +1,7 @@
 ﻿# 在真的 Windows（PowerShell 5.1 + 工作排程器）上測試 deploy.ps1。會動到系統排程，只在拋棄式機器上跑。
-param([ValidateSet('flow','uac','noadmin')][string]$Part)
+param([ValidateSet('flow','errors','uac','noadmin','deny')][string]$Part)
 $ErrorActionPreference = 'Continue'
+if (-not $env:GITHUB_ACTIONS) { throw '這個測試會建立帳號和排程，只能在 GitHub Actions 的拋棄式機器上執行。' }
 $root = 'C:\t'; $work = "$root\資料 夾"
 $src = Join-Path $PSScriptRoot '..\deploy.ps1'
 $script:fail = 0
@@ -35,8 +36,10 @@ $ps1Extra
     [IO.File]::WriteAllText("$d\deploy.ps1", $t, (New-Object Text.UTF8Encoding $true))
     $d
 }
-function Run($d) {
-    $out = '' | powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$d\deploy.ps1" 2>&1
+function Run($d, [switch]$Direct) {
+    # -Direct：模擬在已開啟的管理員視窗裡輸入 .\deploy.ps1
+    if ($Direct) { $out = '' | powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "& '$d\deploy.ps1'" 2>&1 }
+    else { $out = '' | powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$d\deploy.ps1" 2>&1 }
     $script:code = $LASTEXITCODE
     $script:text = $out | Out-String
     Write-Host ($script:text -replace '(?m)^', '    | ')
@@ -84,7 +87,43 @@ Run $d
 Check '顯示失敗並中止' ($code -eq 1 -and $text -match '\[3/4\]' -and $text -notmatch '\[4/4\]') $code
 }
 
-if ($Part -ne 'flow') {
+if ($Part -eq 'errors') {
+    Write-Host "`n=== 直接執行：匯入失敗要中止"
+    $script:pw = 'Aa1!' + [guid]::NewGuid().ToString('N').Substring(0, 10)
+    New-LocalUser -Name pwuser -Password (ConvertTo-SecureString $pw -AsPlainText -Force) | Out-Null
+    $d = New-Case 'dpw' 'password'
+    Run $d -Direct
+    Check '停在步驟3、不誤報完成' ($code -eq 1 -and $text -notmatch '\[4/4\]' -and $text -notmatch '全部完成') $code
+
+    Write-Host "`n=== 直接執行：排程是停用狀態，步驟4 要報錯"
+    $d = New-Case 'doff' 'system'
+    $x = [IO.File]::ReadAllText("$d\task.xml")
+    $x = $x -replace '<Enabled>true</Enabled>', '' -replace '<Settings>', "<Settings><Enabled>false</Enabled>"
+    $x | Set-Content "$d\task.xml" -Encoding Unicode
+    Run $d -Direct
+    Check '已匯入為停用' ((Get-ScheduledTask -TaskName 'T-doff' -ErrorAction Ignore).State -eq 'Disabled') ''
+    Check '不誤報完成' ($code -eq 1 -and $text -notmatch '全部完成') $code
+
+    Write-Host "`n=== 直接執行：缺少來源檔案 / 缺少 XML"
+    $d = New-Case 'dmiss' 'system'; Remove-Item "$d\Files\file2.ini"
+    Run $d -Direct
+    Check '缺檔案停在步驟2' ($code -eq 1 -and $text -notmatch '\[3/4\]') $code
+    $d = New-Case 'dnoxml' 'system'; Remove-Item "$d\task.xml"
+    Run $d -Direct
+    Check '缺 XML 停在步驟3' ($code -eq 1 -and $text -notmatch '\[4/4\]') $code
+
+    Write-Host "`n=== XML 是系統 ANSI 編碼（schtasks /query /xml > 檔案）"
+    $d = New-Case 'dansi' 'system'
+    # 測試機是英文版（1252），用該編碼有的字元驗證；中文版 Windows 對應的是 Big5
+    $word = 'caf' + [char]0xE9
+    $x = [IO.File]::ReadAllText("$d\task.xml").Replace('中文說明', $word).Replace("$work\dansi", 'C:\t')
+    [IO.File]::WriteAllText("$d\task.xml", $x, [Text.Encoding]::Default)
+    Run $d
+    $desc = (Get-ScheduledTask -TaskName 'T-dansi' -ErrorAction Ignore).Description
+    Check '匯入後文字沒有亂碼' ($desc -eq $word) $desc
+}
+
+if ($Part -in 'uac', 'noadmin', 'deny') {
     $d = New-Case $Part 'system'
     @"
 `$p = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
@@ -103,6 +142,15 @@ powershell.exe "-Command" "if((Get-ExecutionPolicy ) -ne 'AllSigned') { Set-Exec
         $cred = New-Object Management.Automation.PSCredential 'uacuser', $sec
         Start-Process powershell.exe -Credential $cred -WorkingDirectory C:\t -ArgumentList $psArgs
         [void](Wait-For { Test-Path "$d\ran.txt" } 30)
+    } elseif ($Part -eq 'deny') {
+        Write-Host "`n=== 提權被拒絕（等同在權限視窗按「否」）"
+        Set-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System ConsentPromptBehaviorUser 0
+        $sec = ConvertTo-SecureString ('Aa1!' + [guid]::NewGuid().ToString('N').Substring(0, 10)) -AsPlainText -Force
+        New-LocalUser -Name stduser -Password $sec | Out-Null
+        Add-LocalGroupMember -SID 'S-1-5-32-545' -Member stduser
+        $cred = New-Object Management.Automation.PSCredential 'stduser', $sec
+        $proc = Start-Process powershell.exe -Credential $cred -WorkingDirectory C:\t -ArgumentList $psArgs -PassThru
+        Start-Sleep 12
     } else {
         Write-Host "`n=== 拿不到管理員：不能無限重開"
         runas.exe /trustlevel:0x20000 "powershell.exe $psArgs"
@@ -115,12 +163,17 @@ powershell.exe "-Command" "if((Get-ExecutionPolicy ) -ne 'AllSigned') { Set-Exec
     $before = Get-Content C:\t\before.txt -ErrorAction Ignore
     $s1 = Get-Content "$d\step1.txt" -Encoding UTF8 -ErrorAction Ignore
     Check '起點確實不是管理員' ($before -match 'admin=False') $before
-    Check '只重開一次' ($new.Count -eq 1) $new.Count
+    if ($Part -ne 'deny') { Check '只重開一次' ($new.Count -eq 1) $new.Count }
     if ($Part -eq 'uac') {
         Check '重新開啟後是管理員' ($s1 -match 'admin=True') $s1
         Check '檔案已複製' (Test-Path "$d\target\data\sub\x.txt") ''
         Check '排程已匯入並執行' (Test-Path "$d\ran.txt") ''
     } else {
+        if ($Part -eq 'deny') {
+            Check '有說明原因' ((Get-Content C:\t\launch.log -Raw) -match '沒有取得管理員權限') ''
+            Check '視窗停著等使用者看' (-not $proc.HasExited) ''
+            if (-not $proc.HasExited) { taskkill.exe /T /F /PID $proc.Id | Out-Null }
+        }
         Check '沒有執行任何步驟' (-not $s1 -and -not (Test-Path "$d\target")) $s1
     }
     $new | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction Ignore }

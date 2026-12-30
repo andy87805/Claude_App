@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [flow, uac, noadmin]
+        part: [flow, errors, uac, noadmin, deny]
     steps:
       - uses: actions/checkout@v4
       - shell: powershell
