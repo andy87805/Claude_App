@@ -24,18 +24,17 @@ import { useTrip } from '@/lib/useTrip'
 import { useTurn } from '@/lib/useTurn'
 import { useWeather } from '@/lib/useWeather'
 import { useNear } from '@/lib/useNear'
+import { AlbumTile } from './AlbumTile'
 import { BookingTile } from './BookingTile'
 import { TripContext, type TripContextValue } from './context'
 import { DayHeader } from './DayHeader'
 import { DayTabs } from './DayTabs'
-import { ExtrasTile } from './ExtrasTile'
 import { HeroTile } from './HeroTile'
 import { MoneyTile } from './MoneyTile'
 import { PackPage } from './PackPage'
 import { PackTile } from './PackTile'
 import { Backdrop, Landmarks } from './Backdrop'
 import { PassportTile } from './PassportTile'
-import { RecapTile } from './RecapTile'
 import { RecentChanges } from './RecentChanges'
 import { RouteTile } from './RouteTile'
 import { StatusBanner } from './StatusBanner'
@@ -205,14 +204,13 @@ function Loaded({ context }: { context: TripContextValue }) {
         {page === 'pack' && <PackPage rainy={weather.rainy} />}
         {page === 'all' && (
           <>
-            <RecapTile />
             <ReadyTile onDay={chooseDay} onPack={() => turnTo('pack')} />
             <MoneyTile />
             <WishTile />
             <PackTile onOpen={() => turnTo('pack')} />
             <ReadTile />
             <TripDays onPick={chooseDay} />
-            <ExtrasTile />
+            <AlbumTile />
           </>
         )}
         {page === 'day' && (

@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { addStops, card, expect, expectNoSideScroll, joinAs, makeTrip, openCard, test } from './helpers'
 
-const tile = (p: Page) => p.getByRole('region', { name: '行事曆和相簿' })
+const tile = (p: Page) => p.getByRole('region', { name: '共用相簿' })
 
 test('展開地點只看得到常用的，其他收在「更多」裡', async ({ phone }) => {
   const a = await phone({ width: 360 })
@@ -52,7 +52,7 @@ test('共用相簿：貼錯會說明，貼好後家人點了就打開；可以�
   const box = a.getByRole('dialog', { name: '共用相簿' })
   await box.getByLabel('相簿的分享連結').fill('https://example.com/x')
   await box.getByRole('button', { name: '存起來' }).click()
-  await expect(box.getByRole('alert')).toContainText('Google 相簿或 iCloud')
+  await expect(box.getByRole('alert')).toContainText('Google 相簿、iCloud 或綠聯 NAS')
   await expectNoSideScroll(a)
   await box.getByLabel('相簿的分享連結').fill(' https://photos.app.goo.gl/AbC123 ')
   await box.getByRole('button', { name: '存起來' }).click()
@@ -60,30 +60,11 @@ test('共用相簿：貼錯會說明，貼好後家人點了就打開；可以�
   await expect(tile(b).getByRole('link', { name: '打開共用相簿' })).toHaveAttribute('href', 'https://photos.app.goo.gl/AbC123')
   await expectNoSideScroll(b)
   await tile(b).getByRole('button', { name: '改共用相簿的連結' }).click()
+  await b.getByLabel('相簿的分享連結').fill('http://ug.link/my-nas/photo/share/?id=0a1b')
+  await b.getByRole('button', { name: '存起來' }).click()
+  await expect(tile(a).getByRole('link', { name: '打開共用相簿' })).toHaveAttribute('href', 'https://ug.link/my-nas/photo/share/?id=0a1b')
+  await tile(b).getByRole('button', { name: '改共用相簿的連結' }).click()
   await b.getByRole('button', { name: '拿掉連結' }).click()
   await expect(tile(a).getByRole('button', { name: '放共用相簿的連結' })).toBeVisible()
-})
-
-test('行事曆：iPhone 用訂閱，其他手機用 Google 或下載；網址真的讀得到', async ({ phone, browser }) => {
-  const a = await phone({ width: 360 })
-  await makeTrip(a, { whole: true, name: '測試行' })
-  const open = async (p: Page) => {
-    await tile(p).getByRole('button', { name: '加到手機行事曆' }).click()
-    return p.getByRole('dialog', { name: '加到手機行事曆' })
-  }
-  const box = await open(a)
-  const save = await box.getByRole('link', { name: '下載行事曆檔' }).getAttribute('href')
-  const google = new URL((await box.getByRole('link', { name: '加到 Google 行事曆' }).getAttribute('href'))!)
-  expect(google.searchParams.get('cid')).toBe(`webcal://localhost:3100${save!.replace('?save', '')}`)
-  await expectNoSideScroll(a)
-  const file = await a.request.get(save!)
-  expect(file.headers()['content-type']).toContain('text/calendar')
-  expect(await file.text()).toContain('X-WR-CALNAME:測試行')
-  expect((await a.request.get(`/api/calendar/${'0'.repeat(32)}`)).status()).toBe(404)
-
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X)', storageState: await a.context().storageState() })
-  const i = await context.newPage()
-  await i.goto(a.url())
-  await expect((await open(i)).getByRole('link', { name: '加到 iPhone 行事曆' })).toHaveAttribute('href', `webcal://localhost:3100${save!.replace('?save', '')}`)
-  await context.close()
+  for (const gone of ['加到手機行事曆', '做成一張圖']) await expect(a.getByRole('button', { name: gone })).toHaveCount(0)
 })

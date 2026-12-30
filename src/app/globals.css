@@ -101,8 +101,8 @@
 [data-theme='dark'] .stays { --card: #4a437c; --dark: #6a63a8; }
 [data-theme='dark'] :is(.purse, .settle, .amount) { --card: #28644c; --mut: #dbe5e0; }
 [data-theme='dark'] :is(.wish, .tile.pink) { --card: #7a3b57; }
-[data-theme='dark'] .extras { --card: #6c3a55; }
-[data-theme='dark'] :is(.tile.yellow, .recap, .weather, .paste, .luggage, .passport) { --card: #6d561f; }
+[data-theme='dark'] .photos { --card: #6c3a55; }
+[data-theme='dark'] :is(.tile.yellow, .weather, .paste, .luggage, .passport) { --card: #6d561f; }
 [data-theme='dark'] .card.open { --card: #94471f; --mut: #f3cdb8; }
 [data-theme='dark'] .sheet { --card: #2b3246; --mut: #c6cddc; }
 [data-theme='dark'] .world { --sky: var(--night-sky); --hill: var(--night-hill); }
@@ -454,40 +454,30 @@ fieldset.who-grid { margin: 0; padding: 0; border: 0; }
       'wish wish wish wish wish bases bases bases bases bases bases bases'
       'pack pack pack pack pack bases bases bases bases bases bases bases'
       'read read read read read bases bases bases bases bases bases bases'
-      'extras extras extras extras extras bases bases bases bases bases bases bases'
+      'album album album album album bases bases bases bases bases bases bases'
       'changes changes changes changes changes bases bases bases bases bases bases bases'
       'setup setup setup setup setup bases bases bases bases bases bases bases'
       '. . . . . bases bases bases bases bases bases bases';
   }
-  .ready, .recap { grid-area: ready; }
+  .ready { grid-area: ready; }
   .purse { grid-area: purse; }
   .wish { grid-area: wish; }
   .pack-tile { grid-area: pack; }
   .read-tile { grid-area: read; }
-  .extras { grid-area: extras; }
+  .photos { grid-area: album; }
   .bases { grid-area: bases; }
   .luggage { grid-area: bag; }
   .faces { grid-area: faces; }
   .pack-list { grid-area: items; }
 }
 
-/* 旅行回顧 */
-.recap { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px 14px; background: var(--sun); }
-.recap > .btn { grid-column: 1 / -1; }
-.recap p { font-weight: 700; line-height: 1.4; }
-.recap-image { display: block; width: auto; max-width: 100%; max-height: 62dvh; margin: 0 auto; aspect-ratio: 4 / 5; border-radius: 18px; background: var(--tile); object-fit: contain; }
-
-/* 行事曆和相簿 */
-.extras { display: grid; gap: 10px; background: var(--rose); }
-.extras > ul { display: grid; gap: 8px; }
-.extras > ul > li { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 64px; padding: 8px 10px; border-radius: 18px; background: var(--card); }
-.extras > ul b, .extras > ul small { display: block; line-height: 1.35; }
-.extras > ul small { font-size: 14px; color: var(--mut); }
-.extras .row { flex-wrap: nowrap; gap: 6px; }
-.extras .row > * { flex: none; }
-.extras > ul .btn { min-height: 44px; padding: 4px 16px; border-radius: 22px; font-size: 15px; }
-.extras > ul .btn:not(.dark) { background: var(--rose); }
+/* 共用相簿。限定下一層，才不會影響打開的那一頁 */
+.photos { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 10px; background: var(--rose); }
+.photos > div p { font-size: 14px; line-height: 1.35; color: var(--mut); }
+.photos > .row { flex-wrap: nowrap; gap: 6px; }
+.photos > .row > * { flex: none; }
 .scrolls { flex: 1; min-height: 0; align-content: start; overflow-y: auto; padding: 4px; }
+.sheet h3 { font-size: 17px; font-weight: 900; }
 .tips { display: grid; gap: 6px; margin: 0; padding: 0 0 0 24px; list-style: decimal; line-height: 1.5; }
 
 /* 記帳分帳 */

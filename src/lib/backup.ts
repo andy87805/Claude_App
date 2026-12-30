@@ -45,8 +45,10 @@ ${money ? `<section><h2>帳目</h2><p>大家花了 ${twd(spent(costs))} 元</p><
 `
 }
 
-/** 手機打開分享選單，其他直接下載。要在按下去的當下呼叫，不然 iPhone 會擋 */
-export async function giveFile(file: File): Promise<void> {
+/** 手機用分享選單存到「檔案」，其他直接下載 */
+export async function saveBackup(view: Snapshot): Promise<void> {
+  const name = `${view.trip.name.replace(/[\\/:*?"<>|]/g, ' ').trim() || '旅程'}.html`
+  const file = new File([backupHtml(view)], name, { type: 'text/html' })
   if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
     try {
       return await navigator.share({ files: [file] })
@@ -56,14 +58,7 @@ export async function giveFile(file: File): Promise<void> {
   }
   const link = document.createElement('a')
   link.href = URL.createObjectURL(file)
-  link.download = file.name
+  link.download = name
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 60_000)
-}
-
-/** 手機用分享選單存到「檔案」，其他直接下載 */
-export async function saveBackup(view: Snapshot): Promise<void> {
-  const name = `${view.trip.name.replace(/[\\/:*?"<>|]/g, ' ').trim() || '旅程'}.html`
-  const file = new File([backupHtml(view)], name, { type: 'text/html' })
-  return giveFile(file)
 }
