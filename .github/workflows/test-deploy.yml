@@ -1,0 +1,17 @@
+name: 測試 deploy.ps1
+on:
+  push:
+    branches: ['claude/gifted-ptolemy-29o8hw']
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - shell: powershell
+        run: |
+          [Console]::OutputEncoding = [Text.Encoding]::UTF8
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests\test-deploy.ps1
+          exit $LASTEXITCODE
