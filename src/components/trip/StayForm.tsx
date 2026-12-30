@@ -1,6 +1,7 @@
 import { type FormEvent, useId, useState } from 'react'
 import { Sheet } from '@/components/Sheet'
 import { isComposingKey } from '@/lib/ime'
+import type { MapsPlace } from '@/lib/mapsLink'
 import { rankAt } from '@/lib/rank'
 import type { ReadStay } from '@/lib/reading'
 import { MEALS, nightChoices, plusDays, shortDate } from '@/lib/stays'
@@ -8,6 +9,7 @@ import { dayLabel, toMinutes, toTime } from '@/lib/text'
 import type { At, Meals, Stay, Stop, StopPatch } from '@/lib/types'
 import { useNear } from '@/lib/useNear'
 import { useTripContext } from './context'
+import { NameField } from './NameField'
 import { PlacePicker } from './PlacePicker'
 import { ReadButton, ReadSheet } from './ReadSheet'
 import { useAddStop } from './useAddStop'
@@ -37,6 +39,7 @@ export function StayForm({ dayId, stop: old, draft, hint, onClose, onAdded }: Pr
     meals: (old ? old.stay?.meals : draft?.meals) ?? '', paid: paid == null ? '' : String(paid), site: old?.stay?.site ?? draft?.site ?? '', booker: old?.stay?.booker ?? '', note: old?.note ?? draft?.note ?? '',
   })
   const set = (patch: Partial<typeof f>) => setF({ ...f, ...patch })
+  const [link, setLink] = useState<MapsPlace | null>(null)
   const [picking, setPicking] = useState(false)
   const [reading, setReading] = useState(false)
   const near = useNear(f.dayId, view.stops.filter((s) => s.dayId === f.dayId && !s.deleted)) ?? null
@@ -46,7 +49,7 @@ export function StayForm({ dayId, stop: old, draft, hint, onClose, onAdded }: Pr
   const nights = choices.includes(f.nights) ? f.nights : choices.at(-1)!
   const people = [...view.members, ...(view.away ?? [])]
 
-  function save(at?: At) {
+  function save(at?: At, placeId: string | null = null) {
     const fixedMin = toMinutes(f.inTime)
     const stay: Stay = { nights, outMin: toMinutes(f.outTime), meals: (f.meals || null) as Meals | null, paid: f.paid === '' ? null : f.paid === 'true', site: f.site.trim(), booker: f.booker || null, alt: f.alt.trim() }
     if (old) {
@@ -56,7 +59,7 @@ export function StayForm({ dayId, stop: old, draft, hint, onClose, onAdded }: Pr
       if (f.dayId !== old.dayId) void dispatch({ t: 'stop.move', id: old.id, dayId: f.dayId, rank: old.rank })
       return onClose()
     }
-    void addStop({ t: 'stop.add', at, stop: { id: crypto.randomUUID(), dayId: f.dayId, rank: rankAt([], 0), name, placeId: null, stayMin: 0, fixedMin, sticker: 'hotel', note: f.note, kind: 'stay', stay } })
+    void addStop({ t: 'stop.add', at, stop: { id: crypto.randomUUID(), dayId: f.dayId, rank: rankAt([], 0), name, placeId, stayMin: 0, fixedMin, sticker: 'hotel', note: f.note, kind: 'stay', stay } })
     onClose()
     onAdded?.(f.dayId)
   }
@@ -79,7 +82,12 @@ export function StayForm({ dayId, stop: old, draft, hint, onClose, onAdded }: Pr
     <Sheet title={old ? '修改住宿' : '新增住宿'} onClose={onClose}>
       <form className="stack" onSubmit={submit}>
         {!old && !draft && view.family && <ReadButton onClick={() => setReading(true)} />}
-        {text('name', '飯店名稱', { maxLength: 40, required: true, autoFocus: !old && !draft, placeholder: '例如：上野東誠飯店' })}
+        {old ? text('name', '飯店名稱', { maxLength: 40, required: true }) : (
+          <NameField label="飯店名稱" value={f.name} placeholder="例如：上野東誠飯店" autoFocus={!draft} link={link} onChange={(name, place) => {
+            setF((now) => ({ ...now, name }))
+            setLink(place)
+          }} />
+        )}
         {text('alt', '當地名稱（選填）', { maxLength: 60, placeholder: '日文或英文，給司機看、查地圖更準' })}
         {hint && <p className="note warn">{hint}</p>}
         <div className="pair">
@@ -129,7 +137,7 @@ export function StayForm({ dayId, stop: old, draft, hint, onClose, onAdded }: Pr
         <button className="btn main" disabled={!name}>{old ? '存起來' : '下一步：選位置'}</button>
       </form>
       {picking && (
-        <PlacePicker title={`「${name}」在哪裡？`} name={f.alt.trim() || name} sticker="hotel" near={near} action="加入住宿" onPick={(at) => save(at)} onSkip={() => save()} onClose={() => setPicking(false)} />
+        <PlacePicker title={`「${name}」在哪裡？`} name={f.alt.trim() || name} link={link} sticker="hotel" near={near} action="加入住宿" onPick={save} onSkip={() => save()} onClose={() => setPicking(false)} />
       )}
     </Sheet>
   )

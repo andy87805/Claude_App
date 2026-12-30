@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
-import { distanceKm, findZone, parseHits, searchPlaces, unique } from '@/lib/geo'
+import { distanceKm, findZone, parseHits, searchAround, searchPlaces, unique } from '@/lib/geo'
 
 const TAINAN = { name: '台南', lat: 22.99, lon: 120.21 }
 const row = (name: string, lat: number, lon: number, importance = 0.05, address = '中西區, 臺南市, 700, 臺灣') =>
@@ -83,4 +83,20 @@ test('城市在哪個時區：看查到的國家；美國這種再用位置查�
   expect((await findZone('底特律'))?.tz).toBe('America/New_York')
   answers = [[city('cn', 0.15)]]
   expect(await findZone('外婆家')).toBeNull()
+})
+
+test('只有大概位置時，在那附近幾公里內用名稱找；同名的在前，再照遠近', async () => {
+  const spot = { name: '', lat: 22.99, lon: 120.21 }
+  answers = [[row('乙麵館', 22.991, 120.211), row('甲麵', 23.01, 120.21), row('甲麵', 22.992, 120.21), row('甲麵', 23.5, 120.21)]]
+  expect((await searchAround('甲麵（午餐）', spot)).map((h) => [h.name, h.lat])).toEqual([['甲麵', 22.992], ['甲麵', 23.01]])
+  expect(asked).toHaveLength(1)
+  expect(asked[0]!.searchParams.get('bounded')).toBe('1')
+  const [west, north] = asked[0]!.searchParams.get('viewbox')!.split(',').map(Number)
+  expect(distanceKm(spot, { lat: north!, lon: 120.21 })).toBeLessThan(9)
+  expect(distanceKm(spot, { lat: 22.99, lon: west! })).toBeLessThan(9)
+  // 外文名稱和當地名稱對不起來，也照列
+  asked = []
+  answers = [[], [row('天龍寺', 22.99, 120.212)]]
+  expect((await searchAround('Tenryu ji', spot)).map((h) => h.name)).toEqual(['天龍寺'])
+  expect(queries()).toEqual(['Tenryu ji', 'Tenryuji'])
 })

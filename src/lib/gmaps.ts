@@ -17,8 +17,11 @@ function mapsUrl(path: string, params: Record<string, string | null | undefined>
 /** 自己標過位置的用座標，其他用名稱，Google 才會顯示那家店的資料。飯店用當地名稱比較準 */
 const at = (s: Stop): string => (s.pinned && s.lat != null ? `${s.lat},${s.lon}` : s.stay?.alt || s.name)
 
+/** Google 的地點編號。改了名字位置會清掉，編號也跟著不算 */
+const placeId = (s: Stop) => (s.pinned ? s.placeId : null)
+
 export function placeUrl(stop: Stop): string {
-  return mapsUrl('search', { query: at(stop), query_place_id: stop.placeId })
+  return mapsUrl('search', { query: at(stop), query_place_id: placeId(stop) })
 }
 
 function routeUrl(stops: Stop[], mode: Mode): string {
@@ -27,11 +30,11 @@ function routeUrl(stops: Stop[], mode: Mode): string {
   const via = stops.slice(1, -1)
   return mapsUrl('dir', {
     origin: at(from),
-    origin_place_id: from.placeId,
+    origin_place_id: placeId(from),
     destination: at(to),
-    destination_place_id: to.placeId,
+    destination_place_id: placeId(to),
     waypoints: via.map((s) => at(s).replaceAll('|', ' ')).join('|'),
-    waypoint_place_ids: via.every((s) => s.placeId) ? via.map((s) => s.placeId).join('|') : null,
+    waypoint_place_ids: via.every(placeId) ? via.map(placeId).join('|') : null,
     travelmode: TRAVEL[mode],
   })
 }

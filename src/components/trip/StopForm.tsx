@@ -5,12 +5,14 @@ import { isComposingKey } from '@/lib/ime'
 import { KINDS, slotFor } from '@/lib/kinds'
 import { dayStops } from '@/lib/ops'
 import { rankAt } from '@/lib/rank'
+import type { MapsPlace } from '@/lib/mapsLink'
 import type { ReadFlight } from '@/lib/reading'
 import { guessSticker } from '@/lib/stickers'
 import { dayLabel, toMinutes, toTime } from '@/lib/text'
 import type { At, Kind, Stop, StopPatch } from '@/lib/types'
 import { spotOf, useNear } from '@/lib/useNear'
 import { useTripContext } from './context'
+import { NameField } from './NameField'
 import { PlacePicker } from './PlacePicker'
 import { ReadButton, ReadSheet } from './ReadSheet'
 import { useAddStop } from './useAddStop'
@@ -46,6 +48,7 @@ export function StopForm({ dayId, start = 'place', flight: old, draft, hint, onC
     who: old?.flight?.who.length ? old.flight.who : everyone,
   })
   const set = (patch: Partial<typeof f>) => setF({ ...f, ...patch })
+  const [link, setLink] = useState<MapsPlace | null>(null)
   const [picking, setPicking] = useState(false)
   const [reading, setReading] = useState(false)
   const info = KINDS.find((k) => k.id === kind)!
@@ -66,7 +69,7 @@ export function StopForm({ dayId, start = 'place', flight: old, draft, hint, onC
     <label className="field"><span>{label}</span><input type="time" value={f[key]} disabled={disabled} onChange={(e) => set({ [key]: e.target.value })} /></label>
   )
 
-  function save(at?: At) {
+  function save(at?: At, placeId: string | null = null) {
     const fixedMin = toMinutes(f.start)
     const end = toMinutes(f.end)
     const stayMin = riding ? (fixedMin !== null && end !== null ? between(fixedMin, end) : 0) : kind === 'place' ? 60 : 0
@@ -81,7 +84,7 @@ export function StopForm({ dayId, start = 'place', flight: old, draft, hint, onC
     const slot = slotFor(stops, fixedMin)
     void addStop({
       t: 'stop.add', at,
-      stop: { id: crypto.randomUUID(), dayId: f.dayId, rank: rankAt(stops, slot), name: name.slice(0, 40), placeId: null, stayMin, fixedMin, sticker: info.sticker ?? guessSticker(name), note: f.note, kind, ...(flight && { flight }) },
+      stop: { id: crypto.randomUUID(), dayId: f.dayId, rank: rankAt(stops, slot), name: name.slice(0, 40), placeId, stayMin, fixedMin, sticker: info.sticker ?? guessSticker(name), note: f.note, kind, ...(flight && { flight }) },
     })
     onClose()
     onAdded?.(f.dayId)
@@ -110,6 +113,11 @@ export function StopForm({ dayId, start = 'place', flight: old, draft, hint, onC
             <div className="pair">{text('no', '航班編號', { maxLength: 12, placeholder: '例如：CI 108', autoFocus: !old && !draft, required: true })}{text('code', '訂位代號（選填）', { maxLength: 12 })}</div>
             <div className="pair">{text('from', '從', { maxLength: 12, placeholder: '桃園', required: true })}{text('to', '到', { maxLength: 12, placeholder: '成田', required: true })}</div>
           </>
+        ) : kind === 'place' ? (
+          <NameField label="名稱" value={f.name} placeholder={info.placeholder} autoFocus link={link} onChange={(name, place) => {
+            setF((now) => ({ ...now, name }))
+            setLink(place)
+          }} />
         ) : text('name', '名稱', { maxLength: 40, placeholder: info.placeholder, autoFocus: true, required: true })}
         <div className={riding ? 'stack' : 'pair'}>
           <label className="field">
@@ -142,8 +150,8 @@ export function StopForm({ dayId, start = 'place', flight: old, draft, hint, onC
         <button className="btn main" disabled={!ok}>{old ? '存起來' : kind === 'place' ? '下一步：選位置' : '加入行程'}</button>
       </form>
       {picking && (
-        <PlacePicker title={`要加哪一個「${name}」？`} name={name} sticker={guessSticker(name)} near={near} from={stops.map(spotOf).findLast(Boolean) ?? null} action="加入行程"
-          onPick={(at) => save(at)} onSkip={() => save()} onClose={() => setPicking(false)} />
+        <PlacePicker title={`要加哪一個「${name}」？`} name={name} link={link} sticker={guessSticker(name)} near={near} from={stops.map(spotOf).findLast(Boolean) ?? null} action="加入行程"
+          onPick={save} onSkip={() => save()} onClose={() => setPicking(false)} />
       )}
     </Sheet>
   )

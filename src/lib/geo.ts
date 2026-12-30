@@ -15,6 +15,9 @@ const GAP_MS = 1100
 const TIMEOUT_MS = 10_000
 /** 在城市附近找：上下左右大約 50 公里 */
 const NEARBY = 0.5
+/** 從 Google 的代碼換算的位置，看過最多差 5 公里 */
+const AROUND = 0.07
+const AROUND_KM = 8
 
 export function distanceKm(a: Pick<Spot, 'lat' | 'lon'>, b: Pick<Spot, 'lat' | 'lon'>): number {
   const rad = Math.PI / 180
@@ -63,8 +66,8 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 /** 「度小月（午餐）」只查「度小月」 */
 export const plain = (name: string) => name.replace(/[（(【[].*?[)）】\]]/g, ' ').replace(/\s+/g, ' ').trim() || name
 
-const nearby = (name: string, near: Spot) =>
-  ask({ q: plain(name), bounded: '1', viewbox: [near.lon - NEARBY, near.lat + NEARBY, near.lon + NEARBY, near.lat - NEARBY].map((n) => n.toFixed(2)).join() })
+const nearby = (name: string, near: Pick<Spot, 'lat' | 'lon'>, half = NEARBY) =>
+  ask({ q: plain(name), bounded: '1', viewbox: [near.lon - half, near.lat + half, near.lon + half, near.lat - half].map((n) => n.toFixed(2)).join() })
 const anywhere = (name: string, tz: string) => ask({ q: plain(name), ...(COUNTRY[tz] && { countrycodes: COUNTRY[tz].toLowerCase() }) })
 
 /** 比對名稱用：不管大小寫、空格和符號，「X park」等於「Xpark」 */
@@ -105,6 +108,15 @@ export async function searchPlaces(name: string, tz: string, near: Spot | null, 
     if (i === 0 || !found()) add(await anywhere(q, tz))
   }
   return tidy(hits, name, near)
+}
+
+/** 已經知道大概在哪裡（最多差幾公里）：只在那附近用名稱找，近的在前 */
+export async function searchAround(name: string, at: Pick<Spot, 'lat' | 'lon'>): Promise<Hit[]> {
+  for (const q of spellings(name).slice(0, 2)) {
+    const hits = (await nearby(q, at, AROUND)).filter((h) => distanceKm(h, at) < AROUND_KM).sort((a, b) => distanceKm(a, at) - distanceKm(b, at))
+    if (hits.length) return tidy(hits, name, null)
+  }
+  return []
 }
 
 /** 只有一個地方叫這個名字（同一個地方可能有好幾筆） */

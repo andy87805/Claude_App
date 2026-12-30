@@ -1,5 +1,6 @@
 import { createClient, type RealtimeChannel, type SupabaseClient } from '@supabase/supabase-js'
 import { toApiError } from './apiError'
+import { findMapsLink, isShortLink, type PlaceAnswer, readMapsUrl } from './mapsLink'
 import type { TrafficAnswer } from './traffic'
 import type { PageAnswer } from './photos'
 import type { ReadAnswer } from './reading'
@@ -139,6 +140,26 @@ export const placeStop = (tripId: string, stop: { id: string; name: string }, at
 /** 存自動找到的照片。已經有照片、剛改名或刪除時不存，回傳 false */
 export const photoStop = (tripId: string, stop: { id: string; name: string }, photo: Photo) =>
   call<boolean>('photo_stop', { p_trip: tripId, p_stop: stop.id, p_name: stop.name, p_photo: photo })
+
+/** 貼上的 Google 地圖連結是哪個地點。長連結自己就讀得出來，短的才問伺服器 */
+export async function askMapsLink(tripId: string, link: string): Promise<PlaceAnswer> {
+  const long = findMapsLink(link)
+  if (long && !isShortLink(new URL(long))) {
+    const place = readMapsUrl(new URL(long))
+    return place ? { ok: true, place } : { ok: false, why: 'none' }
+  }
+  try {
+    const { data } = await supabase().auth.getSession()
+    const res = await fetch('/api/place', {
+      method: 'POST', signal: AbortSignal.timeout(20_000),
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${data.session?.access_token}` },
+      body: JSON.stringify({ tripId, url: link }),
+    })
+    return (await res.json()) as PlaceAnswer
+  } catch {
+    return { ok: false, why: 'failed' }
+  }
+}
 
 /** 請我們的伺服器去讀貼上的網頁，找裡面的照片 */
 export async function askPage(tripId: string, url: string): Promise<PageAnswer> {

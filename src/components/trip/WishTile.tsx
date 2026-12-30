@@ -3,7 +3,7 @@ import { Avatar } from '@/components/Avatar'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Sheet } from '@/components/Sheet'
 import { Sticker } from '@/components/Sticker'
-import { isComposingKey } from '@/lib/ime'
+import type { MapsPlace } from '@/lib/mapsLink'
 import { calm, play, SPRING } from '@/lib/motion'
 import { localDate } from '@/lib/next'
 import { dayStops } from '@/lib/ops'
@@ -14,6 +14,7 @@ import type { At, Wish } from '@/lib/types'
 import { useNear } from '@/lib/useNear'
 import { type NearDay, nearDays, wishesLeft } from '@/lib/wishes'
 import { useTripContext } from './context'
+import { NameField } from './NameField'
 import { PlacePicker } from './PlacePicker'
 import { DateBlock } from './TripDays'
 import { useAddStop } from './useAddStop'
@@ -79,6 +80,7 @@ function Row({ wish, onPlace }: { wish: Wish; onPlace(): void }) {
 function AddWish({ onClose, onAdded }: { onClose(): void; onAdded(): void }) {
   const { view, dispatch, notify } = useTripContext()
   const [text, setText] = useState('')
+  const [link, setLink] = useState<MapsPlace | null>(null)
   const [picking, setPicking] = useState(false)
   const near = useNear(view.days[0]!.id, view.stops.filter((s) => !s.deleted)) ?? null
   const name = text.trim()
@@ -100,16 +102,15 @@ function AddWish({ onClose, onAdded }: { onClose(): void; onAdded(): void }) {
   return (
     <Sheet title="加一個想去的地方" onClose={onClose}>
       <form className="stack" onSubmit={submit}>
-        <label className="field">
-          <span>名稱</span>
-          <input value={text} maxLength={40} placeholder="例如：淺草寺、想吃的拉麵店" autoComplete="off" autoFocus required
-            onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && isComposingKey(e) && e.preventDefault()} />
-        </label>
+        <NameField label="名稱" value={text} placeholder="例如：淺草寺、想吃的拉麵店" autoFocus link={link} onChange={(name, place) => {
+          setText(name)
+          setLink(place)
+        }} />
         <p className="note">下一步選好位置，就能看出排哪一天最順路。</p>
         <button className="btn main" disabled={!name}>下一步：選位置</button>
       </form>
       {picking && (
-        <PlacePicker title={`想去哪一個「${name}」？`} name={name} sticker={guessSticker(name)} near={near} wide action="加入清單"
+        <PlacePicker title={`想去哪一個「${name}」？`} name={name} link={link} sticker={guessSticker(name)} near={near} wide action="加入清單"
           onPick={(at) => save(at)} onSkip={() => save()} onClose={() => setPicking(false)} />
       )}
     </Sheet>

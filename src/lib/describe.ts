@@ -50,6 +50,7 @@ function stopText(what: string, p: StopPatch, stop: Stop | undefined): string {
   if (p.fixedMin === null) return `拿掉${what}的時間`
   if (p.fixedMin !== undefined) return `把${what}的時間改成 ${toTime(p.fixedMin)}`
   if (p.note !== undefined) return `改了${what}的備註`
+  if (p.placeId !== undefined) return `改了${what}的位置`
   if (p.sticker !== undefined) return `換了${what}的貼紙`
   return `改了${what}的內容`
 }
