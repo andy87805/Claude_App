@@ -128,7 +128,7 @@ if ($Part -in 'uac', 'noadmin', 'deny') {
     @"
 `$p = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
 "admin=`$(`$p.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator))" | Set-Content C:\t\before.txt
-powershell.exe "-Command" "if((Get-ExecutionPolicy ) -ne 'AllSigned') { Set-ExecutionPolicy -Scope Process Bypass }; & '$d\deploy.ps1'"  *> C:\t\launch.log
+powershell.exe "-Command" "if((Get-ExecutionPolicy ) -ne 'AllSigned') { Set-ExecutionPolicy -Scope Process Bypass }; Start-Transcript C:\t\launch.log | Out-Null; & '$d\deploy.ps1'"
 "@ | Set-Content C:\t\launch.ps1 -Encoding UTF8
     $psArgs = '-NoProfile -ExecutionPolicy Bypass -File C:\t\launch.ps1'
     function Get-Relaunched { @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -like '*deploy.ps1*-Elevated*' }) }
@@ -149,8 +149,10 @@ powershell.exe "-Command" "if((Get-ExecutionPolicy ) -ne 'AllSigned') { Set-Exec
         New-LocalUser -Name stduser -Password $sec | Out-Null
         Add-LocalGroupMember -SID 'S-1-5-32-545' -Member stduser
         $cred = New-Object Management.Automation.PSCredential 'stduser', $sec
-        $proc = Start-Process powershell.exe -Credential $cred -WorkingDirectory C:\t -ArgumentList $psArgs -PassThru
-        Start-Sleep 12
+        Start-Process powershell.exe -Credential $cred -WorkingDirectory C:\t -ArgumentList $psArgs
+        [void](Wait-For { (Get-Content C:\t\launch.log -Raw -ErrorAction Ignore) -match 'This command' } 25)
+        Start-Sleep 5   # 顯示訊息後再等一下，確認視窗不會自己關掉
+        $waiting = @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -like '*Start-Transcript*deploy.ps1*' })
     } else {
         Write-Host "`n=== 拿不到管理員：不能無限重開"
         runas.exe /trustlevel:0x20000 "powershell.exe $psArgs"
@@ -171,8 +173,8 @@ powershell.exe "-Command" "if((Get-ExecutionPolicy ) -ne 'AllSigned') { Set-Exec
     } else {
         if ($Part -eq 'deny') {
             Check '有說明原因' ((Get-Content C:\t\launch.log -Raw) -match '沒有取得管理員權限') ''
-            Check '視窗停著等使用者看' (-not $proc.HasExited) ''
-            if (-not $proc.HasExited) { taskkill.exe /T /F /PID $proc.Id | Out-Null }
+            Check '視窗停著等使用者看' ($waiting.Count -eq 1) $waiting.Count
+            $waiting | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction Ignore }
         }
         Check '沒有執行任何步驟' (-not $s1 -and -not (Test-Path "$d\target")) $s1
     }
