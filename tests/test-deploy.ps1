@@ -128,7 +128,8 @@ if ($Part -in 'uac', 'noadmin', 'deny') {
     @"
 `$p = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
 "admin=`$(`$p.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator))" | Set-Content C:\t\before.txt
-powershell.exe "-Command" "if((Get-ExecutionPolicy ) -ne 'AllSigned') { Set-ExecutionPolicy -Scope Process Bypass }; Start-Transcript C:\t\launch.log | Out-Null; & '$d\deploy.ps1'"
+# 開獨立視窗，和檔案總管的右鍵執行一樣；否則會繼承 CI 已關閉的輸入，Read-Host 會立刻返回
+Start-Process powershell.exe -ArgumentList '"-Command" "if((Get-ExecutionPolicy ) -ne ''AllSigned'') { Set-ExecutionPolicy -Scope Process Bypass }; Start-Transcript C:\t\launch.log | Out-Null; & ''$d\deploy.ps1''"'
 "@ | Set-Content C:\t\launch.ps1 -Encoding UTF8
     $psArgs = '-NoProfile -ExecutionPolicy Bypass -File C:\t\launch.ps1'
     function Get-Relaunched { @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -like '*deploy.ps1*-Elevated*' }) }
