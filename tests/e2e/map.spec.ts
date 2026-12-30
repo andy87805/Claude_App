@@ -408,3 +408,27 @@ test('手機分享的連結只有大概位置：附近有同名的就選它，�
   const urls = () => pins(a).evaluateAll((l) => l.map((e) => new URL((e as HTMLAnchorElement).href).searchParams.get('query_place_id')))
   await expect.poll(urls).toEqual(['ChIJ_x', 'ChIJ_x'])
 })
+
+test('日本的地方用中文寫也自動找到、直接選好；同名的有好幾個就讓人選', async ({ phone }) => {
+  const a = await phone({ width: 320 })
+  const asked: string[] = []
+  await a.context().route(/nominatim/, (r) => {
+    const q = new URL(r.request().url()).searchParams.get('q')!
+    asked.push(q)
+    const hit = (lat: number) => ({ name: q, lat: String(lat), lon: '138.8', importance: 0.1, display_name: `${q}, 某町, 日本` })
+    return r.fulfill({ json: q === '甲スキー場' ? [hit(36.9)] : q === '乙店' ? [hit(36.9), hit(35.1)] : [], headers: { 'access-control-allow-origin': '*' } })
+  })
+  await makeTrip(a, { where: '日本' })
+  const box = await askPlace(a, '甲滑雪場')
+  await expect(box.getByRole('button', { pressed: true })).toContainText('甲スキー場', { timeout: 15_000 })
+  await expect(box.getByRole('status')).toContainText('地圖上的位置對嗎')
+  expect(asked[0]).toBe('甲スキー場')
+  await box.getByRole('button', { name: '加入行程' }).click()
+  await expect(card(a, '甲滑雪場')).toBeVisible()
+  await expect(pins(a)).toHaveCount(1)
+
+  const many = await askPlace(a, '乙店')
+  await expect(many.getByRole('list', { name: '搜尋結果' }).getByRole('button')).toHaveCount(2, { timeout: 15_000 })
+  await expect(many.getByRole('status')).toContainText('點一個')
+  await expect(many.getByRole('button', { name: '加入行程' })).toBeDisabled()
+})

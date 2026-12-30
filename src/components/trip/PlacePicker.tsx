@@ -3,7 +3,7 @@ import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { Sheet } from '@/components/Sheet'
 import { Sticker } from '@/components/Sticker'
 import { askMapsLink, placeStop } from '@/lib/api'
-import { distanceKm, type Hit, norm, searchAround, searchPlaces, unique } from '@/lib/geo'
+import { distanceKm, type Hit, norm, searchAround, searchPlaces, sureHit, unique } from '@/lib/geo'
 import type { MapsPlace } from '@/lib/mapsLink'
 import type { Spot } from '@/lib/places'
 import { errorText } from '@/lib/text'
@@ -102,6 +102,7 @@ export function PlacePicker({ title, name, link = null, sticker, start, near, wi
     setSearching(true)
     setMiss('')
     setHits([])
+    now.current = null
     setChosen(null)
     setAimed(false)
     setSource(null)
@@ -126,7 +127,7 @@ export function PlacePicker({ title, name, link = null, sticker, start, near, wi
     shown.current?.map.setView([at.lat, at.lon], 15, { animate: false })
     setAimed(true)
     setRough(true)
-    const list = place.name ? await searchAround(place.name, at).catch(() => []) : []
+    const list = place.name ? await searchAround(place.name, view.trip.tz, at).catch(() => []) : []
     if (mine !== turn.current) return
     setHits(list)
     const agree = list.find((h) => norm(h.name) === norm(place.name) && distanceKm(h, at) < AGREE_KM)
@@ -152,7 +153,9 @@ export function PlacePicker({ title, name, link = null, sticker, start, near, wi
       const list = await searchPlaces(q, view.trip.tz, wide ? null : near, (part) => mine === turn.current && setHits(part))
       if (mine !== turn.current) return
       setHits(list)
-      if (list.length === 0) setMiss('找不到。換個寫法，或直接拖動地圖對準位置。')
+      const sure = sureHit(list, q)
+      if (sure && !now.current && !moved.current) choose(sure)
+      if (list.length === 0) setMiss('找不到。換個寫法、貼 Google 地圖連結，或直接拖動地圖對準位置。')
     } catch {
       if (mine !== turn.current) return
       setMiss('現在查不到，等一下再試，或直接拖動地圖對準位置。')

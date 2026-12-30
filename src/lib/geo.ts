@@ -1,4 +1,5 @@
 import { countryName, WIDE } from './countries'
+import { japanese } from './japanese'
 import type { Spot } from './places'
 import { COUNTRY, zoneAt } from './weather'
 import { countryZone } from './zones'
@@ -70,8 +71,8 @@ const nearby = (name: string, near: Pick<Spot, 'lat' | 'lon'>, half = NEARBY) =>
   ask({ q: plain(name), bounded: '1', viewbox: [near.lon - half, near.lat + half, near.lon + half, near.lat - half].map((n) => n.toFixed(2)).join() })
 const anywhere = (name: string, tz: string) => ask({ q: plain(name), ...(COUNTRY[tz] && { countrycodes: COUNTRY[tz].toLowerCase() }) })
 
-/** 比對名稱用：不管大小寫、空格和符號，「X park」等於「Xpark」 */
-export const norm = (text: string) => text.normalize('NFKC').toLowerCase().replaceAll('臺', '台').replace(/[^\p{L}\p{N}]/gu, '')
+/** 比對名稱用：不管大小寫、空格和符號，「X park」等於「Xpark」，「滑雪場」等於「スキー場」 */
+export const norm = (text: string) => japanese(text.normalize('NFKC')).toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
 const same = (h: Hit, name: string) => norm(h.name) === norm(plain(name))
 /** 其中一個包含另一個，例如「奇美」和「奇美博物館」。一個字不算 */
 const alike = (h: Hit, name: string) => {
@@ -79,9 +80,15 @@ const alike = (h: Hit, name: string) => {
   return a.length > 1 && b.includes(a)
 }
 /** 有空格的，連起來再查一次；還是沒有就只查第一段，例如「Xpark 水族館」 */
-const spellings = (name: string) => {
-  const words = plain(name).split(' ')
-  return words.length < 2 ? [plain(name)] : [plain(name), words.join(''), ...(words[0]!.length > 1 ? [words[0]!] : [])]
+const spaced = (name: string) => {
+  const words = name.split(' ')
+  return words.length < 2 ? [name] : [name, words.join(''), ...(words[0]!.length > 1 ? [words[0]!] : [])]
+}
+/** 在日本就先用日文的寫法查，再用原本的字 */
+const spellings = (name: string, tz: string) => {
+  const own = plain(name)
+  const local = COUNTRY[tz] === 'JP' ? japanese(own) : own
+  return local === own ? spaced(own) : [...spaced(local), own]
 }
 
 /** 同名的在前，再來是名稱像的；有像的就不列不相干的 */
@@ -100,24 +107,27 @@ export async function searchPlaces(name: string, tz: string, near: Spot | null, 
     hits = [...hits, ...more]
     if (found()) onPart?.(tidy(hits, name, near))
   }
-  for (const q of near ? spellings(name).slice(0, 2) : []) {
+  for (const q of near ? spellings(name, tz).slice(0, 2) : []) {
     if (!found()) add(await nearby(q, near!))
   }
   if (tidy(hits, name, near).filter((h) => alike(h, name)).length >= 3) return tidy(hits, name, near)
-  for (const [i, q] of spellings(name).entries()) {
+  for (const [i, q] of spellings(name, tz).entries()) {
     if (i === 0 || !found()) add(await anywhere(q, tz))
   }
   return tidy(hits, name, near)
 }
 
 /** 已經知道大概在哪裡（最多差幾公里）：只在那附近用名稱找，近的在前 */
-export async function searchAround(name: string, at: Pick<Spot, 'lat' | 'lon'>): Promise<Hit[]> {
-  for (const q of spellings(name).slice(0, 2)) {
+export async function searchAround(name: string, tz: string, at: Pick<Spot, 'lat' | 'lon'>): Promise<Hit[]> {
+  for (const q of spellings(name, tz).slice(0, 2)) {
     const hits = (await nearby(q, at, AROUND)).filter((h) => distanceKm(h, at) < AROUND_KM).sort((a, b) => distanceKm(a, at) - distanceKm(b, at))
     if (hits.length) return tidy(hits, name, null)
   }
   return []
 }
+
+/** 名稱一模一樣，而且只有一個地方這樣叫，可以直接幫忙選好 */
+export const sureHit = (hits: Hit[], name: string): Hit | undefined => hits.find((h) => same(h, name) && unique(hits, h))
 
 /** 只有一個地方叫這個名字（同一個地方可能有好幾筆） */
 export const unique = (hits: Hit[], hit: Hit): boolean => hits.every((h) => norm(h.name) !== norm(hit.name) || distanceKm(h, hit) < 1)
