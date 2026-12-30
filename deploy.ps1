@@ -19,8 +19,15 @@ if (-not $identity.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrat
         Read-Host '按 Enter 關閉'
         exit 1
     }
-    Start-Process powershell.exe -Verb RunAs -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Elevated"
-    exit
+    try {
+        Start-Process powershell.exe -Verb RunAs -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Elevated"
+        exit
+    }
+    catch {
+        Write-Host "沒有取得管理員權限，未執行任何步驟：$($_.Exception.Message)" -ForegroundColor Red
+        Read-Host '按 Enter 關閉'
+        exit 1
+    }
 }
 
 $exitCode = 0
@@ -38,12 +45,16 @@ try {
     }
 
     Write-Host "[3/4] 匯入排程 $TaskName" -ForegroundColor Cyan
+    $xml = [IO.File]::ReadAllText($TaskXml)
+    # 不是 UTF-8/UTF-16（例如 schtasks /query /xml > 檔案）時會讀出亂碼字元，改用系統編碼重讀
+    if ($xml.Contains([string][char]0xFFFD)) { $xml = [IO.File]::ReadAllText($TaskXml, [Text.Encoding]::Default) }
     # 去掉 XML 開頭的編碼宣告，避免 UTF-8 的檔案匯入時出現編碼錯誤
-    $xml = [IO.File]::ReadAllText($TaskXml) -replace '^\s*<\?xml[^>]*\?>', ''
-    Register-ScheduledTask -TaskName $TaskName -Xml $xml -Force | Out-Null
+    $xml = $xml -replace '^\s*<\?xml[^>]*\?>', ''
+    # 排程指令不會沿用上面的 $ErrorActionPreference，要自己指定 -ErrorAction Stop 才會在失敗時中止
+    Register-ScheduledTask -TaskName $TaskName -Xml $xml -Force -ErrorAction Stop | Out-Null
 
     Write-Host "[4/4] 執行排程 $TaskName" -ForegroundColor Cyan
-    Start-ScheduledTask -TaskName $TaskName
+    Start-ScheduledTask -TaskName $TaskName -ErrorAction Stop
 
     Write-Host '全部完成，排程已啟動。' -ForegroundColor Green
 }
