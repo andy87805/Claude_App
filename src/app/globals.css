@@ -20,7 +20,6 @@
   --lav-soft: #f3f1fd;
   --lav-ink: #3f348c;
   --mint: #b9ecd2;
-  --rose: #ffd9ec;
   --sand: #fbdf9d;
   --cream: #ffe9b8;
   --blue: #8fd0ff;
@@ -64,7 +63,6 @@
   --lav-soft: #232740;
   --lav-ink: #d0c9ff;
   --mint: #1b4a37;
-  --rose: #52293f;
   --sand: #524013;
   --cream: #4a3b16;
   --blue: #1d4666;
@@ -101,7 +99,6 @@
 [data-theme='dark'] .stays { --card: #4a437c; --dark: #6a63a8; }
 [data-theme='dark'] :is(.purse, .settle, .amount) { --card: #28644c; --mut: #dbe5e0; }
 [data-theme='dark'] :is(.wish, .tile.pink) { --card: #7a3b57; }
-[data-theme='dark'] .photos { --card: #6c3a55; }
 [data-theme='dark'] :is(.tile.yellow, .weather, .paste, .luggage, .passport) { --card: #6d561f; }
 [data-theme='dark'] .card.open { --card: #94471f; --mut: #f3cdb8; }
 [data-theme='dark'] .sheet { --card: #2b3246; --mut: #c6cddc; }
@@ -224,6 +221,8 @@ button.who { width: 100%; height: 100%; }
 .land .marks > svg { width: 27vw; max-width: 130px; }
 .head > .marks { margin: -4px 0 -15px; }
 .head > .marks > svg { width: 78px; }
+/* 右邊讓給趴在看板上的貓 */
+.whole > .head > .marks { margin-top: 4px; padding-right: 108px; }
 .list-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .list-head p { color: var(--mut); font-size: 15px; }
 .list-head .btn { flex: none; min-height: 44px; padding: 4px 14px; border-radius: 22px; font-size: 15px; }
@@ -472,10 +471,11 @@ fieldset.who-grid { margin: 0; padding: 0; border: 0; }
 }
 
 /* 共用相簿。限定下一層，才不會影響打開的那一頁 */
-.photos { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 10px; background: var(--rose); }
+.photos { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 10px; background: var(--card); }
 .photos > div p { font-size: 14px; line-height: 1.35; color: var(--mut); }
 .photos > .row { flex-wrap: nowrap; gap: 6px; }
 .photos > .row > * { flex: none; }
+.photos > .row > button { background: var(--tile); }
 /* 有三顆按鈕時放到下一排 */
 .photos > .row:has(.up) { grid-column: 1 / -1; }
 .photos > .row:has(.up) > a { flex: 1; padding-inline: 8px; }
@@ -984,10 +984,12 @@ fieldset.who-grid { margin: 0; padding: 0; border: 0; }
 }
 
 /* 翻牌看板。--n 是格數，字的大小跟著變 */
-.board { container-type: inline-size; padding: 13px; background: var(--dark); color: #fff; }
+.board { position: relative; container-type: inline-size; padding: 13px; background: var(--dark); color: #fff; }
 .big, .small { display: flex; gap: 1cqw; }
 .big { --w: calc(100cqw / var(--n)); }
 .small { --w: calc(100cqw / var(--n)); margin-top: 9px; color: var(--ye); }
+/* 圖片裡，手扶著的那條線在 84.5% 的地方，對齊看板上緣 */
+.perch { position: absolute; z-index: 1; right: 12px; top: 0; width: 96px; height: auto; translate: 0 -84.5%; pointer-events: none; }
 .cell { --h: calc(var(--w) * 1.08); position: relative; flex: 1; height: var(--h); font-weight: 900; font-size: calc(var(--w) * .68); }
 .small .cell { font-size: calc(var(--w) * .62); }
 .cell b { position: absolute; left: 0; right: 0; height: calc(50% - .5px); overflow: hidden; text-align: center; white-space: nowrap; background: #2e323d; backface-visibility: hidden; }

@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
-import { addStops, card, expect, expectNoSideScroll, inviteLink, joinAs, makeTrip, openChanges, taiwan, test, toDays, visit, openMore } from './helpers'
+import { addStops, card, expect, expectNoSideScroll, inviteLink, joinAs, makeTrip, openChanges, taiwan, test, toDays, visit, openMore, settled } from './helpers'
 
 const list = (p: Page) => p.getByRole('region', { name: '想去清單' })
 const wish = (p: Page, name: string) => list(p).getByRole('listitem', { name, exact: true })
@@ -257,4 +257,32 @@ test('朋友也有齒輪；還沒登入的人沒有', async ({ phone }) => {
   await b.goto('/')
   await b.getByRole('link', { name: '設定', exact: true }).click()
   await expect(b.getByRole('button', { name: '下載「台南行」的備份' })).toBeEnabled()
+})
+
+for (const width of [320, 390, 1280]) test(`貓趴在總覽的看板右上角，不擋到代表物和大頭貼（${width}）`, async ({ phone }) => {
+  const a = await phone({ width })
+  await makeTrip(a, { whole: true, others: ['乙', '丙', '丁', '戊', '己', '庚', '辛'] })
+  await settled(a)
+  const box = (el: Locator) => el.evaluate((e) => { const { left, right, top, bottom } = e.getBoundingClientRect(); return { left, right, top, bottom } })
+  const [cat, board] = [await box(a.locator('.board > .perch')), await box(a.locator('.board'))]
+  expect(cat.top).toBeLessThan(board.top - 50)
+  expect(cat.bottom).toBeGreaterThan(board.top + 8)
+  expect(cat.left).toBeGreaterThan((board.left + board.right) / 2)
+  expect(cat.right).toBeLessThan(board.right)
+  for (const one of await a.locator('.head .marks > svg:visible, .head .crew li').all()) {
+    const it = await box(one)
+    expect(it.right <= cat.left || it.bottom <= cat.top, JSON.stringify([it, cat])).toBe(true)
+  }
+  await expectNoSideScroll(a)
+  // 每一天已經有開車的貓，那一頁就不再放一隻
+  await a.getByRole('button', { name: /第 1 天/ }).first().click()
+  await expect(a.locator('.perch')).toHaveCount(0)
+})
+
+test('日本的粉紅背景上，共用相簿看得出是一塊', async ({ phone }) => {
+  const a = await phone()
+  await makeTrip(a, { whole: true, where: '日本' })
+  const color = (css: string) => a.locator(css).first().evaluate((e) => getComputedStyle(e).backgroundColor.match(/\d+/g)!.slice(0, 3).map(Number))
+  const [tile, sky] = [await color('.photos'), await color('.world')]
+  expect(tile.reduce((sum, v, i) => sum + Math.abs(v - sky[i]!), 0)).toBeGreaterThan(40)
 })

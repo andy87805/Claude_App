@@ -7,16 +7,19 @@ type Props = {
   message: string
   /** 念給螢幕閱讀器聽的完整說明 */
   spoken: string
+  /** 布偶貓趴在看板右上角 */
+  cat?: boolean
 }
 
 /** 車站的翻牌看板。字一格一格翻過去，翻到一半又換字時直接翻向最新的字 */
-export function FlipBoard({ title, message, spoken }: Props) {
+export function FlipBoard({ title, message, spoken, cat }: Props) {
   return (
     <section className="tile board">
       <div aria-hidden="true">
         <Line className="big" letters={cells(title, ...TITLE_CELLS)} />
         <Line className="small" letters={cells(message, NEWS_CELLS, NEWS_CELLS)} />
       </div>
+      {cat && <img className="perch" src="/cat/peek.webp" width={386} height={382} alt="" />}
       <p className="sr" role="status">{spoken}</p>
     </section>
   )

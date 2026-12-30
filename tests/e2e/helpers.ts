@@ -59,15 +59,15 @@ export async function goPack(page: Page) {
 }
 
 /** 新的家庭，用畫面登入並建立一趟 2027-02-10 開始、預設三天的旅程，最後停在第 1 天；whole 則停在「旅程」 */
-export async function makeTrip(page: Page, opts: { name?: string; me?: string; others?: string[]; start?: string; end?: string; whole?: boolean } = {}): Promise<Made> {
-  const { name = '測試旅程', whole = false, me = '甲', others = ['乙', '丙'], start = '2027-02-10', end = '2027-02-12' } = opts
+export async function makeTrip(page: Page, opts: { name?: string; me?: string; others?: string[]; start?: string; end?: string; where?: string; whole?: boolean } = {}): Promise<Made> {
+  const { name = '測試旅程', where = '台灣', whole = false, me = '甲', others = ['乙', '丙'], start = '2027-02-10', end = '2027-02-12' } = opts
   const password = makeFamily([me, ...others])
   await page.goto('/new')
   await signIn(page, password, me)
   await page.getByLabel('旅程名稱').fill(name)
   await page.getByLabel('開始日期').fill(start)
   await page.getByLabel('結束日期').fill(end)
-  await page.getByLabel('去哪裡').fill('台灣')
+  await page.getByLabel('去哪裡').fill(where)
   await page.getByRole('button', { name: '全選' }).click()
   await page.getByRole('button', { name: '建立旅程' }).click()
   await page.waitForURL(/\/trip\?id=/)
