@@ -1,5 +1,5 @@
 import { countryName, WIDE } from './countries'
-import { japanese } from './japanese'
+import { japanese, sameName } from './japanese'
 import type { Spot } from './places'
 import { COUNTRY, zoneAt } from './weather'
 import { countryZone } from './zones'
@@ -71,8 +71,8 @@ const nearby = (name: string, near: Pick<Spot, 'lat' | 'lon'>, half = NEARBY) =>
   ask({ q: plain(name), bounded: '1', viewbox: [near.lon - half, near.lat + half, near.lon + half, near.lat - half].map((n) => n.toFixed(2)).join() })
 const anywhere = (name: string, tz: string) => ask({ q: plain(name), ...(COUNTRY[tz] && { countrycodes: COUNTRY[tz].toLowerCase() }) })
 
-/** 比對名稱用：不管大小寫、空格和符號，「X park」等於「Xpark」，「滑雪場」等於「スキー場」 */
-export const norm = (text: string) => japanese(text.normalize('NFKC')).toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
+/** 比對名稱用：不管大小寫、空格和符號，「X park」等於「Xpark」，「滑雪場」等於「スキー場」，繁體等於簡體 */
+export const norm = (text: string) => sameName(text.normalize('NFKC')).toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
 const same = (h: Hit, name: string) => norm(h.name) === norm(plain(name))
 /** 其中一個包含另一個，例如「奇美」和「奇美博物館」。一個字不算 */
 const alike = (h: Hit, name: string) => {
@@ -125,6 +125,22 @@ export async function searchAround(name: string, tz: string, at: Pick<Spot, 'lat
   }
   return []
 }
+
+/** 用這裡的字找不到，值得翻成當地的名稱再找。台灣的地方不用翻；有數字的多半是地址 */
+export const needsLocal = (hits: Hit[], name: string, tz: string): boolean => tz !== 'Asia/Taipei' && !/\d/.test(name) && !hits.some((h) => alike(h, name))
+
+/** 用翻好的當地名稱找，一個一個試，有就停。by 是用哪個名稱找到的 */
+export async function searchLocal(names: string[], tz: string, near: Spot | null): Promise<{ hits: Hit[]; by: string }> {
+  for (const by of names) {
+    let hits = near ? await nearby(by, near) : []
+    if (!hits.length) hits = await anywhere(by, tz)
+    if (hits.length) return { hits: tidy(hits, by, near), by }
+  }
+  return { hits: [], by: '' }
+}
+
+/** 全部都在同一個地方，就是它 */
+export const onlyPlace = (hits: Hit[]): Hit | undefined => (hits.every((h) => distanceKm(h, hits[0]!) < 1) ? hits[0] : undefined)
 
 /** 名稱一模一樣，而且只有一個地方這樣叫，可以直接幫忙選好 */
 export const sureHit = (hits: Hit[], name: string): Hit | undefined => hits.find((h) => same(h, name) && unique(hits, h))

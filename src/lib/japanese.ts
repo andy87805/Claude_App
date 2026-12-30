@@ -1,3 +1,5 @@
+import { simplified } from './simplified'
+
 // 地圖上日本的地方多半只有日文名稱，用中文寫會找不到，例如「苗場滑雪場」其實是「苗場スキー場」
 
 /** 長的在前，才不會只換到一半 */
@@ -19,3 +21,11 @@ export function japanese(name: string): string {
   const words = WORDS.reduce((s, [from, to]) => s.replace(from, to), name)
   return [...words].map((c) => CHARS.get(c) ?? c).join('')
 }
+
+const SAME = new Map([...CHARS].map(([own, local]) => [local, simplified(own)]))
+/** 日文漢字和繁體都換成簡體，再比對 */
+const plainHan = (text: string) => [...simplified(text)].map((c) => SAME.get(c) ?? c).join('')
+const PLAIN_WORDS = WORDS.map(([from, to]) => [new RegExp(plainHan(from.source), 'g'), plainHan(to)] as const)
+
+/** 只拿來比對：繁體、簡體、日文寫的同一個名稱，結果都一樣 */
+export const sameName = (name: string): string => PLAIN_WORDS.reduce((s, [from, to]) => s.replace(from, to), plainHan(name))

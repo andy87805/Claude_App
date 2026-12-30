@@ -432,3 +432,28 @@ test('日本的地方用中文寫也自動找到、直接選好；同名的有�
   await expect(many.getByRole('status')).toContainText('點一個')
   await expect(many.getByRole('button', { name: '加入行程' })).toBeDisabled()
 })
+
+test('別的國家用中文找不到，翻成當地名稱再找；翻不出來就照舊', async ({ phone }) => {
+  const a = await phone({ width: 320 })
+  await a.context().route(/nominatim/, (r) => {
+    const q = new URL(r.request().url()).searchParams.get('q')!
+    return r.fulfill({ json: q === '갑타워' ? [{ name: 'N甲塔', lat: '37.551', lon: '126.988', importance: 0.3, display_name: 'N甲塔, 某區, 首爾, 韓國' }] : [], headers: { 'access-control-allow-origin': '*' } })
+  })
+  const sent: object[] = []
+  await a.route('**/api/local-name', (r) => {
+    sent.push(r.request().postDataJSON())
+    return r.fulfill({ json: { names: sent.length === 1 ? ['갑타워', 'Gap Tower'] : [] } })
+  })
+  const { tripUrl } = await makeTrip(a, { where: '韓國' })
+  const box = await askPlace(a, '甲塔樓')
+  await expect(box.getByRole('button', { pressed: true })).toContainText('N甲塔', { timeout: 20_000 })
+  await expect(box.getByRole('status')).toContainText('用當地名稱「갑타워」找到的')
+  await expectNoSideScroll(a)
+  expect(sent).toEqual([{ tripId: new URL(tripUrl).searchParams.get('id'), name: '甲塔樓' }])
+  await box.getByRole('button', { name: '加入行程' }).click()
+  await expect(pins(a)).toHaveCount(1)
+
+  const none = await askPlace(a, '乙塔樓')
+  await expect(none.getByRole('status')).toContainText('找不到', { timeout: 20_000 })
+  expect(sent).toHaveLength(2)
+})

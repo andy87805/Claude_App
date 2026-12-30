@@ -161,6 +161,21 @@ export async function askMapsLink(tripId: string, link: string): Promise<PlaceAn
   }
 }
 
+/** 地點在當地叫什麼。問不到就是空的 */
+export async function askLocalNames(tripId: string, name: string): Promise<string[]> {
+  try {
+    const { data } = await supabase().auth.getSession()
+    const res = await fetch('/api/local-name', {
+      method: 'POST', signal: AbortSignal.timeout(25_000),
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${data.session?.access_token}` },
+      body: JSON.stringify({ tripId, name }),
+    })
+    return ((await res.json()) as { names: string[] }).names ?? []
+  } catch {
+    return []
+  }
+}
+
 /** 請我們的伺服器去讀貼上的網頁，找裡面的照片 */
 export async function askPage(tripId: string, url: string): Promise<PageAnswer> {
   try {

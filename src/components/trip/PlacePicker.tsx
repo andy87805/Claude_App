@@ -2,8 +2,8 @@ import 'leaflet/dist/leaflet.css'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { Sheet } from '@/components/Sheet'
 import { Sticker } from '@/components/Sticker'
-import { askMapsLink, placeStop } from '@/lib/api'
-import { distanceKm, type Hit, norm, searchAround, searchPlaces, sureHit, unique } from '@/lib/geo'
+import { askLocalNames, askMapsLink, placeStop } from '@/lib/api'
+import { distanceKm, type Hit, needsLocal, norm, onlyPlace, plain, searchAround, searchLocal, searchPlaces, sureHit, unique } from '@/lib/geo'
 import type { MapsPlace } from '@/lib/mapsLink'
 import type { Spot } from '@/lib/places'
 import { errorText } from '@/lib/text'
@@ -67,6 +67,8 @@ export function PlacePicker({ title, name, link = null, sticker, start, near, wi
   const moved = useRef(false)
   /** 地圖停在連結給的大概位置，還沒對準 */
   const [rough, setRough] = useState(false)
+  /** 翻成當地的名稱才找到的，是哪個名稱；asking 是正在翻 */
+  const [local, setLocal] = useState('')
   const now = useRef(chosen)
   now.current = chosen
   const first = useRef(start ? { ...start, zoom: 16 } : near && { ...near, zoom: 12 })
@@ -107,6 +109,7 @@ export function PlacePicker({ title, name, link = null, sticker, start, near, wi
     setAimed(false)
     setSource(null)
     setRough(false)
+    setLocal('')
     moved.current = false
     return ++turn.current
   }
@@ -150,10 +153,24 @@ export function PlacePicker({ title, name, link = null, sticker, start, near, wi
   async function search(q: string) {
     const mine = reset()
     try {
-      const list = await searchPlaces(q, view.trip.tz, wide ? null : near, (part) => mine === turn.current && setHits(part))
+      let list = await searchPlaces(q, view.trip.tz, wide ? null : near, (part) => mine === turn.current && setHits(part))
       if (mine !== turn.current) return
+      let sure = sureHit(list, q)
+      if (needsLocal(list, q, view.trip.tz) && view.family) {
+        setHits(list)
+        setLocal('asking')
+        const names = await askLocalNames(view.trip.id, plain(q))
+        const found = await searchLocal(names, view.trip.tz, wide ? null : near).catch(() => ({ hits: [], by: '' }))
+        if (mine !== turn.current) return
+        // 等的時候已經自己選了，就不要換掉
+        const free = !now.current && !moved.current
+        setLocal(free ? found.by : '')
+        if (free && found.hits.length) {
+          list = found.hits
+          sure = onlyPlace(list)
+        }
+      }
       setHits(list)
-      const sure = sureHit(list, q)
       if (sure && !now.current && !moved.current) choose(sure)
       if (list.length === 0) setMiss('找不到。換個寫法、貼 Google 地圖連結，或直接拖動地圖對準位置。')
     } catch {
@@ -190,7 +207,7 @@ export function PlacePicker({ title, name, link = null, sticker, start, near, wi
     setBusy(false)
   }
 
-  const picked = chosen ? '地圖上的位置對嗎？不對就選別的，或拖動地圖。' : aimed && '圖釘尖端就是要存的位置。'
+  const picked = chosen && local ? `用當地名稱「${local}」找到的，看一下對不對。不對就拖動地圖。` : chosen ? '地圖上的位置對嗎？不對就選別的，或拖動地圖。' : aimed && '圖釘尖端就是要存的位置。'
   const guess = rough && !searching && `這是連結給的大概位置，可能差幾公里。${hits.length ? '從上面選一個，或' : '請'}拖動地圖，讓圖釘對準。`
   const alert = problem || guess || (!picked && miss)
   return (
@@ -219,7 +236,7 @@ export function PlacePicker({ title, name, link = null, sticker, start, near, wi
         </ul>
       )}
       <p role="status" className={alert ? 'note warn' : 'note'}>
-        {alert || (rough ? '正在附近找…' : picked) || (searching ? '正在找…' : '點一個，看看在地圖上對不對。')}
+        {alert || (rough ? '正在附近找…' : picked) || (searching ? (local === 'asking' ? '用當地的名稱再找找看…' : '正在找…') : local ? `用當地名稱「${local}」找到這些，點一個看看對不對。` : '點一個，看看在地圖上對不對。')}
       </p>
       <div className="map-box aim">
         <div className="map" ref={box} role="group" aria-label="地圖，拖動讓圖釘對準位置" />

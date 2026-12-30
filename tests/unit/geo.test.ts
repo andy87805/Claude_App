@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
-import { distanceKm, findZone, parseHits, searchAround, searchPlaces, sureHit, unique } from '@/lib/geo'
+import { distanceKm, findZone, needsLocal, norm, onlyPlace, parseHits, searchAround, searchLocal, searchPlaces, sureHit, unique } from '@/lib/geo'
 import { japanese } from '@/lib/japanese'
 
 const TAINAN = { name: '台南', lat: 22.99, lon: 120.21 }
@@ -126,4 +126,35 @@ test('日本的地方用中文寫也找得到：先換成日文寫法再查；�
 test('常見的中文寫法換成日文', () => {
   const pairs = { 上越國際滑雪場: '上越国際スキー場', 輕井澤王子大飯店滑雪場: '軽井沢プリンスホテルスキー場', 輕井澤車站: '軽井沢駅', 上野站: '上野駅', 白絲瀑布: '白糸の滝', 羽田機場: '羽田空港', 伊香保溫泉: '伊香保温泉', 藏王纜車: '蔵王ロープウェイ', 東京晴空塔: '東京スカイツリー', 浅草寺: '浅草寺' }
   for (const [from, to] of Object.entries(pairs)) expect(japanese(from)).toBe(to)
+})
+
+test('地圖上寫簡體也算同一個名稱，可以直接選好', async () => {
+  const [park, ski] = parseHits([row('鱼尾狮公园', 1.2868, 103.8545), row('龙平滑雪场', 37.64, 128.68)])
+  expect(sureHit([park!], '魚尾獅公園')).toBe(park)
+  expect(sureHit([ski!], '龍平滑雪場')).toBe(ski)
+  // 日文、簡體、繁體寫的都一樣
+  expect(new Set(['輕井澤車站', '軽井沢駅', '轻井泽车站'].map(norm)).size).toBe(1)
+  expect(new Set(['白絲瀑布', '白糸の滝', '白丝瀑布'].map(norm)).size).toBe(1)
+})
+
+test('找到的裡面有沒有像的：沒有才需要翻譯；地址和台灣的地方不用', () => {
+  const [wrong, right] = parseHits([row('Ba. Nà Vạc', 20.75, 103.7), row('南山塔纜車', 37.55, 126.98)])
+  expect(needsLocal([], '南山塔', 'Asia/Seoul')).toBe(true)
+  expect(needsLocal([wrong!], '巴拿山', 'Asia/Ho_Chi_Minh')).toBe(true)
+  expect(needsLocal([right!], '南山塔', 'Asia/Seoul')).toBe(false)
+  expect(needsLocal([], '某某小店', 'Asia/Taipei')).toBe(false)
+  expect(needsLocal([], '中央路105號', 'Asia/Seoul')).toBe(false)
+})
+
+test('用當地名稱找：先找附近，再找整個國家，一有就停；只有一個地方才直接選', async () => {
+  const tower = row('N首爾塔', 37.551, 126.988, 0.4, '龍山區, 首爾, 韓國')
+  answers = [[], [], [tower, row('首爾塔展望台', 37.552, 126.988)]]
+  const got = await searchLocal(['남산타워', 'N Seoul Tower'], 'Asia/Seoul', { name: '', lat: 37.5, lon: 127 })
+  expect(queries()).toEqual(['남산타워', '남산타워', 'N Seoul Tower'])
+  expect(got.hits.map((h) => h.name)).toContain('N首爾塔')
+  expect(got).toMatchObject({ by: 'N Seoul Tower' })
+  expect(onlyPlace(got.hits)?.name).toBe('N首爾塔')
+  expect(onlyPlace([...got.hits, ...parseHits([row('N首爾塔', 35, 129)])])).toBeUndefined()
+  answers = []
+  expect(await searchLocal(['없음'], 'Asia/Seoul', null)).toEqual({ hits: [], by: '' })
 })
