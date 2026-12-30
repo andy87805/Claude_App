@@ -3,6 +3,7 @@ import { addStops, card, doubleTap, expect, expectNoSideScroll, joinAs, makeTrip
 
 const hero = (p: Page) => p.locator('.hero')
 const passport = (p: Page) => p.getByRole('region', { name: '蓋章護照' })
+const fold = (p: Page) => passport(p).getByRole('button', { name: /^蓋章護照/ })
 const stamp = (p: Page) => hero(p).getByRole('button', { name: '到了，蓋章' })
 
 /** 昨天到明天的旅程，今天有兩站 */
@@ -19,7 +20,11 @@ for (const calm of [false, true]) {
   test(`到了就蓋章，貓往下一站走，全家都看得到${calm ? '（減少動態效果）' : ''}`, async ({ phone }) => {
     const [a, b] = await onTheRoad(phone, { calm })
     await expect(hero(a).getByTestId('next')).toHaveText('安平古堡')
+    // 平常收起來，還是看得到蓋了幾個
+    await expect(fold(a)).toHaveAttribute('aria-expanded', 'false')
     await expect(passport(a)).toContainText('0 / 2')
+    await expect(passport(a).getByRole('button')).toHaveCount(1)
+    await fold(a).click()
     await stamp(b).click()
     await expect(hero(b).getByTestId('next')).toHaveText('赤崁樓')
     await expect(hero(b)).toContainText('開車 30 分')
@@ -32,6 +37,8 @@ for (const calm of [false, true]) {
     await expect(stamp(a)).toHaveCount(0)
     await expect(passport(b)).toContainText('2 / 2')
     await expect(a.locator('.fly')).toHaveCount(0)
+    await fold(a).click()
+    await expect(passport(a).getByRole('button')).toHaveCount(1)
   })
 }
 
@@ -54,6 +61,8 @@ test('蓋錯了可以取消；還沒到的日子不能蓋', async ({ phone }) =>
   await expect(card(a, '花園夜市').getByRole('button', { name: /蓋章/ })).toHaveCount(0)
 
   // 從護照點一站，會換到那天並打開
+  await fold(a).click()
+  await expectNoSideScroll(a)
   await passport(a).getByRole('button', { name: /赤崁樓/ }).click()
   await expect(a.getByRole('button', { name: /^第 2 天/ })).toHaveAttribute('aria-current', 'date')
   await expect(card(a, '赤崁樓').getByRole('button', { name: /詳細/ })).toHaveAttribute('aria-expanded', 'true')

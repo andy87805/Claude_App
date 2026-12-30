@@ -64,7 +64,8 @@ test('住宿只填一次，入住到退房每天都有；家人看得到，改�
   await b.getByRole('button', { name: /復原/ }).first().click()
   await expect(card(a, '上野飯店')).toBeVisible()
   // 住宿不是一站
-  await expect(a.getByRole('button', { name: /蓋章/ })).toHaveCount(0)
+  await expect(a.getByRole('button', { name: '到了，蓋章' })).toHaveCount(0)
+  await expect(a.getByRole('region', { name: '蓋章護照' })).toContainText('0 / 0')
   expect(await order(a)).toEqual([])
 })
 

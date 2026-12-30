@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef } from 'react'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { Sticker } from '@/components/Sticker'
 import { play, SPRING } from '@/lib/motion'
 import { isPlace } from '@/lib/kinds'
@@ -6,32 +6,35 @@ import { dayStops } from '@/lib/ops'
 import { dayLabel } from '@/lib/text'
 import type { Stop } from '@/lib/types'
 import { useTripContext } from './context'
+import { FoldHead } from './FoldHead'
 
 /** 等印好的圖飛到，墨水才出現 */
 export const INK_DELAY_MS = 800
 
-/** 全家共用的護照：整趟旅程的每一站一格，到了就蓋一個章 */
+/** 全家共用的護照：整趟旅程的每一站一格，到了就蓋一個章。平常收起來 */
 export function PassportTile({ onPick }: { onPick(stop: Stop): void }) {
   const { view } = useTripContext()
-  const title = useId()
+  const [open, setOpen] = useState(false)
+  const panel = useId()
   const days = view.days.map((day, i) => ({ day, label: dayLabel(day.date, i), stops: dayStops(view, day.id).filter(isPlace) })).filter((d) => d.stops.length > 0)
   const all = days.flatMap((d) => d.stops)
 
   return (
-    <section className="tile passport" aria-labelledby={title}>
-      <header className="tile-head">
-        <h2 id={title}>蓋章護照</h2>
-        <span className="pill">{all.filter((s) => s.stamped).length} / {all.length}</span>
-      </header>
-      {all.length === 0 && <p>加了地點以後，每到一站就能蓋一個章。</p>}
-      {days.map(({ day, label, stops }) => (
-        <div key={day.id}>
-          <h3>{label}</h3>
-          <ol>
-            {stops.map((s, i) => <li key={s.id}><Slot stop={s} tilt={((i * 7) % 5) * 6 - 12} onPick={() => onPick(s)} /></li>)}
-          </ol>
+    <section className={open ? 'tile folds passport open' : 'tile folds passport'} aria-label="蓋章護照">
+      <FoldHead title="蓋章護照" open={open} panel={panel} onToggle={setOpen} extra={<span className="pill">{all.filter((s) => s.stamped).length} / {all.length}</span>} />
+      {open && (
+        <div className="stack" id={panel}>
+          {all.length === 0 && <p>加了地點以後，每到一站就能蓋一個章。</p>}
+          {days.map(({ day, label, stops }) => (
+            <div key={day.id}>
+              <h3>{label}</h3>
+              <ol>
+                {stops.map((s, i) => <li key={s.id}><Slot stop={s} tilt={((i * 7) % 5) * 6 - 12} onPick={() => onPick(s)} /></li>)}
+              </ol>
+            </div>
+          ))}
         </div>
-      ))}
+      )}
     </section>
   )
 }
