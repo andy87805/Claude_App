@@ -185,12 +185,13 @@ const nextList = ctx => {
   return none || !see.next.length ? VStack({ spacing: 8, ...FULL }, Icon("calendar", { font: 34, style: "duotone", color: gray, fill: PILL }), t(none || "還沒讀取", 15, "regular", { color: gray }))
     : List({ id: "next", spacing: 0 }, Header({ height: 32 }, t("接下來", 15, "semibold", LEFT)), see.next.map(e => row(e, see, 49, ctx.width - 394)));
 };
-/** 最下面的「下一個」，跟 App 一樣 */
-const nextPill = (ctx, w) => {
-  const see = lookAt(ctx), e = see.next[0], p = e && partsOf(e.start), on = e && (e.start < see.today || (e.start === see.today && (!e.time || e.time <= see.clock)));
-  const when = e && (on ? "進行中" : "下一個・" + (e.start === see.today ? "" : p.month + "月" + p.n + "日 週" + NAMES[p.weekday] + " ") + (e.time ? e.time + (e.until ? "–" + e.until : "") : "全天"));
-  return Link(SITE, VStack({ align: "leading", spacing: 2, width: w, height: 50, frameAlign: "leading", padding: { horizontal: 20 }, background: PILL, clip: "capsule" },
-    t(when || "接下來兩個月", 12, "regular", { color: gray }), t(e ? fitted(e.title, w - 44, 1, 15).text : ctx.state.at ? "沒有行程" : "還沒讀取", 15, "regular", { privacy: true })));
+/** 特大尺寸最下面的「接下來」：一行一個，最近的五個。行程少就矮一點，把位子留給月曆 */
+const ROW = 32, rowsOf = ctx => Math.max(2, Math.min(5, lookAt(ctx).next.length));
+const line = (e, see, w) => { const tall = fitted(e.title, w - 125, 2, 13).lines > 1; return Link(SITE, HStack({ spacing: 8, height: ROW, ...LEFT }, Capsule({ fill: see.tone(e).mark, width: 4, height: tall ? 28 : 20 }), t(e.title, 13, "semibold", { privacy: true, lineGap: 0, lineLimit: tall ? 2 : 1, textAlign: "leading", ...LEFT }), t(sayWhen(e, see), 13, "regular", { color: gray, fixedSize: true }))); };
+const soon = (ctx, w) => {
+  const see = lookAt(ctx), none = missing(ctx, see.next.length, "接下來沒有行程");
+  return none || !see.next.length ? Link(SITE, HStack({ spacing: 8, ...FULL }, Icon("calendar", { font: 20, color: gray }), t(none || "還沒讀取", 15, "regular", { color: gray })))
+    : List({ id: "next", spacing: 0 }, Header({ height: 22 }, t("接下來", 15, "semibold", LEFT)), see.next.slice(0, 5).map(e => line(e, see, w)));
 };
 // 翻到別的月或週，十分鐘後自己回到現在
 const pageOf = ctx => { const { page } = ctx.state; return page && page.family === ctx.family && page.until > ctx.now ? page.n : 0; };
@@ -254,7 +255,7 @@ widget = {
     const shows = s.events.some(e => e.start <= last && e.end >= first), none = missing(ctx, shows, medium ? "這個禮拜沒有行程" : "沒有行程"), see = lookAt(ctx), coming = see.next.find(e => e.start > last);
     const words = inWords(ctx), month = n && !oneWeek ? formatOf("en-US", { timeZone: "UTC", month: "short" }).format(new Date(weeks[0][6].day * DAY)) : "", under = [month, medium ? "" : none].filter(Boolean).join(" ");
     const note = under ? t(under, 11, "regular", { color: gray }) : s.byTap ? null : age(ctx, { font: 11, maxWidth: "infinity", textAlign: "center" });
-    const seg = medium ? (words ? 72 : 32) : words ? 144 : 104, nav = w - seg - 8, body = y + 32 + (wide ? 4 : medium ? 6 : 8), h = (full ? H - 74 : H - (medium ? 8 : 10)) - body;
+    const seg = medium ? (words ? 72 : 32) : words ? 144 : 104, nav = w - seg - 8, body = y + 32 + (wide ? 4 : medium ? 6 : 8), foot = 22 + rowsOf(ctx) * ROW, h = (full ? H - foot - 24 : H - (medium ? 8 : 10)) - body;
     const face = (name, on) => t(name, 15, "semibold", { width: 32, height: 32, color: on ? ground : gray, ...(on ? { background: ink, clip: "circle" } : {}) });
     return ZStack({ ...root, fullBleed: true, padding: 0, align: "topLeading", frameAlign: "topLeading" },
       HStack({ spacing: 0, width: nav, height: 32, background: PILL, clip: "capsule", offset: { x, y } }, flip(-1, holds(ctx, n - 1)),
@@ -262,7 +263,7 @@ widget = {
       HStack({ spacing: medium ? 0 : 4, width: seg, height: 32, background: PILL, clip: "capsule", offset: { x: x + nav + 8, y } }, medium ? null : Button({ action: "view", label: oneWeek ? "看一個月" : "看一個禮拜" }, HStack({ spacing: 4, width: 68, height: 32 }, face("月", !oneWeek), face("週", oneWeek))), reload(ctx, { frameAlign: "center", color: ink })),
       box(x, body, w, h, Link(SITE, box(0, 0, w, h, oneWeek && !medium ? agenda(ctx, weeks[0], w, h) : grid(ctx, weeks, w, h)))),
       medium && none ? VStack({ spacing: 6, width: w, height: 54, offset: { x, y: 92 } }, t(none, 15, "regular", { color: gray }), coming ? t("下一個：" + sayWhen(coming, see) + " " + coming.title, 13, "regular", { privacy: true, padding: { horizontal: 8 } }) : null) : null,
-      full ? box(x + 1, H - 64, w - 2, 50, nextPill(ctx, w - 2)) : null,
+      full ? box(20, H - foot - 16, ctx.width - 40, foot, soon(ctx, ctx.width - 40)) : null,
       wide ? box(W + 32, 16, ctx.width - W - 52, H - 32, nextList(ctx)) : null);
   },
   extraWide: ctx => widget.render(ctx),
