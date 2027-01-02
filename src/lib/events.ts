@@ -109,6 +109,9 @@ export function expand(events: CalEvent[], from: string, to: string): Occurrence
 const UNITS = /\p{Ps}*[\u2e80-\u{3ffff}][\p{Po}\p{Pe}]*|[^\u2e80-\u{3ffff}\s]+|\s+/gu
 const wide = (c: string) => (c > '\u{1f000}' ? 1.25 : c >= '\u2e80' ? 1 : /[A-Zmw@%&]/.test(c) ? 0.8 : /[fijlrt.,:;'!|()\s]/.test(c) ? 0.38 : 0.6)
 
+/** 一段字大約是幾個中文字寬 */
+export const ems = (text: string) => [...text].reduce((sum, c) => sum + wide(c), 0)
+
 /** 一段字在這個寬度下要排幾行。字寬是估的，寧可多算 */
 export function linesNeeded(text: string, width: number, size: number): number {
   let lines = 1
@@ -129,8 +132,8 @@ export function linesNeeded(text: string, width: number, size: number): number {
 
 export type Bar = { occ: Occurrence; col: number; span: number; lane: number; rows: number }
 
-/** 把一週的行程排成橫條：假日名稱最上面，再來是跨日的，放不下的算進每天的 more。want 是每個行程想佔幾行，有空位才給 */
-export function layoutWeek(occs: Occurrence[], week: string, maxLanes: number, want: (occ: Occurrence, span: number) => number = () => 1): { bars: Bar[]; more: number[] } {
+/** 把一週的行程排成橫條：假日名稱最上面，再來是跨日的，放不下的算進每天的 more。want 是每個行程可以有的高度，從最小的開始，有空位才給大一點的 */
+export function layoutWeek(occs: Occurrence[], week: string, maxLanes: number, sizes: (occ: Occurrence, span: number) => number[] = () => [1]): { bars: Bar[]; more: number[] } {
   const inWeek = occs
     .map((occ) => ({ occ, col: Math.max(0, diffDays(week, occ.start)), last: Math.min(6, diffDays(week, occ.end)) }))
     .filter((x) => x.col <= x.last)
@@ -152,17 +155,18 @@ export function layoutWeek(occs: Occurrence[], week: string, maxLanes: number, w
     })
     return { bars, more }
   }
-  const rows = list.map(() => 1)
-  const wanted = list.map((x) => Math.min(maxLanes, want(x.occ, x.span)))
+  const wanted = list.map((x) => sizes(x.occ, x.span).filter((size, i) => !i || size <= maxLanes))
+  const rows = wanted.map((w) => w.shift()!)
   let best = place(rows)
-  // 一次多給一行、輪流給；會擠掉別的行程就不給
-  while (rows.some((r, i) => r < wanted[i])) {
+  // 一次多給一級、輪流給；會擠掉別的行程就不給
+  while (wanted.some((w) => w.length)) {
     list.forEach((_, i) => {
-      if (rows[i] >= wanted[i]) return
-      rows[i]++
+      if (!wanted[i].length) return
+      const was = rows[i]
+      rows[i] = wanted[i].shift()!
       const next = place(rows)
       if (best.bars.every((b) => next.bars.some((n) => n.occ === b.occ))) best = next
-      else wanted[i] = --rows[i]
+      else { rows[i] = was; wanted[i] = [] }
     })
   }
   return best

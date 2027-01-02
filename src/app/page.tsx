@@ -1,5 +1,5 @@
 'use client'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { DayEvents, timeLabel, WeekView } from '@/components/DayList'
 import { EventForm, type Saved } from '@/components/EventForm'
 import { Ask } from '@/components/Ask'
@@ -10,13 +10,13 @@ import { Settings } from '@/components/Settings'
 import { Sheet } from '@/components/Sheet'
 import { SignIn } from '@/components/SignIn'
 import { paint, PrefsContext } from '@/components/prefs'
-import { Calendar } from '@/components/When'
+import { Arrow, Calendar } from '@/components/When'
 import { Toast } from '@/components/Toast'
 import { useDrag } from '@/components/useDrag'
 import { added, applyChange, single, undo, type Change } from '@/lib/changes'
 import { api, ApiError, explain, holidays as latestHolidays, push, savedEvents, savedPhoto, savedPrefs, waiting } from '@/lib/client'
 import { addDays, addMonths, dayOfMonth, diffDays, gridWeeks, nowInTaipei, WEEKDAYS, weekday, weekStart, type Moment } from '@/lib/dates'
-import { clashes, expand, linesNeeded, moveSeries, moveTo, nextUp, occurrenceOn, type CalEvent, type Occurrence } from '@/lib/events'
+import { clashes, ems, expand, linesNeeded, moveSeries, moveTo, nextUp, occurrenceOn, type CalEvent, type Occurrence } from '@/lib/events'
 import { HOLIDAYS } from '@/lib/holidays'
 import { DEFAULT, type Prefs } from '@/lib/prefs'
 
@@ -198,6 +198,8 @@ export default function Page() {
   const visible = (day: string) => (view === 'month' ? gridWeeks(cursor, first).includes(weekStart(day, first)) : weekStart(cursor, first) === weekStart(day, first))
   const unit = view === 'month' ? '個月' : '週'
 
+  const goTo = (day: string) => { setSlide(''); setCursor(day); back() }
+  const title = view === 'month' ? `${cursor.slice(0, 4)}年${Number(cursor.slice(5, 7))}月` : weekTitle(cursor, first)
   const far = toast?.day && !panel && !visible(toast.day) ? toast.day : null
   return (
     <PrefsContext value={prefs}>
@@ -207,12 +209,14 @@ export default function Page() {
           <svg viewBox="0 0 24 24" width="25" height="25" aria-hidden="true"><path fill="none" stroke="currentColor" strokeWidth="2" d="M3.5 6a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2v12.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" /><path fill="currentColor" d="M3.5 4.5h17V8h-17z" /><text x="12" y="17.4" textAnchor="middle" fontSize="8.5" fontWeight="700" fill="currentColor">{dayOfMonth(now.date)}</text></svg>
         </button>
         <div className="middle">
-        <button className="pill icon nav" aria-label={`上一${unit}`} onClick={() => move(-1)}><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" d="M15 5l-7 7 7 7" /></svg></button>
-        <div className="pill title">
-          <h1>{view === 'month' ? `${cursor.slice(0, 4)}年${Number(cursor.slice(5, 7))}月` : weekTitle(cursor, first)}</h1>
-          <button aria-label="跳到日期" onClick={() => open({ kind: 'jump' })} />
-        </div>
-        <button className="pill icon nav" aria-label={`下一${unit}`} onClick={() => move(1)}><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg></button>
+          <div className="pill title">
+            <button className="turn" aria-label={`上一${unit}`} onClick={() => move(-1)}><Arrow back /></button>
+            <div className="jump">
+              <h1 style={{ '--em': ems(title) } as CSSProperties}>{title}</h1>
+              <button aria-label={view === 'month' ? '換月份' : '跳到日期'} onClick={() => open({ kind: 'jump' })} />
+            </div>
+            <button className="turn" aria-label={`下一${unit}`} onClick={() => move(1)}><Arrow /></button>
+          </div>
         </div>
         <Seg label="顯示方式" items={[['month', '月'], ['week', '週']]} value={view} onPick={switchTo}>
           <button className="gear" aria-label="設定" onClick={() => open({ kind: 'settings' })}><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round" d={GEAR} /><circle cx="12" cy="12" r="3.1" fill="none" stroke="currentColor" strokeWidth="1.9" /></svg></button>
@@ -249,9 +253,9 @@ export default function Page() {
         </Sheet>
       )}
       {panel?.kind === 'jump' && (
-        <Sheet label="跳到日期" onClose={back}>
-          <header className="bar-top"><button onClick={back}>關閉</button><h2>跳到日期</h2><span /></header>
-          <Calendar events={shown} holidays={holidays} today={now.date} value={cursor} onPick={(day) => { setSlide(''); setCursor(day); back() }} />
+        <Sheet label={view === 'month' ? '換月份' : '跳到日期'} onClose={back}>
+          <header className="bar-top"><button onClick={back}>關閉</button><h2>{view === 'month' ? '換月份' : '跳到日期'}</h2><span /></header>
+          <Calendar events={shown} holidays={holidays} today={now.date} value={cursor} onPick={goTo} onMonth={view === 'month' ? goTo : undefined} />
         </Sheet>
       )}
       {panel?.kind === 'form' && <EventForm key={panel.occ?.event.id ?? 'new'} occ={panel.occ} events={events} holidays={holidays} day={panel.day} now={now} onClose={back} onChange={(c, done) => commit([c], done)} />}

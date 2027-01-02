@@ -14,17 +14,17 @@ const hhmm = (m: number) => `${two(Math.floor(m / 60) % 24)}:${two(m % 60)}`
 export const shortDay = (d: string, today: string) => `${d.slice(0, 4) === today.slice(0, 4) ? `${Number(d.slice(5, 7))}月${dayOfMonth(d)}日` : `${d.slice(0, 4)}/${Number(d.slice(5, 7))}/${dayOfMonth(d)}`} 週${WEEKDAYS[weekday(d)]}`
 const fullDay = (d: string) => `${Number(d.slice(0, 4))}年${Number(d.slice(5, 7))}月${dayOfMonth(d)}日 週${WEEKDAYS[weekday(d)]}`
 
-const Arrow = ({ back }: { back?: boolean }) => <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" d={back ? 'M15 5l-7 7 7 7' : 'M9 5l7 7-7 7'} /></svg>
+export const Arrow = ({ back }: { back?: boolean }) => <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" d={back ? 'M15 5l-7 7 7 7' : 'M9 5l7 7-7 7'} /></svg>
 
 export type Days = { events: CalEvent[]; holidays: Record<string, string>; today: string }
-type CalendarProps = Days & { value: string; onPick: (day: string) => void; min?: string; /** 從哪天到哪天塗上顏色 */ range?: [string, string]; color?: Color }
+type CalendarProps = Days & { value: string; onPick: (day: string) => void; min?: string; /** 從哪天到哪天塗上顏色 */ range?: [string, string]; color?: Color; /** 一打開就選月份，選了直接回報那個月的一號 */ onMonth?: (first: string) => void }
 
 /** 選日期的月曆。小圓點是那天已經有的行程；點上面的年月可以直接換月份 */
-export function Calendar({ value, onPick, min, range, color = 'gray', events, holidays, today }: CalendarProps) {
+export function Calendar({ value, onPick, min, range, color = 'gray', events, holidays, today, onMonth }: CalendarProps) {
   const { monday, categories } = usePrefs()
   const first = monday ? 1 : 0
   const [month, setMonth] = useState(() => addMonths(value, 0))
-  const [far, setFar] = useState(false)
+  const [far, setFar] = useState(!!onMonth)
   const [slide, setSlide] = useState('')
   const [was, setWas] = useState(value)
   if (was !== value) { // 在別的地方改了日期，跟著翻到那個月
@@ -50,7 +50,7 @@ export function Calendar({ value, onPick, min, range, color = 'gray', events, ho
         ? <div className="cal-months">
             {Array.from({ length: 12 }, (_, i) => {
               const m = `${month.slice(0, 4)}-${two(i + 1)}-01`
-              return <button type="button" key={m} aria-pressed={m.slice(0, 7) === value.slice(0, 7)} className={m.slice(0, 7) === today.slice(0, 7) ? 'now' : undefined} onClick={() => { setMonth(m); setFar(false) }}>{i + 1}月</button>
+              return <button type="button" key={m} aria-pressed={m.slice(0, 7) === value.slice(0, 7)} className={m.slice(0, 7) === today.slice(0, 7) ? 'now' : undefined} onClick={() => { if (onMonth) return onMonth(m); setMonth(m); setFar(false) }}>{i + 1}月</button>
             })}
           </div>
         : <div className={`cal-days ${slide}`} key={month}>

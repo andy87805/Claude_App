@@ -148,6 +148,9 @@ try {
     const wide = (await bars('台南旅行').boundingBox())!.width
     assert(wide > 160, `三天的行程要連成一條，現在寬 ${wide}`)
     await shot('月')
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await shot('月-平常-深色')
+    await page.emulateMedia({ colorScheme: 'light' })
   })
   await test('沒填名稱會提醒；結束比開始早就算隔天', async () => {
     await button('新增行程').click()
@@ -209,7 +212,7 @@ try {
     await page.setViewportSize(phone.viewport)
     await page.getByRole('switch').click()
     await unfold('結束日期')
-    await page.getByRole('button', { name: /換月份$/ }).click()
+    await page.getByRole('group', { name: '月曆' }).getByRole('button', { name: /換月份$/ }).click()
     await shot('選月份')
     await button('後一年').click()
     await button('3月').click()
@@ -230,7 +233,7 @@ try {
     await page.getByRole('dialog').getByRole('button', { name: /到 01:00\s*值夜班/ }).waitFor()
     await button('關閉').click()
     await button(new RegExp(`^${say(add(sunday, 15))} `)).click()
-    await page.getByRole('dialog').getByRole('button', { name: /23:00\s*–01:00\s*值夜班/ }).waitFor()
+    await page.getByRole('dialog').getByRole('button', { name: /23:00\s*–\s*01:00\s*值夜班/ }).waitFor()
     await button('關閉').click()
   })
   await test('打到一半碰到外面會先問，不會不見', async () => {
@@ -298,6 +301,9 @@ try {
     await button(new RegExp(`^${say(add(sunday, 10))} .*5 個行程`)).click()
     assert.deepEqual(await page.locator('.items.day .time').allTextContents(), ['08:00', '10:00', '14:00', '18:30', '21:00'])
     await shot('單日')
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await shot('單日-平常-深色')
+    await page.emulateMedia({ colorScheme: 'light' })
     await page.getByRole('dialog').getByRole('button', { name: /客戶會議/ }).click()
     await button('取消').click()
     await page.getByRole('dialog').getByRole('button', { name: /客戶會議/ }).click() // 取消後回到清單
@@ -310,6 +316,9 @@ try {
     await button('週').click()
     await page.getByRole('heading', { level: 1 }).getByText(`${say(sunday)}–`).waitFor()
     await shot('週')
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await shot('週-平常-深色')
+    await page.emulateMedia({ colorScheme: 'light' })
     const swipe = (x1: number, x2: number) => page.locator('main').evaluate((el, [a, b]) => {
       const fire = (type: string, x: number, key: string) => el.dispatchEvent(Object.assign(new Event(type, { bubbles: true }), { [key]: [{ clientX: x, clientY: 400 }], touches: type === 'touchstart' ? [{ clientX: x, clientY: 400 }] : [] }))
       fire('touchstart', a, 'changedTouches'); fire('touchend', b, 'changedTouches')
@@ -430,9 +439,10 @@ try {
     await button('回到今天').click()
   })
   await test('國定假日標在月曆上', async () => {
-    await button('跳到日期').click()
-    await shot('跳到日期')
-    await tapDay('2027-02-10')
+    await button('換月份').click()
+    await shot('換月份')
+    await button('2月').click() // 點一下月份就到
+    await page.getByRole('dialog').waitFor({ state: 'detached' })
     await page.getByRole('heading', { name: '2027年2月' }).waitFor()
     for (const name of ['除夕', '春節', '補假', '二二八']) await page.locator('.bar.holiday', { hasText: name }).first().waitFor()
     await button(/^2月28日 週日，二二八，沒有行程/).click()
@@ -450,7 +460,7 @@ try {
     assert.match(await siri('明天下午三點'), /沒有行程名稱/)
     await page.reload()
     await button(new RegExp(`^${say(add(today, 2))} `)).click()
-    await page.getByRole('dialog').getByRole('button', { name: /14:00\s*–16:00\s*技術分享/ }).waitFor()
+    await page.getByRole('dialog').getByRole('button', { name: /14:00\s*–\s*16:00\s*技術分享/ }).waitFor()
     await button('關閉').click()
   })
 
@@ -751,17 +761,30 @@ try {
     await page.waitForFunction(() => JSON.parse(localStorage.getItem('events') ?? '[]').some((e: { title: string }) => e.title === '離線新增'))
     assert.equal(await bars('離線新增').count(), 1)
   })
-  await test('名稱長的行程，有空位就排成好幾行', async () => {
+  await test('月曆上太長的名稱會縮短，週檢視是完整的', async () => {
     const long = ['和設計團隊討論新版首頁', '爸爸生日聚餐訂位', 'Dentist appointment']
     for (const [i, title] of long.entries()) await create(title, add(sunday, 16 + i), { from: '11:00' })
     await create('帶爸媽去宜蘭泡溫泉順便逛夜市', add(sunday, 19), { until: add(sunday, 20), kind: '生活' })
     await create('準備下一季的產品規劃簡報和預算表', add(today, 0), { from: '23:58', to: '23:59' })
     const cut = () => page.locator('.bar span').evaluateAll((all) => all.filter((e) => e.scrollHeight > e.clientHeight + 1 || e.getBoundingClientRect().right > e.parentElement!.getBoundingClientRect().right + 1).map((e) => e.textContent))
     const left = await cut()
-    for (const title of [...long, '帶爸媽去宜蘭泡溫泉順便逛夜市']) assert(!left.includes(title), `「${title}」沒有完整顯示`)
+    assert.deepEqual(left, [], '有名稱被切掉')
+    for (const title of ['討論新版首頁', '爸爸生日聚餐訂位', '產品規劃簡報']) await page.locator('.bar span').getByText(title, { exact: true }).first().waitFor()
     const bottom = await page.locator('.next span').evaluate((e) => [e.textContent, e.scrollHeight - e.clientHeight, e.scrollWidth - e.clientWidth])
     assert.deepEqual(bottom, ['準備下一季的產品規劃簡報和預算表', 0, 0])
     await shot('月-長名稱')
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await shot('月-長名稱-深色')
+    await button('週').click()
+    for (let i = 0; i < 2; i++) await button('下一週').click()
+    for (const title of [long[0], '帶爸媽去宜蘭泡溫泉順便逛夜市']) {
+      const name = page.locator('.item .name', { hasText: title }).first()
+      assert(await name.evaluate((e) => e.scrollHeight <= e.clientHeight + 1 && e.scrollWidth <= e.clientWidth + 1), `週檢視的「${title}」不完整`)
+    }
+    await shot('週-長名稱-深色')
+    await page.emulateMedia({ colorScheme: 'light' })
+    await button('月').click()
+    if (await button('回到今天').isEnabled()) await button('回到今天').click()
   })
   await test('行程很多的週，打開就看到今天；今天還沒開始的排前面', async () => {
     await page.evaluate(() => navigator.serviceWorker.getRegistrations().then((all) => Promise.all(all.map((r) => r.unregister()))))
@@ -785,6 +808,28 @@ try {
     const now = (await page.locator('.cell.today').boundingBox())!
     assert(now.y > 50 && now.y < 300, `今天那週在畫面外：${now.y}`)
     await page.setViewportSize({ width: 402, height: 874 })
+  })
+  await test('標題兩邊的箭頭可以換月份、換週，位置不會動', async () => {
+    const title = () => page.getByRole('heading', { level: 1 }).textContent()
+    const first = await title()
+    const where = () => page.locator('.turn').evaluateAll((all) => all.map((e) => Math.round(e.getBoundingClientRect().x)))
+    const before = await where()
+    for (let i = 0; i < 9; i++) await button('下一個月').click()
+    assert.notEqual(await title(), first)
+    assert.deepEqual(await where(), before)
+    for (let i = 0; i < 9; i++) await button('上一個月').click()
+    assert.equal(await title(), first)
+    await button('週').click()
+    for (const width of [320, 375, 402]) {
+      await page.setViewportSize({ width, height: 874 })
+      for (let i = 0; i < 5; i++) {
+        assert(await page.locator('.jump').evaluate((e) => e.querySelector('h1')!.getBoundingClientRect().width <= e.getBoundingClientRect().width + .5), `${width} 寬時「${await title()}」放不下`)
+        if (width > 320) await button('下一週').click()
+      }
+      await shot(`標題-${width}`)
+    }
+    await button('月').click()
+    await button('回到今天').click()
   })
   await test('電腦上有上下個月的按鈕', async () => {
     const desk = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'zh-TW', timezoneId: 'Asia/Taipei', storageState: await context.storageState() })

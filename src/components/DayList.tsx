@@ -19,7 +19,7 @@ export function DayEvents({ occs, day, now, links, onPick }: { occs: Occurrence[
     return (
       <Fragment key={`${o.event.id}${o.start}`}>
       <button className={`item tone${isPast(o, now) ? ' past' : ''}`} style={fill(o.event.category)} data-id={o.event.id} data-start={o.start} onClick={() => onPick(o)}>
-        <span className="time">{from}{to && <small>–{to}</small>}</span>
+        <span className="time">{from.startsWith('到 ') ? <><small>到 </small><b>{from.slice(2)}</b></> : <b>{from}</b>}{to && <small><span className="hide">–</span>{to}</small>}</span>
         <span className="name">{o.title}{o.event.note && <small>{o.event.note}</small>}</span>
       </button>
       {links && <NoteLinks note={o.event.note} />}

@@ -172,7 +172,7 @@ describe('名稱長的多佔幾行', () => {
   const week = '2027-01-10'
   const one = (id: string, day: string, title = id) => ev({ id, title, start_date: day, end_date: day })
   const want = (o: { event: CalEvent }) => o.event.title.length
-  const rows = (list: CalEvent[], max: number) => layoutWeek(expand(list, week, '2027-01-16'), week, max, want)
+  const rows = (list: CalEvent[], max: number) => layoutWeek(expand(list, week, '2027-01-16'), week, max, (o) => Array.from({ length: want(o) }, (_, i) => i + 1))
   test('有空位就給需要的行數，下面的行程往下移', () => {
     const { bars, more } = rows([one('a', '2027-01-12', '三個字'), one('b', '2027-01-12', '短')], 5)
     expect(bars.map((b) => [b.occ.event.id, b.lane, b.rows])).toEqual([['a', 0, 3], ['b', 3, 1]])
