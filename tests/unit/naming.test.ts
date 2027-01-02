@@ -6,9 +6,9 @@ import { needsName, readNames } from '@/lib/naming'
 const TITLE = '小朋友學校運動會與家長座談'
 const fits = (room: number) => (s: string) => ems(s) <= room
 
-test('規則不用硬截就放得下的，不問 AI', () => {
-  for (const t of ['看牙醫', '部門週會', '和小美吃飯', '客戶簡報（記得帶筆電和轉接頭）']) expect(needsName(t)).toBe(false)
-  for (const t of [TITLE, '台積電法說會線上直播']) expect(needsName(t)).toBe(true)
+test('小格子放不下的長名稱都問 AI，固定規則縮得好的也一樣', () => {
+  for (const t of ['看牙醫', '部門週會', 'Dentist']) expect(needsName(t)).toBe(false)
+  for (const t of [TITLE, '台積電法說會線上直播', '和小美吃飯', '客戶簡報（記得帶筆電和轉接頭）']) expect(needsName(t)).toBe(true)
 })
 test('先用 AI 的名稱，放不下再從 AI 的名稱往下縮', () => {
   const names = ['學校運動會', '運動會']

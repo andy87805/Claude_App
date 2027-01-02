@@ -1,4 +1,3 @@
-import { trim } from '@/lib/brief'
 import { ems } from '@/lib/events'
 import { rpc } from '@/lib/server'
 
@@ -7,7 +6,7 @@ export type Names = Record<string, string[]>
 
 const MODEL = '@cf/google/gemma-4-26b-a4b-it'
 const ROOMS = { medium: 8, short: 4 } // 月曆一格兩行、小工具一格一行，大約放得下幾個中文字
-const ONCE = 8 // 一次最多問幾個，剩下的下次再問
+const ONCE = 20 // 一次最多問幾個，剩下的下次再問
 const REST = 10 * 60_000 // 額度用完或連不上時，先停這麼久
 const RULES = `你替月曆的小格子縮短行程名稱，讓人一眼看出是什麼事。
 - medium：最多 8 個字；short：最多 4 個字。
@@ -24,8 +23,8 @@ const FORMAT = {
   json_schema: { name: 'names', schema: { type: 'object', properties: { medium: { type: 'string' }, short: { type: 'string' } }, required: ['medium', 'short'] } },
 }
 
-/** 固定規則要硬截才放得進小格子的，才問 AI */
-export const needsName = (title: string) => ems(trim(title, (s) => ems(s) <= ROOMS.short)) > ROOMS.short
+/** 小格子放不下的都問 AI */
+export const needsName = (title: string) => ems(title) > ROOMS.short
 
 /** 讀 AI 的回答，只留合格的：夠短，而且每個字原名裡都有，這樣不會亂編，也不會變成簡體字 */
 export function readNames(title: string, answer: string): string[] {
