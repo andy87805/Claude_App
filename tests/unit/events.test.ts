@@ -1,8 +1,8 @@
-import { expand, layoutWeek, linesNeeded, nextUp, type CalEvent } from '@/lib/events'
+import { dueReminders, expand, layoutWeek, linesNeeded, moveSeries, nextUp, repeatLabel, search, type CalEvent, type Draft } from '@/lib/events'
 
 const ev = (o: Partial<CalEvent>): CalEvent => ({
   id: 'a', title: '測試', start_date: '2027-01-04', end_date: '2027-01-04', start_time: null, end_time: null,
-  category: 'other', note: '', repeat: null, repeat_until: null, skips: [], ...o,
+  category: 'other', note: '', repeat: null, repeat_every: 1, repeat_days: null, repeat_until: null, remind: null, skips: [], ...o,
 })
 const days = (e: CalEvent, from: string, to: string) => expand([e], from, to).map((o) => o.start)
 
@@ -32,6 +32,116 @@ describe('重複', () => {
   test('同一天：全天在前，其餘照時間', () => {
     const o = expand([ev({ id: 'b', start_time: '15:00' }), ev({ id: 'c', start_time: '09:30' }), ev({ id: 'd' })], '2027-01-04', '2027-01-04')
     expect(o.map((x) => x.event.id)).toEqual(['d', 'c', 'b'])
+  })
+})
+
+describe('每週好幾天、每兩週', () => {
+  const mwf = ev({ repeat: 'week', repeat_days: [1, 3, 5] }) // 2027-01-04 是週一
+  test('每週一、三、五', () => {
+    expect(days(mwf, '2027-01-01', '2027-01-12')).toEqual(['2027-01-04', '2027-01-06', '2027-01-08', '2027-01-11'])
+  })
+  test('從範圍中間開始也對，第一天以前的不算', () => {
+    const late = ev({ start_date: '2027-01-06', end_date: '2027-01-06', repeat: 'week', repeat_days: [1, 3, 5] })
+    expect(days(late, '2027-01-03', '2027-01-11')).toEqual(['2027-01-06', '2027-01-08', '2027-01-11'])
+    expect(days(mwf, '2027-03-02', '2027-03-06')).toEqual(['2027-03-03', '2027-03-05'])
+  })
+  test('每兩週：中間那週沒有', () => {
+    const e = ev({ repeat: 'week', repeat_every: 2, repeat_days: [1, 3] })
+    expect(days(e, '2027-01-01', '2027-02-05')).toEqual(['2027-01-04', '2027-01-06', '2027-01-18', '2027-01-20', '2027-02-01', '2027-02-03'])
+    expect(days(e, '2027-01-12', '2027-01-16')).toEqual([])
+  })
+  test('到期日和刪掉的那次也算進去', () => {
+    expect(days({ ...mwf, repeat_until: '2027-01-11', skips: ['2027-01-06'] }, '2027-01-01', '2027-02-01')).toEqual(['2027-01-04', '2027-01-08', '2027-01-11'])
+  })
+  test('手機裡存的舊資料沒有新欄位，照原本的每週算', () => {
+    const { repeat_every: _e, repeat_days: _d, remind: _r, ...old } = ev({ repeat: 'week' })
+    expect(days(old as CalEvent, '2027-01-01', '2027-01-12')).toEqual(['2027-01-04', '2027-01-11'])
+  })
+  test('跨日的行程，從前一週延伸進來的也算', () => {
+    const trip = ev({ start_date: '2027-01-08', end_date: '2027-01-10', repeat: 'week', repeat_days: [5] })
+    expect(days(trip, '2027-01-17', '2027-01-18')).toEqual(['2027-01-15'])
+  })
+  test.each([
+    [{ repeat: 'day' }, '每天'], [{ repeat: 'week' }, '每週一'], [{ repeat: 'week', repeat_days: [1, 3, 5] }, '每週一、三、五'],
+    [{ repeat: 'week', repeat_every: 2, repeat_days: [3] }, '每兩週的週三'], [{ repeat: 'week', repeat_days: [0, 6] }, '每週六、日'],
+    [{ repeat: 'month' }, '每月4號'], [{ repeat: 'year' }, '每年1月4日'],
+  ] as [Partial<CalEvent>, string][])('說明 %o', (o, text) => expect(repeatLabel(ev(o))).toBe(text))
+})
+
+describe('改整個系列', () => {
+  const to = (e: CalEvent, o: Partial<Draft>): Draft => { const { id: _i, skips: _s, ...d } = e; return { ...d, ...o } }
+  const weekly = ev({ repeat: 'week', skips: ['2027-01-11'] })
+  test('沒換日期就不動第一天和刪掉的那幾次', () => {
+    expect(moveSeries(weekly, '2027-01-18', to(weekly, { title: '新', start_date: '2027-01-18', end_date: '2027-01-18' })))
+      .toMatchObject({ title: '新', start_date: '2027-01-04', end_date: '2027-01-04', skips: ['2027-01-11'] })
+  })
+  test('週一改週二，整個系列一起移', () => {
+    expect(moveSeries(weekly, '2027-01-18', to(weekly, { start_date: '2027-01-19', end_date: '2027-01-19', repeat_days: [2] })))
+      .toMatchObject({ start_date: '2027-01-05', skips: ['2027-01-12'] })
+  })
+  test('一三五裡的週三改週四，只移週三', () => {
+    const e = ev({ repeat: 'week', repeat_days: [1, 3, 5], skips: ['2027-01-06', '2027-01-08'] })
+    expect(moveSeries(e, '2027-01-13', to(e, { start_date: '2027-01-14', end_date: '2027-01-14', repeat_days: [1, 4, 5] })))
+      .toMatchObject({ start_date: '2027-01-04', skips: ['2027-01-07', '2027-01-08'] })
+  })
+  test('拿掉第一天那個星期幾，就從下一個符合的日子開始', () => {
+    const e = ev({ repeat: 'week', repeat_days: [1, 3] })
+    expect(moveSeries(e, '2027-01-04', to(e, { repeat_days: [3] }))).toMatchObject({ start_date: '2027-01-06', end_date: '2027-01-06' })
+  })
+  test('跨日的長度不變', () => {
+    const e = ev({ end_date: '2027-01-05', repeat: 'week' })
+    expect(moveSeries(e, '2027-01-11', to(e, { start_date: '2027-01-11', end_date: '2027-01-13' }))).toMatchObject({ start_date: '2027-01-04', end_date: '2027-01-06' })
+  })
+  test('改成不重複時，留下正在看的那一次', () => {
+    expect(moveSeries(weekly, '2027-01-18', to(weekly, { start_date: '2027-01-18', end_date: '2027-01-18', repeat: null, repeat_days: null })))
+      .toMatchObject({ start_date: '2027-01-18', skips: [] })
+  })
+})
+
+describe('提醒', () => {
+  const due = (e: Partial<CalEvent>, date: string, time: string) => dueReminders([ev(e)], { date, time }).map((r) => [r.at, r.body])
+  const dentist = { title: '看牙醫', start_time: '15:00', remind: 30 }
+  test('時間到才提醒，晚到幾分鐘也補上，太久就不補', () => {
+    expect(due(dentist, '2027-01-04', '14:29')).toEqual([])
+    expect(due(dentist, '2027-01-04', '14:30')).toEqual([['2027-01-04 14:30', '今天 15:00']])
+    expect(due(dentist, '2027-01-04', '14:39')).toHaveLength(1)
+    expect(due(dentist, '2027-01-04', '14:40')).toEqual([])
+  })
+  test('一天前、半夜開始的，前一天就提醒', () => {
+    expect(due({ ...dentist, remind: 1440 }, '2027-01-03', '15:00')).toEqual([['2027-01-03 15:00', '明天 15:00']])
+    expect(due({ start_time: '00:10', end_time: '01:00', remind: 30 }, '2027-01-03', '23:41')).toEqual([['2027-01-03 23:40', '明天 00:10–01:00']])
+  })
+  test('全天的：當天早上 9 點，或前一天晚上 8 點', () => {
+    expect(due({ remind: -540 }, '2027-01-04', '09:00')).toEqual([['2027-01-04 09:00', '今天，全天']])
+    expect(due({ remind: 240 }, '2027-01-03', '20:00')).toEqual([['2027-01-03 20:00', '明天，全天']])
+  })
+  test('重複的每一次都提醒，刪掉的那次不提醒，沒設的不提醒', () => {
+    const weekly = { ...dentist, repeat: 'week' as const, skips: ['2027-01-11'] }
+    expect(due(weekly, '2027-01-18', '14:30')).toHaveLength(1)
+    expect(due(weekly, '2027-01-11', '14:30')).toEqual([])
+    expect(due({ start_time: '15:00' }, '2027-01-04', '15:00')).toEqual([])
+  })
+})
+
+describe('搜尋', () => {
+  const now = { date: '2027-01-10', time: '12:00' }
+  const list = [
+    ev({ id: 'old', title: '看牙醫', start_date: '2026-11-03', end_date: '2026-11-03' }), ev({ id: 'older', title: '牙醫回診', start_date: '2026-05-03', end_date: '2026-05-03' }),
+    ev({ id: 'new', title: '看牙醫', start_date: '2027-02-01', end_date: '2027-02-01' }), ev({ id: 'note', title: '買東西', note: '牙醫推薦的 Floss', start_date: '2027-01-20', end_date: '2027-01-20' }),
+    ev({ id: 'week', title: '部門週會', repeat: 'week' }),
+  ]
+  const ids = (q: string) => { const r = search(list, q, now); return [r.ahead.map((o) => o.event.id), r.before.map((o) => o.event.id)] }
+  test('名稱和備註都找，接下來的由近到遠，以前的由近到遠', () => {
+    expect(ids('牙醫')).toEqual([['note', 'new'], ['old', 'older']])
+  })
+  test('不分大小寫，多個詞都要有', () => {
+    expect(ids('floss')).toEqual([['note'], []])
+    expect(ids('牙醫 推薦')).toEqual([['note'], []])
+    expect(ids('  ')).toEqual([[], []])
+  })
+  test('重複的行程只列下一次和上一次', () => {
+    const r = search(list, '週會', now)
+    expect([r.ahead.map((o) => o.start), r.before.map((o) => o.start)]).toEqual([['2027-01-11'], ['2027-01-04']])
   })
 })
 

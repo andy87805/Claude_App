@@ -38,3 +38,18 @@ self.addEventListener('fetch', (e) => {
   if (e.request.mode === 'navigate' && url.pathname === '/') e.respondWith(home(e.request))
   else if (url.pathname.startsWith('/_next/static/') || EXTRA.includes(url.pathname)) e.respondWith(caches.match(e.request).then((r) => r ?? fetch(e.request)))
 })
+
+// 行程提醒。iPhone 規定每則推播都要顯示出來
+self.addEventListener('push', (e) => {
+  const { title, body, day, tag } = e.data.json()
+  e.waitUntil(self.registration.showNotification(title, { body, tag, data: { day }, icon: '/icons/icon-192.png' }))
+})
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close()
+  const { day } = e.notification.data
+  e.waitUntil(self.clients.matchAll({ type: 'window' }).then(async ([open]) => {
+    if (!open) return self.clients.openWindow(day ? `/?day=${day}` : '/')
+    open.postMessage({ day })
+    return open.focus()
+  }))
+})

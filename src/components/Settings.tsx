@@ -1,6 +1,9 @@
 'use client'
 import { useEffect, useState } from 'react'
-import { api, explain, type KeyKind } from '@/lib/client'
+import { api, explain, giveFile, type KeyKind } from '@/lib/client'
+import type { CalEvent } from '@/lib/events'
+import { toIcs } from '@/lib/ics'
+import { PushSwitch } from './PushSwitch'
 import { Sheet } from './Sheet'
 
 function Copy({ text, children }: { text: string; children: React.ReactNode }) {
@@ -32,13 +35,19 @@ function NewKey({ kind, used, label, onKey }: { kind: KeyKind; used: boolean; la
   )
 }
 
-export function Settings({ onClose, onSignedOut }: { onClose: () => void; onSignedOut: () => void }) {
+/** 平常用不到的步驟先收起來 */
+function Guide({ title, done, children }: { title: string; done?: boolean; children: React.ReactNode }) {
+  return <details className="guide"><summary><h3>{title}</h3>{done && <small>已設定</small>}</summary>{children}</details>
+}
+
+export function Settings({ events, onClose, onSignedOut }: { events: CalEvent[]; onClose: () => void; onSignedOut: () => void }) {
   const [have, setHave] = useState<string[]>([])
   const [code, setCode] = useState('')
   const [siri, setSiri] = useState('')
   const [claude, setClaude] = useState('')
   const [open, setOpen] = useState<'app' | 'safari'>('app')
   const [message, setMessage] = useState('')
+  const [failed, setFailed] = useState(false)
   const [standalone, setStandalone] = useState(true)
   const site = location.origin
   const fresh = () => api.keys().then((l) => setHave(l.map((k) => k.kind))).catch(() => {})
@@ -63,6 +72,13 @@ export function Settings({ onClose, onSignedOut }: { onClose: () => void; onSign
     } catch (err) { setMessage(explain(err)) }
   }
 
+  const backUp = () => {
+    const now = new Date()
+    const day = new Date(now.getTime() + 8 * 3_600_000).toISOString().slice(0, 10)
+    setFailed(false)
+    giveFile(new File([toIcs(events, now)], `每週行程-${day}.ics`, { type: 'text/calendar' })).catch(() => setFailed(true))
+  }
+
   return (
     <Sheet label="設定" tall onClose={onClose}>
       <header className="bar-top"><span /><h2>設定</h2><button onClick={onClose} className="strong">完成</button></header>
@@ -75,7 +91,19 @@ export function Settings({ onClose, onSignedOut }: { onClose: () => void; onSign
       )}
 
       <section className="guide">
-        <h3>桌面小工具：用 Claude App</h3>
+        <h3>行程提醒</h3>
+        <p>有時間的行程預設在開始前 30 分鐘通知，可以在每個行程裡改。</p>
+        <PushSwitch />
+      </section>
+
+      <section className="guide">
+        <h3>備份</h3>
+        <p>把全部 {events.length} 個行程存成一個檔案，iPhone、Google 和 Outlook 的行事曆都打得開。</p>
+        <button type="button" className="main" disabled={!events.length} onClick={backUp}>匯出行程</button>
+        {failed && <p className="error" role="alert">沒有匯出成功，請再試一次。</p>}
+      </section>
+
+      <Guide title="桌面小工具：用 Claude App" done={have.includes('claude')}>
         <p>不用另外裝 App。需要 iOS 26.4 以上，以及 Claude 的 Pro、Max 或 Ultra 方案。</p>
         <ol>
           <li>{claude ? <span>金鑰已產生，第 4 步會用到。離開這個畫面就看不到了。<Copy text={claude}>複製連接金鑰</Copy></span> : <NewKey kind="claude" used={have.includes('claude')} label="產生連接金鑰" onKey={(k) => { setClaude(k); fresh() }} />}</li>
@@ -85,10 +113,9 @@ export function Settings({ onClose, onSignedOut }: { onClose: () => void; onSign
           <li>在 Claude 的對話裡說「用 Schedule 連接器幫我做月曆小工具」。</li>
         </ol>
         <p className="note">Claude 只能看行程的名稱、時間和分類，不能新增或修改，也看不到備註。</p>
-      </section>
+      </Guide>
 
-      <section className="guide">
-        <h3>桌面小工具：用 Scriptable</h3>
+      <Guide title="桌面小工具：用 Scriptable" done={have.includes('widget')}>
         <p>點小工具可以直接打開這個 App。</p>
         <ol>
           <li>安裝免費的 <a href="https://apps.apple.com/tw/app/scriptable/id1405459188" target="_blank" rel="noreferrer">Scriptable</a>。</li>
@@ -111,10 +138,9 @@ export function Settings({ onClose, onSignedOut }: { onClose: () => void; onSign
             </li>
           )}
         </ol>
-      </section>
+      </Guide>
 
-      <section className="guide">
-        <h3>用 Siri 新增</h3>
+      <Guide title="用 Siri 新增" done={have.includes('siri')}>
         <ol>
           <li>{siri ? <span>金鑰已產生，第 4 步會用到。離開這個畫面就看不到了。</span> : <NewKey kind="siri" used={have.includes('siri')} label="產生 Siri 金鑰" onKey={(k) => { setSiri(k); fresh() }} />}</li>
           <li>打開「捷徑」App，按「＋」，名稱改成「加行程」。</li>
@@ -128,17 +154,19 @@ export function Settings({ onClose, onSignedOut }: { onClose: () => void; onSign
           <li>加入動作「朗讀文字」，內容選「URL 的內容」。</li>
           <li>說「嘿 Siri，加行程」，等它開始聽，再說「下週一下午三點看牙醫」。</li>
         </ol>
-      </section>
+      </Guide>
 
       <section className="guide">
         <h3>帳號</h3>
+        <details><summary>更換密碼</summary>
         <form onSubmit={changePassword}>
           <input type="text" name="username" autoComplete="username" defaultValue="每週行程" hidden readOnly />
           <input type="password" name="old" autoComplete="current-password" placeholder="目前的密碼" aria-label="目前的密碼" required />
           <input type="password" name="new" autoComplete="new-password" placeholder="新密碼，至少 8 個字" aria-label="新密碼" minLength={8} required />
           <button className="main">更換密碼</button>
-          {message && <p className="note" role="status">{message}</p>}
         </form>
+        </details>
+        {message && <p className="note" role="status">{message}</p>}
         <button type="button" className="delete" onClick={() => api.signOut().then(onSignedOut).catch((e) => setMessage(explain(e)))}>登出這個裝置</button>
       </section>
     </Sheet>

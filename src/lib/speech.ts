@@ -1,5 +1,5 @@
-import { addDays, addMonths, diffDays, makeDate, weekday, WEEKDAYS, type Moment } from '@/lib/dates'
-import type { Category, Draft, Repeat } from '@/lib/events'
+import { addDays, addMonths, diffDays, firstOn, makeDate, weekday, WEEKDAYS, type Moment } from '@/lib/dates'
+import { REMIND, repeatLabel, type Category, type Draft, type Repeat } from '@/lib/events'
 
 const N = '(\\d{1,2}|[零〇一二兩三四五六七八九十]{1,3})'
 const WEEK = '(?:週|周|禮拜|星期)'
@@ -95,6 +95,26 @@ function toClock(h: number, period: string | null): Clock {
   return { minutes: hour * 60, period, sure: !!period || h > 12 }
 }
 
+const WEEKLY = new RegExp(`(每個?|每[兩二2]個?|隔個?)${WEEK}的?${WEEK}?([一二三四五六日天](?:[、,和跟]?[一二三四五六日天])*)`)
+/** 「每週一三五」「隔週三」。後面的數字可能是別的意思：「每週一三點」是三點，「每週五一起」是一起 */
+function findWeekly(text: string): (Found<number[]> & { every: number }) | null {
+  const m = WEEKLY.exec(text)
+  if (!m) return null
+  const from = m.index + m[0].length - m[2].length
+  const days = [weekdayOf(m[2][0])]
+  let end = from + 1
+  for (let i = end; i < from + m[2].length; i++) {
+    const split = !'一二三四五六日天'.includes(text[i])
+    if (split) i++
+    const day = weekdayOf(text[i])
+    const after = text.slice(i + 1)
+    if (/^[點月號個:]/.test(after) || (text[i] === '日' && /^[文本語常出記式光落期]/.test(after)) || (!split && (day || 7) <= (days.at(-1)! || 7))) break
+    days.push(day)
+    end = i + 1
+  }
+  return { value: [...new Set(days)].sort(), at: m.index, end, every: /^每個?$/.test(m[1]) ? 1 : 2 }
+}
+
 const GROUPS: [Category, RegExp][] = [
   ['sport', /健身|瑜[珈伽]|跑步|慢跑|登山|爬山|游泳|打球|籃球|羽球|網球|桌球|騎車|單車|運動|重訓|有氧|球賽|路跑/],
   ['life', /吃飯|早餐|午餐|晚餐|聚餐|約會|聚會|看電影|電影|生日|朋友|家人|家庭|爸|媽|老婆|老公|小孩|旅行|旅遊|出國|看醫生|牙醫|回診|看診|剪頭髮|逛街|演唱會|婚禮|喝咖啡/],
@@ -113,16 +133,20 @@ function cleanTitle(raw: string): string {
   return t.replace(/^有(?![氧機線關空事])(?=.{2})/, '').replace(/[，,。、！!？?\s]+$/, '')
 }
 
-/** 把一句話變成行程。聽不出名稱時回傳 null */
-export function parseSpeech(input: string, now: Moment): Draft | null {
+/** 把一句話變成行程。沒說日期就用 day（沒給就是今天）。聽不出名稱時回傳 null */
+export function parseSpeech(input: string, now: Moment, day = now.date): Draft | null {
   let text = input.normalize('NFKC').trim()
     .replace(/(?<=[\u4e00-\u9fff])\s+|\s+(?=[\u4e00-\u9fff])/g, '')
     .replace(/今晚/g, '今天晚上').replace(/明晚/g, '明天晚上').replace(/今早/g, '今天早上').replace(/明早/g, '明天早上')
   let repeat: Repeat | null = null
   text = text.replace(/每天|每日(?!計)/, () => ((repeat = 'day'), ''))
-    .replace(new RegExp(`每個?(${WEEK}[一二三四五六日天])`), (_, day) => ((repeat = 'week'), day))
     .replace(new RegExp(`每個?月(?=${N}[號日])`), () => ((repeat = 'month'), ''))
     .replace(new RegExp(`每年(?=${N}月)`), () => ((repeat = 'year'), ''))
+  const weekly = repeat ? null : findWeekly(text)
+  if (weekly) {
+    repeat = 'week'
+    text = text.slice(0, weekly.at) + text.slice(weekly.end)
+  }
 
   const draft = (title: string, start: string, from: number | null, end = start, to: number | null = null): Draft | null => {
     const name = cleanTitle(title)
@@ -131,7 +155,8 @@ export function parseSpeech(input: string, now: Moment): Draft | null {
     return {
       title: name, start_date: shift(start, from), end_date: shift(end, to ?? from),
       start_time: from === null ? null : hhmm(from % 1440), end_time: to === null ? null : hhmm(to % 1440),
-      category: GROUPS.find(([, words]) => words.test(name))?.[0] ?? 'other', note: '', repeat, repeat_until: null,
+      category: GROUPS.find(([, words]) => words.test(name))?.[0] ?? 'other', note: '',
+      repeat, repeat_every: weekly?.every ?? 1, repeat_days: weekly?.value ?? null, repeat_until: null, remind: from === null ? null : REMIND,
     }
   }
 
@@ -142,9 +167,9 @@ export function parseSpeech(input: string, now: Moment): Draft | null {
     return draft(text.replace(all, ''), now.date, minutes(now.time) + wait)
   }
 
-  let start = now.date
+  let start = day
   let end: string | null = null
-  const date = findDate(text, now.date)
+  const date = weekly ? { value: firstOn(now.date, weekly.value), at: weekly.at, end: weekly.at } : findDate(text, now.date)
   let gap = -1
   if (date) {
     start = date.value
@@ -173,13 +198,13 @@ export function parseSpeech(input: string, now: Moment): Draft | null {
   text = text.slice(0, time.at) + text.slice(stop)
 
   // 沒說日期，而且這個時間今天已經過了
-  if (!date && from <= minutes(now.time)) {
+  if (!date && start === now.date && from <= minutes(now.time)) {
     const evening = from + 720
     if (!time.value.sure && from < 720 && evening > minutes(now.time)) {
       if (to !== null) to += 720
       from = evening
     } else start = addDays(start, 1)
-  } else if (date && repeat === 'week' && start === now.date && from <= minutes(now.time)) start = addDays(start, 7)
+  } else if (weekly && start === now.date && from <= minutes(now.time)) start = firstOn(addDays(start, 1), weekly.value)
   return draft(text, start, from, end ?? start, to)
 }
 
@@ -199,9 +224,7 @@ export function describeEvent(e: Draft, today: string): string {
   const sameDay = e.start_date === e.end_date
   const time = e.start_time === null ? '全天' : sayTime(e.start_time) + (e.end_time ? `到${sameDay ? '' : sayDay(e.end_date, today)}${sayTime(e.end_time)}` : '')
   if (e.repeat) {
-    const [, m, d] = e.start_date.split('-').map(Number)
-    const when = { day: '每天', week: `每週${WEEKDAYS[weekday(e.start_date)]}`, month: `每月${d}號`, year: `每年${m}月${d}日` }[e.repeat]
-    return `${when}，${time}，${e.title}，從${e.start_date === today ? '今天' : sayDay(e.start_date, today)}開始`
+    return `${repeatLabel(e)}，${time}，${e.title}，從${e.start_date === today ? '今天' : sayDay(e.start_date, today)}開始`
   }
   const days = sayDay(e.start_date, today) + (!sameDay && !e.start_time ? `到${sayDay(e.end_date, today)}` : '')
   return `${days}，${time}，${e.title}`

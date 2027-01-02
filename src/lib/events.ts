@@ -1,9 +1,8 @@
-import { addDays, dayOfMonth, diffDays, makeDate, type Moment } from '@/lib/dates'
+import { addDays, addMinutes, dayOfMonth, diffDays, firstOn, makeDate, WEEKDAYS, weekday, weekStart, type Moment } from '@/lib/dates'
 
 export const CATEGORIES = { work: '工作', life: '生活', sport: '運動', other: '其他' } as const
 export type Category = keyof typeof CATEGORIES
-export const REPEATS = { day: '每天', week: '每週', month: '每月', year: '每年' } as const
-export type Repeat = keyof typeof REPEATS
+export type Repeat = 'day' | 'week' | 'month' | 'year'
 
 export type CalEvent = {
   id: string
@@ -15,7 +14,13 @@ export type CalEvent = {
   category: Category
   note: string
   repeat: Repeat | null
+  /** 每幾週一次。只有每週重複會用到，1 是每週、2 是每兩週 */
+  repeat_every: number
+  /** 每週的哪幾天，0 是週日。null 就是跟第一天同一個星期幾 */
+  repeat_days: number[] | null
   repeat_until: string | null
+  /** 開始前幾分鐘提醒，null 是不提醒。全天行程從當天 00:00 算，所以當天早上 9 點是 -540 */
+  remind: number | null
   /** 重複行程中，被刪掉或單獨改過的那幾次（那次的開始日期） */
   skips: string[]
 }
@@ -23,16 +28,50 @@ export type Draft = Omit<CalEvent, 'id' | 'skips'>
 /** 行程在某一天的一次。重複的行程會有很多次 */
 export type Occurrence = { event: CalEvent; start: string; end: string }
 
+export const REMIND = 30 // 有時間的行程，預設開始前幾分鐘提醒
+export const REMINDERS: { timed: [number, string][]; allDay: [number, string][] } = {
+  timed: [[0, '開始時'], [10, '10 分鐘前'], [30, '30 分鐘前'], [60, '1 小時前'], [120, '2 小時前'], [1440, '1 天前']],
+  allDay: [[-540, '當天早上 9 點'], [240, '前一天晚上 8 點']],
+}
+
+const weekDays = (e: Pick<Draft, 'repeat_days' | 'start_date'>) => (e.repeat_days?.length ? e.repeat_days : [weekday(e.start_date)])
+
+/** 「每週一、三、五」「每兩週的週三」 */
+export function repeatLabel(e: Pick<Draft, 'repeat' | 'repeat_every' | 'repeat_days' | 'start_date'>): string {
+  const [, m, d] = e.start_date.split('-').map(Number)
+  const names = () => weekDays(e).toSorted((a, b) => (a || 7) - (b || 7)).map((i) => WEEKDAYS[i]).join('、')
+  return e.repeat === 'day' ? '每天' : e.repeat === 'month' ? `每月${d}號` : e.repeat === 'year' ? `每年${m}月${d}日` : e.repeat ? `${e.repeat_every === 2 ? '每兩週的週' : '每週'}${names()}` : ''
+}
+
+const HOLIDAY = 'holiday'
+/** 假日名稱在月曆上佔一行，跟行程一起排版 */
+export const isHoliday = (o: Occurrence) => o.event.id === HOLIDAY
+export const holidayOccs = (holidays: Record<string, string>, from: string, to: string): Occurrence[] =>
+  Object.entries(holidays).filter(([d]) => d >= from && d <= to).map(([d, title]) => ({
+    start: d, end: d,
+    event: { id: HOLIDAY, title, start_date: d, end_date: d, start_time: null, end_time: null, category: 'other', note: '', repeat: null, repeat_every: 1, repeat_days: null, repeat_until: null, remind: null, skips: [] },
+  }))
+
 /** 給小工具和 Claude 的精簡內容，不含備註 */
 export const brief = ({ event: e, start, end }: Occurrence) => ({ title: e.title, start, end, time: e.start_time, until: e.end_time, kind: e.category })
 
 function* starts(e: CalEvent, from: string, to: string): Generator<string> {
   if (!e.repeat) return yield e.start_date
   const last = e.repeat_until && e.repeat_until < to ? e.repeat_until : to
-  if (e.repeat === 'day' || e.repeat === 'week') {
-    const step = e.repeat === 'day' ? 1 : 7
-    const skip = Math.max(0, Math.ceil(diffDays(e.start_date, from) / step))
-    for (let d = addDays(e.start_date, skip * step); d <= last; d = addDays(d, step)) yield d
+  if (e.repeat === 'day') {
+    for (let d = from > e.start_date ? from : e.start_date; d <= last; d = addDays(d, 1)) yield d
+    return
+  }
+  if (e.repeat === 'week') {
+    const days = weekDays(e).toSorted()
+    const step = 7 * (e.repeat_every ?? 1)
+    const first = weekStart(e.start_date)
+    for (let w = addDays(first, Math.max(0, Math.floor(diffDays(first, from) / step)) * step); w <= last; w = addDays(w, step)) {
+      for (const n of days) {
+        const d = addDays(w, n)
+        if (d >= e.start_date && d >= from && d <= last) yield d
+      }
+    }
     return
   }
   const [y, m] = e.start_date.split('-').map(Number)
@@ -82,13 +121,14 @@ export function linesNeeded(text: string, width: number, size: number): number {
 
 export type Bar = { occ: Occurrence; col: number; span: number; lane: number; rows: number }
 
-/** 把一週的行程排成橫條：跨日的先排，放不下的算進每天的 more。want 是每個行程想佔幾行，有空位才給 */
+/** 把一週的行程排成橫條：假日名稱最上面，再來是跨日的，放不下的算進每天的 more。want 是每個行程想佔幾行，有空位才給 */
 export function layoutWeek(occs: Occurrence[], week: string, maxLanes: number, want: (occ: Occurrence, span: number) => number = () => 1): { bars: Bar[]; more: number[] } {
   const inWeek = occs
     .map((occ) => ({ occ, col: Math.max(0, diffDays(week, occ.start)), last: Math.min(6, diffDays(week, occ.end)) }))
     .filter((x) => x.col <= x.last)
     .map(({ occ, col, last }) => ({ occ, col, span: last - col + 1 }))
-  const list = [...inWeek.filter((x) => x.span > 1), ...inWeek.filter((x) => x.span === 1)]
+  const rank = (x: (typeof inWeek)[number]) => (x.occ.event.id === HOLIDAY ? 0 : x.span > 1 ? 1 : 2)
+  const list = inWeek.toSorted((a, b) => rank(a) - rank(b))
   const place = (rows: number[]) => {
     const used: boolean[][] = Array.from({ length: 7 }, () => [])
     const more = Array<number>(7).fill(0)
@@ -135,4 +175,57 @@ export function nextUp(events: CalEvent[], now: Moment): { state: 'now' | 'next'
   const left = expand(events, now.date, addDays(now.date, 60)).filter((o) => !isPast(o, now))
   const pick = left.find((o) => o.event.start_time && o.start <= now.date) ?? left[0]
   return pick ? { state: `${pick.start} ${pick.event.start_time ?? '00:00'}` <= at ? 'now' : 'next', occ: pick } : null
+}
+
+/** 修改整個重複系列。on 是正在看的那一次，to 是改好的樣子；算出系列的第一天和跟著移動的 skips */
+export function moveSeries(was: CalEvent, on: string, to: Draft): Draft & { skips: string[] } {
+  const length = diffDays(to.start_date, to.end_date)
+  const at = (start_date: string, skips: string[]) => ({ ...to, start_date, end_date: addDays(start_date, length), skips })
+  if (!to.repeat) return at(to.start_date, [])
+  // 一週好幾天的，只有正在看的那個星期幾會換日子；其他幾天只跟著換週
+  const days = diffDays(on, to.start_date)
+  const weeks = diffDays(weekStart(on), weekStart(to.start_date))
+  const many = was.repeat === 'week' && weekDays(was).length > 1
+  const shift = (d: string) => addDays(d, many && weekday(d) !== weekday(on) ? weeks : days)
+  return at(firstOn(shift(was.start_date), to.repeat === 'week' ? to.repeat_days : null), was.skips.map(shift))
+}
+
+/** 幾點開始、幾點結束。結束在隔天以後的不寫結束 */
+export const timeRange = (e: Pick<CalEvent, 'start_date' | 'end_date' | 'start_time' | 'end_time'>): [string, string?] =>
+  !e.start_time ? ['全天'] : e.end_time && (e.start_date === e.end_date || (diffDays(e.start_date, e.end_date) === 1 && e.end_time < e.start_time)) ? [e.start_time, e.end_time] : [e.start_time]
+
+export type Reminder = { occ: Occurrence; at: string; body: string }
+const LATE = 10 // 排程晚到幾分鐘以內還是要提醒
+
+/** 現在該送出的提醒 */
+export function dueReminders(events: CalEvent[], now: Moment): Reminder[] {
+  const oldest = addMinutes(now.date, now.time, -LATE)
+  return events.filter((e) => e.remind != null).flatMap((e) =>
+    expand([e], addDays(now.date, -1), addDays(now.date, Math.max(0, Math.ceil(e.remind! / 1440)) + 1)).flatMap((occ) => {
+      const at = addMinutes(occ.start, e.start_time ?? '00:00', -e.remind!)
+      if (at <= oldest || at > `${now.date} ${now.time}`) return []
+      const day = ['今天', '明天'][diffDays(now.date, occ.start)] ?? `${Number(occ.start.slice(5, 7))}月${dayOfMonth(occ.start)}日 週${WEEKDAYS[weekday(occ.start)]}`
+      return [{ occ, at, body: e.start_time ? `${day} ${timeRange(e).join('–')}` : `${day}，全天` }]
+    }))
+}
+
+const AHEAD = { day: 60, week: 400, month: 400, year: 3000 } // 找下一次時往後看幾天
+
+/** 找名稱或備註裡有這些字的行程。重複的行程只列下一次和上一次 */
+export function search(events: CalEvent[], query: string, now: Moment): { ahead: Occurrence[]; before: Occurrence[] } {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
+  const ahead: Occurrence[] = []
+  const before: Occurrence[] = []
+  for (const e of words.length ? events : []) {
+    const text = `${e.title}\n${e.note}`.toLowerCase()
+    if (!words.every((w) => text.includes(w))) continue
+    const all = e.repeat ? expand([e], e.start_date, addDays(e.start_date > now.date ? e.start_date : now.date, AHEAD[e.repeat])) : [{ event: e, start: e.start_date, end: e.end_date }]
+    const next = all.find((o) => !isPast(o, now))
+    const last = all.findLast((o) => isPast(o, now))
+    if (next) ahead.push(next)
+    if (last) before.push(last)
+  }
+  const key = (o: Occurrence) => `${o.start} ${o.event.start_time ?? ''}`
+  const order = (a: Occurrence, b: Occurrence) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0)
+  return { ahead: ahead.sort(order), before: before.sort((a, b) => order(b, a)) }
 }

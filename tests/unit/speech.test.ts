@@ -93,6 +93,39 @@ describe('重複', () => {
   ])('%s', (text, title, date, repeat) => expect(parseSpeech(text, now)).toMatchObject({ title, start_date: date, repeat }))
 })
 
+describe('每週好幾天、每兩週', () => {
+  // now 是 2027-01-06 週三 10:00
+  test.each([
+    ['每週一三五晚上七點健身', '健身', '2027-01-06', [1, 3, 5], 1],
+    ['每週一、三、五早上八點晨跑', '晨跑', '2027-01-08', [1, 3, 5], 1],
+    ['每兩週的週三下午三點開會', '開會', '2027-01-06', [3], 2],
+    ['每2週週五倒回收', '倒回收', '2027-01-08', [5], 2],
+    ['隔週二早上九點部門會議', '部門會議', '2027-01-12', [2], 2],
+    ['每週一三點開會', '開會', '2027-01-11', [1], 1],
+    ['每週二十點開會', '開會', '2027-01-12', [2], 1],
+    ['每週五一起吃飯', '一起吃飯', '2027-01-08', [5], 1],
+    ['每週六日文課', '日文課', '2027-01-09', [6], 1],
+    ['每週六日陪小孩', '陪小孩', '2027-01-09', [0, 6], 1],
+    ['每個禮拜一早上九點半部門週會', '部門週會', '2027-01-11', [1], 1],
+  ])('%s', (text, title, date, repeat_days, repeat_every) => expect(parseSpeech(text, now)).toMatchObject({ title, start_date: date, repeat: 'week', repeat_days, repeat_every }))
+})
+
+describe('從某一天的畫面新增', () => {
+  const on = (t: string) => { const d = parseSpeech(t, now, '2027-01-20'); return [d?.title, d?.start_date, d?.start_time] }
+  test('沒說日期就用那一天，說了就照說的', () => {
+    expect(on('早上八點看牙醫')).toEqual(['看牙醫', '2027-01-20', '08:00'])
+    expect(on('買菜')).toEqual(['買菜', '2027-01-20', null])
+    expect(on('明天早上八點看牙醫')).toEqual(['看牙醫', '2027-01-07', '08:00'])
+  })
+})
+
+describe('提醒', () => {
+  test('有時間的預設 30 分鐘前，全天的不提醒', () => {
+    expect(parseSpeech('明天下午三點看牙醫', now)?.remind).toBe(30)
+    expect(parseSpeech('明天繳電費', now)?.remind).toBeNull()
+  })
+})
+
 describe('名稱', () => {
   test.each([
     ['提醒我明天下午三點繳電費', '繳電費'],
@@ -120,6 +153,8 @@ describe('唸出來確認', () => {
     expect(say('明天繳電費')).toBe('明天1月7日週四，全天，繳電費')
     expect(say('1月14號到16號台南旅行')).toBe('1月14日週四到1月16日週六，全天，台南旅行')
     expect(say('每週三晚上七點健身房')).toBe('每週三，晚上7點，健身房，從今天開始')
+    expect(say('每週一三五晚上七點健身')).toBe('每週一、三、五，晚上7點，健身，從今天開始')
+    expect(say('隔週五倒回收')).toBe('每兩週的週五，全天，倒回收，從後天1月8日週五開始')
     expect(say('1月2號朋友生日')).toBe('2028年1月2日週日，全天，朋友生日')
   })
 })

@@ -28,7 +28,7 @@ beforeAll(async () => {
 })
 afterAll(() => { vi.unstubAllGlobals(); return db.close() })
 beforeEach(async () => {
-  await db.exec(`truncate private.setup, private.account, private.tokens, private.events; insert into private.setup (code_hash) values (private.hash('開通碼'))`)
+  await db.exec(`truncate private.setup, private.account, private.tokens, private.events, private.push, private.devices, private.reminded; insert into private.setup (code_hash) values (private.hash('開通碼'))`)
   token = (await call(db, 'set_up', { code: '開通碼', password: '測試用的密碼123' })).token
   key = (await call(db, 'new_key', { token, kind: 'claude' })).key
 })

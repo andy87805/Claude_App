@@ -6,7 +6,7 @@ let db: PGlite
 let token: string
 const draft = (o = {}) => ({
   title: '看牙醫', start_date: '2027-01-11', end_date: '2027-01-11', start_time: '15:00', end_time: null,
-  category: 'life', note: '', repeat: null, repeat_until: null, ...o,
+  category: 'life', note: '', repeat: null, repeat_every: 1, repeat_days: null, repeat_until: null, remind: 30, ...o,
 })
 const save = (event: object, id: string | null = null, t = token) => call(db, 'save_event', { token: t, event, event_id: id })
 const list = (t = token) => call(db, 'list_events', { token: t })
@@ -14,7 +14,7 @@ const list = (t = token) => call(db, 'list_events', { token: t })
 beforeAll(async () => { db = await openDb() })
 afterAll(() => db.close())
 beforeEach(async () => {
-  await db.exec(`truncate private.setup, private.account, private.tokens, private.events`)
+  await db.exec(`truncate private.setup, private.account, private.tokens, private.events, private.push, private.devices, private.reminded`)
   await db.query(`insert into private.setup (code_hash) values (private.hash('開通碼'))`)
   token = (await call(db, 'set_up', { code: '開通碼', password: PASSWORD })).token
 })
@@ -116,6 +116,7 @@ describe('行程', () => {
   test.each([
     ['沒有名稱', { title: '  ' }], ['結束早於開始', { end_date: '2027-01-10' }], ['同一天結束時間早於開始時間', { end_time: '14:00' }],
     ['只有結束時間', { start_time: null, end_time: '14:00' }], ['分類不存在', { category: 'x' }], ['重複方式不存在', { repeat: 'hour' }],
+    ['星期幾不存在', { repeat: 'week', repeat_days: [7] }], ['不是每週卻選了星期幾', { repeat: 'day', repeat_days: [1] }], ['沒選星期幾', { repeat: 'week', repeat_days: [] }],
   ])('擋下不合理的資料：%s', async (_, o) => {
     await expect(save(draft(o))).rejects.toMatchObject({ code: expect.stringMatching(/^23/) })
   })
@@ -138,5 +139,24 @@ describe('行程', () => {
     await call(db, 'skip_event', { token, event_id: id, on_date: '2027-01-18', replacement: null })
     expect(await save(draft({ repeat: 'week', start_date: '2027-01-12', end_date: '2027-01-12' }), id)).toMatchObject({ skips: ['2027-01-19'] })
     expect(await save(draft(), id)).toMatchObject({ skips: [] })
+  })
+  test('每兩週、好幾天、提醒都存得住，只改一次的那筆不重複', async () => {
+    const e = { repeat: 'week', repeat_every: 2, repeat_days: [1, 3], remind: 60 }
+    const { id } = await save(draft(e))
+    expect((await list())[0]).toMatchObject(e)
+    await call(db, 'skip_event', { token, event_id: id, on_date: '2027-01-13', replacement: draft({ ...e, title: '改這次' }) })
+    expect((await list()).find((x: any) => x.id !== id)).toMatchObject({ title: '改這次', repeat: null, repeat_every: 1, repeat_days: null, remind: 60 })
+  })
+  test('網頁算好的 skips 直接存', async () => {
+    const { id } = await save(draft({ repeat: 'week' }))
+    expect(await save({ ...draft({ repeat: 'week', repeat_days: [2] }), skips: ['2027-01-19'] }, id)).toMatchObject({ skips: ['2027-01-19'], repeat_days: [2] })
+  })
+  test('舊版網頁不會送新的欄位：新增用預設，修改保留原本的', async () => {
+    const { repeat_every: _e, repeat_days: _d, remind: _r, ...old } = draft({ repeat: 'week' })
+    expect(await save(old)).toMatchObject({ repeat_every: 1, repeat_days: null, remind: 30 })
+    expect(await save({ ...old, start_time: null })).toMatchObject({ remind: null })
+    const { id } = await save(draft({ repeat: 'week', repeat_every: 2, repeat_days: [1, 3], remind: 60 }))
+    expect(await save({ ...old, title: '改名' }, id)).toMatchObject({ title: '改名', repeat_every: 2, repeat_days: [1, 3], remind: 60 })
+    expect(await save({ ...old, repeat: null }, id)).toMatchObject({ repeat_every: 1, repeat_days: null })
   })
 })

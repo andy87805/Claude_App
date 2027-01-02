@@ -4,7 +4,8 @@
 
 | 部分 | 做什麼 | 在哪裡 |
 |---|---|---|
-| 網頁 App（PWA） | 月／週檢視、新增、修改、重複行程 | `src/` |
+| 網頁 App（PWA） | 月／週檢視、新增、修改、重複行程、搜尋、國定假日、匯出備份 | `src/` |
+| 行程提醒 | 到時間就通知手機（推播） | `src/lib/push.ts`、`src/app/api/remind`、`public/sw.js` |
 | 桌面小工具（Scriptable） | 大＝一個月、中＝一個禮拜、小＝接下來三個，點了打開 PWA | `public/widget.js` |
 | Claude 連接器 | 讓 Claude 讀行程（只能讀），給 Claude App 的桌面小工具用 | `src/app/api/mcp` |
 | 桌面小工具（Claude App） | 大＝一個月、中＝一個禮拜、小＝接下來的行程，不用裝別的 App | `claude-widget/` |
@@ -25,7 +26,7 @@ npm run dev
 
 ```sh
 npm run typecheck
-npm test                          # 日期、語音、資料庫權限、Claude 連接器
+npm test                          # 日期、語音、資料庫權限、推播、Claude 連接器
 npm run build && npm run test:e2e # 用瀏覽器走完整套流程，截圖在 test-results/
 ```
 

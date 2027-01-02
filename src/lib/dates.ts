@@ -12,6 +12,16 @@ export const weekday = (d: string) => new Date(ms(d)).getUTCDay()
 export const weekStart = (d: string) => addDays(d, -weekday(d))
 export const dayOfMonth = (d: string) => Number(d.slice(8))
 
+/** 從 d 當天算起，第一個落在這幾個星期幾的日子 */
+export function firstOn(d: string, days: number[] | null | undefined): string {
+  if (!days?.length) return d
+  while (!days.includes(weekday(d))) d = addDays(d, 1)
+  return d
+}
+
+/** 某個時間之後（負的是之前）n 分鐘，格式 'YYYY-MM-DD HH:MM' */
+export const addMinutes = (date: string, time: string, n: number) => new Date(Date.parse(`${date}T${time}Z`) + n * 60_000).toISOString().slice(0, 16).replace('T', ' ')
+
 /** 這年這月有這一天才回傳日期 */
 export function makeDate(year: number, month: number, day: number): string | null {
   const d = new Date(Date.UTC(year, month - 1, day))
