@@ -71,6 +71,10 @@ try {
     }
     assert.equal(await value(label), to)
   }
+  const choose = async (label: string, option: string) => {
+    await field(label).click()
+    await page.getByRole('radio', { name: option, exact: true }).click()
+  }
   const create = async (title: string, day: string, o: { from?: string; to?: string; kind?: string; until?: string; repeat?: string } = {}) => {
     await button('新增行程').click()
     await page.getByLabel('名稱').fill(title)
@@ -82,7 +86,7 @@ try {
       await pick('開始時間', o.from)
       await pick('結束時間', o.to ?? '')
     }
-    if (o.repeat) await page.getByLabel('重複', { exact: true }).selectOption({ label: o.repeat })
+    if (o.repeat) await choose('重複', o.repeat)
     await button('儲存').click()
     // 跟前面建立的行程重疊時會先問
     await page.waitForFunction(() => !document.querySelector('dialog[open]') || [...document.querySelectorAll('button')].some((b) => b.textContent === '還是儲存'))
@@ -94,6 +98,36 @@ try {
   await test('沒有開通連結時不能設定密碼', async () => {
     await page.goto(SITE)
     await page.getByText('還沒開通').waitFor()
+  })
+  await test('元件展示牆：不用登入，自己會動，每一格都裝得下', async () => {
+    await page.goto(`${SITE}/wall`)
+    const look = () => page.locator('.tile').evaluateAll((all) => all.map((t) => t.innerHTML + t.querySelectorAll(':checked').length))
+    const before = await look()
+    assert(before.length > 25, `只有 ${before.length} 格`)
+    const fits = () => page.evaluate(() => ({
+      side: document.documentElement.scrollWidth - innerWidth,
+      over: [...document.querySelectorAll('.tile')].filter((t) => { const d = t.firstElementChild!; return d.scrollHeight > d.clientHeight + 1 || d.scrollWidth > d.clientWidth + 1 }).map((t) => t.getAttribute('aria-label')),
+    }))
+    const still = new Set(before.keys())
+    for (let n = 0; n < 14 && still.size; n++) { // 有的格子剛好繞回原樣，要多看幾次
+      await page.waitForTimeout(450)
+      const now = await look()
+      before.forEach((h, i) => { if (h !== now[i]) still.delete(i) })
+      assert.deepEqual(await fits(), { side: 0, over: [] })
+    }
+    assert.equal(still.size, 0, `第 ${[...still]} 格沒有動`)
+    await page.screenshot({ path: `${SHOTS}/牆-手機.png`, fullPage: true })
+    await page.setViewportSize({ width: 1360, height: 1330 })
+    await page.waitForTimeout(700)
+    assert.deepEqual(await fits(), { side: 0, over: [] })
+    await shot('牆')
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await shot('牆-深色')
+    await page.emulateMedia({ colorScheme: 'light' })
+    await page.setViewportSize({ width: 360, height: 700 })
+    await page.waitForTimeout(700)
+    assert.deepEqual(await fits(), { side: 0, over: [] })
+    await page.setViewportSize(phone.viewport)
   })
   await test('用開通連結設定密碼', async () => {
     await page.goto('about:blank')
@@ -146,7 +180,7 @@ try {
     await page.touchscreen.tap(chip.x + 20, chip.y + 20)
     await button('1.5 小時').and(page.locator('[aria-pressed=true]')).waitFor()
     assert((await field('結束時間').boundingBox())!.y > 60, '選的時候看得到現在的時間')
-    assert.deepEqual([await value('結束時間'), await page.locator('.span i').textContent()], ['16:16', '1.5 小時'])
+    assert.deepEqual([await value('結束時間'), await page.locator('.span > i').textContent()], ['16:16', '1.5 小時'])
     await shot('選結束時間')
     await pick('開始時間', '23:00')
     await unfold('結束時間')
@@ -158,7 +192,7 @@ try {
     assert.equal(await value('結束時間'), '')
     await page.getByRole('switch').click()
     await pick('結束日期', add(today, 3))
-    assert.equal(await page.locator('.span i').textContent(), '4 天')
+    assert.equal(await page.locator('.span > i').textContent(), '4 天')
     await shot('選日期')
     await page.emulateMedia({ colorScheme: 'dark' })
     await shot('選日期-深色')
@@ -180,7 +214,7 @@ try {
     await button('3月').click()
     await page.getByRole('button', { name: new RegExp(`^${Number(today.slice(0, 4)) + 1}年3月5日 `) }).click()
     assert.equal(await value('結束日期'), `${Number(today.slice(0, 4)) + 1}-03-05`)
-    await page.getByLabel('重複', { exact: true }).selectOption({ label: '每天' })
+    await choose('重複', '每天')
     await button('重複到：不限').click()
     await tapDay(`${Number(today.slice(0, 4)) + 1}-04-06`)
     await button(new RegExp(`^重複到：${Number(today.slice(0, 4)) + 1}/4/6 `)).waitFor()
@@ -228,7 +262,7 @@ try {
     assert.equal(await page.getByLabel('名稱').inputValue(), '看牙醫')
     assert.equal(await value('開始日期'), add(today, 1))
     assert.equal(await value('開始時間'), '15:00')
-    assert.equal(await page.getByLabel('提醒').inputValue(), '30')
+    assert.equal(await value('提醒'), '30')
     assert.equal(await page.getByRole('radio', { name: '生活' }).getAttribute('aria-checked'), 'true')
     await button('儲存').click()
     await page.getByRole('dialog').waitFor({ state: 'detached' })
@@ -360,7 +394,7 @@ try {
     await button('新增行程').click()
     await page.getByLabel('名稱').fill('瑜珈課')
     await pick('開始日期', add(sunday, 7))
-    await page.getByLabel('重複', { exact: true }).selectOption({ label: '每兩週' })
+    await choose('重複', '每兩週')
     await button('週二').click()
     await button('週四').click()
     await button('週日').click()
@@ -535,7 +569,7 @@ try {
     await button('新增行程').click()
     await page.getByLabel('名稱').fill('媽媽生日')
     await pick('開始日期', add(sunday, 20))
-    await page.getByLabel('重複', { exact: true }).selectOption({ label: '每年・生日' })
+    await choose('重複', '每年・生日')
     await button('儲存').click()
     await page.getByText('請填出生的年份').waitFor()
     const year = Number(add(sunday, 20).slice(0, 4))
@@ -548,7 +582,7 @@ try {
   })
   await test('自己改分類、只看一類、週一開始、主題、預設提醒', async () => {
     await button('設定').click()
-    await page.getByLabel('有時間的行程的預設提醒').selectOption({ label: '1 小時前' })
+    await choose('有時間的行程', '1 小時前')
     await page.getByRole('heading', { name: '分類' }).click()
     await button('增加分類').click()
     assert.equal(await page.getByLabel('第 5 個分類的名稱').inputValue(), '寵物') // 剛剛 Siri 建的

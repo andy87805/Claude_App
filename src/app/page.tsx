@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { DayEvents, timeLabel, WeekView } from '@/components/DayList'
 import { EventForm, type Saved } from '@/components/EventForm'
 import { Ask } from '@/components/Ask'
+import { Seg } from '@/components/kit'
 import { MonthView } from '@/components/MonthView'
 import { Search } from '@/components/Search'
 import { Settings } from '@/components/Settings'
@@ -213,11 +214,9 @@ export default function Page() {
         </div>
         <button className="pill icon nav" aria-label={`下一${unit}`} onClick={() => move(1)}><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg></button>
         </div>
-        <div className="pill seg" role="group" aria-label="顯示方式">
-          <button aria-pressed={view === 'month'} onClick={() => switchTo('month')}>月</button>
-          <button aria-pressed={view === 'week'} onClick={() => switchTo('week')}>週</button>
+        <Seg label="顯示方式" items={[['month', '月'], ['week', '週']]} value={view} onPick={switchTo}>
           <button className="gear" aria-label="設定" onClick={() => open({ kind: 'settings' })}><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round" d={GEAR} /><circle cx="12" cy="12" r="3.1" fill="none" stroke="currentColor" strokeWidth="1.9" /></svg></button>
-        </div>
+        </Seg>
       </header>
 
       <main key={`${view}${view === 'month' ? cursor.slice(0, 7) : weekStart(cursor, first)}${visit}`} className={slide}

@@ -4,6 +4,7 @@ import { explain, savePhoto } from '@/lib/client'
 import { REMINDERS, type CalEvent } from '@/lib/events'
 import { COLORS, fallback, MOST_CATEGORIES, THEMES, type Category, type Color, type Prefs, type Theme } from '@/lib/prefs'
 import { Ask } from './Ask'
+import { Drop } from './kit'
 import { paint } from './prefs'
 
 type Save = (p: Prefs) => Promise<void>
@@ -11,13 +12,10 @@ type Save = (p: Prefs) => Promise<void>
 /** 新行程預設什麼時候提醒 */
 export function DefaultReminders({ prefs, onSave }: { prefs: Prefs; onSave: Save }) {
   const [error, setError] = useState('')
+  const [open, setOpen] = useState('')
   const line = (name: string, key: 'remind' | 'remind_all_day', options: [number, string][]) => (
-    <label className="line">{name}
-      <select aria-label={`${name}的預設提醒`} value={prefs[key] ?? ''} onChange={(e) => { setError(''); onSave({ ...prefs, [key]: e.target.value === '' ? null : Number(e.target.value) }).catch((x) => setError(explain(x))) }}>
-        <option value="">不提醒</option>
-        {options.map(([m, label]) => <option key={m} value={m}>{label}</option>)}
-      </select>
-    </label>
+    <Drop label={name} items={[['', '不提醒'], ...options.map(([m, n]): [string, string] => [String(m), n])]} value={String(prefs[key] ?? '')} open={open === key} onOpen={() => setOpen(open === key ? '' : key)}
+      onPick={(m) => { setOpen(''); setError(''); onSave({ ...prefs, [key]: m === '' ? null : Number(m) }).catch((x) => setError(explain(x))) }} />
   )
   return (
     <>

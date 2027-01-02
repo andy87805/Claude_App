@@ -11,7 +11,9 @@ import { NoteLinks } from './NoteLinks'
 import { paint, usePrefs } from './prefs'
 import { PushSwitch } from './PushSwitch'
 import { Sheet } from './Sheet'
-import { Calendar, hhmm as clock, mins, shortDay, Unfold, When, type Field } from './When'
+import { Drop } from './kit'
+import { Unfold } from './Unfold'
+import { Calendar, hhmm as clock, mins, shortDay, When, type Field } from './When'
 
 const sayDay = (d: string) => `${Number(d.slice(5, 7))}月${dayOfMonth(d)}日 週${WEEKDAYS[weekday(d)]}`
 const REPEATS = { day: '每天', week: '每週', week2: '每兩週', month: '每月', year: '每年', age: '每年・生日', years: '每年・紀念日' }
@@ -38,7 +40,7 @@ export function EventForm({ occ, events, holidays, day, now, onClose, onChange }
   const [picked, setPicked] = useState(false) // 自己選過分類
   const [used, setUsed] = useState('') // 點過的舊行程名稱
   const [copyTo, setCopyTo] = useState(() => addDays(first.start_date, 1))
-  const [open, setOpen] = useState<Field | 'until' | null>(null) // 正在選哪一個日期或時間
+  const [open, setOpen] = useState<Field | 'repeat' | 'until' | 'remind' | null>(null) // 展開了哪一個
   const [literal, setLiteral] = useState(false) // 名稱就照打的字，不要解讀
   // 結束時間比開始早，自動算成隔天的
   const rolled = useRef(overnight(first))
@@ -218,12 +220,8 @@ export function EventForm({ occ, events, holidays, day, now, onClose, onChange }
           {v.start_time && v.start_date !== v.end_date && timeRange(v)[1] && <p className="note in">結束在隔天</p>}
         </div>
         <div className="group">
-          <label className="line">重複
-            <select aria-label="重複" value={v.repeat === 'week' && v.repeat_every === 2 ? 'week2' : v.mark ?? v.repeat ?? ''} onChange={(e) => setRepeat(e.target.value)}>
-              <option value="">不重複</option>
-              {Object.entries(REPEATS).map(([r, name]) => <option key={r} value={r}>{name}</option>)}
-            </select>
-          </label>
+          <Drop label="重複" items={[['', '不重複'], ...Object.entries(REPEATS)]} value={v.repeat === 'week' && v.repeat_every === 2 ? 'week2' : v.mark ?? v.repeat ?? ''}
+            open={open === 'repeat'} onOpen={() => setOpen(open === 'repeat' ? null : 'repeat')} onPick={(r) => { setRepeat(r); setOpen(null) }} />
           {v.repeat === 'week' && (
             <div className="line days" role="group" aria-label="星期幾">
               {weekOrder(prefs.monday ? 1 : 0).map((n) => <button type="button" key={n} aria-label={`週${WEEKDAYS[n]}`} aria-pressed={v.repeat_days!.includes(n)} onClick={() => toggleDay(n)}>{WEEKDAYS[n]}</button>)}
@@ -241,12 +239,8 @@ export function EventForm({ occ, events, holidays, day, now, onClose, onChange }
           )}
         </div>
         <div className="group">
-          <label className="line">提醒
-            <select aria-label="提醒" value={v.remind ?? ''} onChange={(e) => set({ remind: e.target.value === '' ? null : Number(e.target.value) })}>
-              <option value="">不提醒</option>
-              {reminders.map(([m, name]) => <option key={m} value={m}>{name}</option>)}
-            </select>
-          </label>
+          <Drop label="提醒" items={[['', '不提醒'], ...reminders.map(([m, name]): [string, string] => [String(m), name])]} value={String(v.remind ?? '')}
+            open={open === 'remind'} onOpen={() => setOpen(open === 'remind' ? null : 'remind')} onPick={(m) => { set({ remind: m === '' ? null : Number(m) }); setOpen(null) }} />
           {v.remind !== null && <PushSwitch quiet />}
         </div>
         <label className="field"><span className="hide">備註</span><textarea rows={3} maxLength={2000} placeholder="備註" value={v.note} onChange={(e) => set({ note: e.target.value })} /></label>

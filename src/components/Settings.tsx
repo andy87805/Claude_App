@@ -4,6 +4,7 @@ import { api, explain, giveFile, type KeyKind } from '@/lib/client'
 import type { CalEvent } from '@/lib/events'
 import { toIcs } from '@/lib/ics'
 import type { Prefs } from '@/lib/prefs'
+import { Options } from './kit'
 import { Categories, DefaultReminders, Look } from './Look'
 import { PushSwitch } from './PushSwitch'
 import { Sheet } from './Sheet'
@@ -129,10 +130,7 @@ export function Settings({ events, prefs, photo, onPrefs, onPhoto, onRestore, on
           <li>安裝免費的 <a href="https://apps.apple.com/tw/app/scriptable/id1405459188" target="_blank" rel="noreferrer">Scriptable</a>。</li>
           <li>
             <span>點小工具時打開：</span>
-            <select value={open} aria-label="點小工具時打開" onChange={(e) => { setOpen(e.target.value as 'app' | 'safari'); setCode('') }}>
-              <option value="app">主畫面的 App</option>
-              <option value="safari">Safari</option>
-            </select>
+            <Options label="點小工具時打開" items={[['app', '主畫面的 App'], ['safari', 'Safari']]} value={open} onPick={(v) => { setOpen(v as 'app' | 'safari'); setCode('') }} />
             {code ? <Copy text={code}>複製小工具程式碼</Copy> : <NewKey kind="widget" used={have.includes('widget')} label="產生小工具程式碼" onKey={fillWidget} />}
           </li>
           <li>打開 Scriptable，按右上角「＋」，貼上程式碼。點上方的名稱改成「每週行程」，按「Done」。</li>

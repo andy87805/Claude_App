@@ -1,9 +1,11 @@
 'use client'
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
-import { addDays, addMonths, dayOfMonth, gridWeeks, WEEKDAYS, weekday, weekOrder } from '@/lib/dates'
+import { useState, type CSSProperties } from 'react'
+import { addDays, addMonths, dayOfMonth, diffDays, gridWeeks, WEEKDAYS, weekday, weekOrder } from '@/lib/dates'
 import { expand, lengthLabel, type CalEvent, type Draft } from '@/lib/events'
 import { categoryOf, COLORS, type Color } from '@/lib/prefs'
+import { Mark, Roll } from './kit'
 import { paint, usePrefs } from './prefs'
+import { Unfold } from './Unfold'
 
 const mins = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3))
 const two = (n: number) => String(n).padStart(2, '0')
@@ -24,6 +26,14 @@ export function Calendar({ value, onPick, min, range, color = 'gray', events, ho
   const first = monday ? 1 : 0
   const [month, setMonth] = useState(() => addMonths(value, 0))
   const [far, setFar] = useState(false)
+  const [slide, setSlide] = useState('')
+  const [was, setWas] = useState(value)
+  if (was !== value) { // 在別的地方改了日期，跟著翻到那個月
+    setWas(value)
+    if (value.slice(0, 7) !== month.slice(0, 7)) setMonth(addMonths(value, 0))
+  }
+  const turn = (n: number) => { setSlide(n > 0 ? 'from-right' : 'from-left'); setMonth(addMonths(month, n)) }
+  const at = diffDays(gridWeeks(month, first)[0], value)
   const last = addDays(addMonths(month, 1), -1)
   const busy = far ? [] : expand(events, month, last)
   const dots = (d: string) => [...new Set(busy.filter((o) => o.start <= d && o.end >= d).map((o) => categoryOf(categories, o.event.category).color))].slice(0, 3)
@@ -34,8 +44,8 @@ export function Calendar({ value, onPick, min, range, color = 'gray', events, ho
         <button type="button" className="cal-title" aria-expanded={far} aria-label={`${Number(month.slice(0, 4))}年${Number(month.slice(5, 7))}月，換月份`} onClick={() => setFar(!far)}>
           {month.slice(0, 4)}年{!far && `${Number(month.slice(5, 7))}月`}<i aria-hidden="true" />
         </button>
-        <button type="button" aria-label={far ? '前一年' : '上個月'} onClick={() => setMonth(addMonths(month, -step))}><Arrow back /></button>
-        <button type="button" aria-label={far ? '後一年' : '下個月'} onClick={() => setMonth(addMonths(month, step))}><Arrow /></button>
+        <button type="button" aria-label={far ? '前一年' : '上個月'} onClick={() => turn(-step)}><Arrow back /></button>
+        <button type="button" aria-label={far ? '後一年' : '下個月'} onClick={() => turn(step)}><Arrow /></button>
       </div>
       {far
         ? <div className="cal-months">
@@ -44,7 +54,7 @@ export function Calendar({ value, onPick, min, range, color = 'gray', events, ho
               return <button type="button" key={m} aria-pressed={m.slice(0, 7) === value.slice(0, 7)} className={m.slice(0, 7) === today.slice(0, 7) ? 'now' : undefined} onClick={() => { setMonth(m); setFar(false) }}>{i + 1}月</button>
             })}
           </div>
-        : <div className="cal-days">
+        : <div className={`cal-days ${slide}`} key={month}>
             {weekOrder(first).map((n) => <span key={n} aria-hidden="true">{WEEKDAYS[n]}</span>)}
             {gridWeeks(month, first).flatMap((w) => Array.from({ length: 7 }, (_, i) => addDays(w, i))).map((d) => {
               if (d.slice(0, 7) !== month.slice(0, 7)) return <em key={d} />
@@ -57,40 +67,35 @@ export function Calendar({ value, onPick, min, range, color = 'gray', events, ho
                 </button>
               )
             })}
+            <Mark col={at % 7} row={Math.floor(at / 7)} hide={value.slice(0, 7) !== month.slice(0, 7)} />
           </div>}
     </div>
   )
 }
 
 /** 選時間：點一下幾點、點一下幾分。不是 5 的倍數就用 −1、＋1 */
-function Clock({ value, onPick }: { value: string | null; onPick: (time: string) => void }) {
+export function Clock({ value, onPick }: { value: string | null; onPick: (time: string) => void }) {
   const h = value === null ? -1 : Number(value.slice(0, 2))
   const m = value === null ? 0 : Number(value.slice(3))
-  const hours = (from: number) => Array.from({ length: 12 }, (_, i) => from + i).map((n) => <button type="button" key={n} aria-label={`${n} 點`} aria-pressed={n === h} onClick={() => onPick(hhmm(n * 60 + m))}>{n}</button>)
   const nudge = (n: number) => onPick(hhmm((h * 60 + m + n + 1440) % 1440))
   return (
     <div className="clock" role="group" aria-label="時間">
-      <small>上午</small><div>{hours(0)}</div>
-      <small>下午</small><div>{hours(12)}</div>
-      <small>幾分</small>
+      <div className="sides" aria-hidden="true"><small>上午</small><small>下午</small></div>
+      <div className="hours">
+        {Array.from({ length: 24 }, (_, n) => <button type="button" key={n} aria-label={`${n} 點`} aria-pressed={n === h} onClick={() => onPick(hhmm(n * 60 + m))}>{n}</button>)}
+        <Mark col={h % 6} row={Math.floor(h / 6)} gap={h > 11 ? 10 : 0} hide={h < 0} />
+      </div>
+      <div className="sides" aria-hidden="true"><small>幾分</small></div>
       <div className="minutes">
         {Array.from({ length: 12 }, (_, i) => i * 5).map((n) => <button type="button" key={n} disabled={h < 0} aria-label={`${n} 分`} aria-pressed={h >= 0 && n === m} onClick={() => onPick(hhmm(h * 60 + n))}>{two(n)}</button>)}
-        <button type="button" className="nudge" disabled={h < 0} aria-label="早 1 分鐘" onClick={() => nudge(-1)}>−1 分</button>
-        <button type="button" className="nudge" disabled={h < 0} aria-label="晚 1 分鐘" onClick={() => nudge(1)}>＋1 分</button>
+        <Mark col={Math.floor(m / 5) % 6} row={Math.floor(m / 30)} hide={h < 0 || m % 5 !== 0} />
+      </div>
+      <div className="nudges">
+        <button type="button" disabled={h < 0} aria-label="早 1 分鐘" onClick={() => nudge(-1)}>−1 分</button>
+        <button type="button" disabled={h < 0} aria-label="晚 1 分鐘" onClick={() => nudge(1)}>＋1 分</button>
       </div>
     </div>
   )
-}
-
-/** 在表單裡直接展開，不另外跳視窗 */
-export function Unfold({ children }: { children: React.ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur() // 收起鍵盤，才看得到
-    ref.current!.scrollIntoView({ block: 'nearest' })
-    ref.current!.previousElementSibling!.scrollIntoView({ block: 'nearest' }) // 放不下時，上面的時間要留在畫面上
-  }, [])
-  return <div className="unfold" ref={ref}>{children}</div>
 }
 
 const LENGTHS: [number, string][] = [[30, '30 分鐘'], [60, '1 小時'], [90, '1.5 小時'], [120, '2 小時'], [180, '3 小時']]
@@ -104,7 +109,7 @@ type Props = Days & {
 export function When({ v, open, onOpen, color, onStart, onEnd, onFrom, onTo, onTimed, onLength, ...days }: Props) {
   const field = (f: Field, name: string, text: string, value: string, empty = false) => (
     <button type="button" className={`${f.endsWith('time') ? 'at' : 'on'}${empty ? ' empty' : ''}`} value={value} aria-label={`${name}：${text}`} aria-expanded={open === f}
-      onClick={() => { if (!v.start_time && f.endsWith('time')) onTimed(); onOpen(open === f ? null : f) }}>{text}</button>
+      onClick={() => { if (!v.start_time && f.endsWith('time')) onTimed(); onOpen(open === f ? null : f) }}>{f.endsWith('time') && !empty ? <Roll text={text} /> : text}</button>
   )
   const length = lengthLabel(v)
   const spent = v.start_time && v.end_time ? (Date.parse(`${v.end_date}T${v.end_time}Z`) - Date.parse(`${v.start_date}T${v.start_time}Z`)) / 60_000 : 0
@@ -116,7 +121,7 @@ export function When({ v, open, onOpen, color, onStart, onEnd, onFrom, onTo, onT
         {field('end_date', '結束日期', shortDay(v.end_date, days.today), v.end_date)}
         {field('start_time', '開始時間', v.start_time ?? '加時間', v.start_time ?? '', !v.start_time)}
         {field('end_time', '結束時間', v.end_time ?? '加時間', v.end_time ?? '', !v.end_time)}
-        <i className="tone" style={paint(color)}>{length}</i>
+        <i className="tone" style={paint(color)}><span key={length}>{length}</span></i>
       </div>
       {open === 'start_date' && <Unfold key="a"><Calendar {...days} value={v.start_date} range={[v.start_date, v.end_date]} color={color} onPick={onStart} /></Unfold>}
       {open === 'end_date' && <Unfold key="b"><Calendar {...days} value={v.end_date} min={v.start_date} range={[v.start_date, v.end_date]} color={color} onPick={onEnd} /></Unfold>}
