@@ -1,0 +1,8 @@
+{"level": 2, "use": "personal", "core": "How many reminders are open, each one's title, and a ring to tick it", "asked": "exactly like the iOS Reminders widget, medium size", "theme": false, "ownLook": true, "build": "tasks",
+"things": ["list button", "empty ring", "paper checklist", "pin board", "index card", "bell"],
+"ideas": [
+{"name": "Reminders list", "body": "black card, orange disc with a list icon, big white count, rows with empty grey rings", "holds": "count bottom left, titles right, ring is the tick", "detail": "no dates, no lines, no buttons", "own": false, "ground": "#FFFFFF #000000 #FF9500 #8E8E93, dark #1C1C1E", "type": "default", "rows": "ring, title, small repeat arrows", "fit": 5},
+{"name": "Index cards", "body": "white card with a red head line", "holds": "one reminder a line", "detail": "no count", "own": false, "ground": "#FFFFFF #C8321F #111111, dark #1C1C1E", "type": "default", "rows": "title on a ruled line", "fit": 3},
+{"name": "Bell tag", "body": "blue tag with a bell", "holds": "next reminder on the tag", "detail": "no list in small", "own": false, "ground": "#E7F0FF #1F5FD0 #111111, dark #12203A", "type": "rounded", "rows": "time then title", "fit": 2},
+{"name": "Calm sheet", "body": "white sheet, ink and grey text", "holds": "titles as rows", "detail": "no icon", "own": false, "ground": "#FFFFFF #111111 #6A6A6C, dark #000000", "type": "default", "rows": "title over date", "fit": 3, "calm": true}
+]}

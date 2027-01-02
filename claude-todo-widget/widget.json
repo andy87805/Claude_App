@@ -1,0 +1,10 @@
+{"harness": "1.1", 
+ "name": "提醒事項",
+ "prompt": "加入待辦小工具，要跟 iOS 原生的「提醒事項」中尺寸小工具一模一樣。從我的 Weekly-schedule 連接器讀提醒事項，點圓圈就打勾，點名稱打開網站。",
+ "look": { "level": 2, "style": "Reminders list", "idea": "What is still to do, with a ring to tick", "hero": "The number of open reminders", "verdict": "2 left / all done", "archetype": "color-coded list", "palette": "black card, white ink, orange disc, grey rings", "type": "default, rows 14, count 28 rounded" },
+ "hosts": ["example.com"],
+ "location": false,
+ "settings": [],
+ "connector": { "name": "Weekly-schedule", "tools": ["list_todos", "set_todo"] },
+ "updates": [{ "kind": "poll", "origin": "inferred", "minutes": 30 }]
+}
