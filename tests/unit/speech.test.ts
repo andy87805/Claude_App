@@ -140,7 +140,7 @@ describe('名稱', () => {
     expect(parseSpeech('明天下午三點', now)).toBeNull()
     expect(parseSpeech('  ', now)).toBeNull()
   })
-  test.each([['明天客戶會議', 'work'], ['明天健身房', 'sport'], ['明天看牙醫', 'life'], ['明天繳電費', 'other']])('%s 的分類', (text, category) => {
+  test.each([['明天客戶會議', 'work'], ['明天健身房', 'sport'], ['明天看牙醫', 'life'], ['明天繳電費', 'life'], ['明天那件事', 'other']])('%s 的分類', (text, category) => {
     expect(parseSpeech(text, now)?.category).toBe(category)
   })
 })

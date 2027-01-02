@@ -1,6 +1,8 @@
 import { headers } from 'next/headers'
 import { ems } from '@/lib/events'
+import type { Category } from '@/lib/prefs'
 import { rpc } from '@/lib/server'
+import { choicesFor, type Pick } from '@/lib/topics'
 
 /** 名稱 → AI 取的短名稱，由長到短。空的是問過但不能用 */
 export type Names = Record<string, string[]>
@@ -41,7 +43,7 @@ const asking = new Set<string>()
 let rest = 0
 const off = () => !process.env.NAMING_URL || Date.now() < rest
 
-/** 請 AI 從幾個分類名稱裡選一個。Siri 正在等，所以只等四秒；問不到或亂答就是 null */
+/** 請 AI 從幾個分類名稱裡選一個。人正在等，所以只等四秒；問不到或亂答就是 null */
 export async function pickName(title: string, choices: string[]): Promise<string | null> {
   if (off()) return null
   try {
@@ -52,6 +54,13 @@ export async function pickName(title: string, choices: string[]): Promise<string
     note(e)
     return null
   }
+}
+
+/** 規則不確定時請 AI 選分類。null 是問不到，或 AI 也看不出來（選「其他」），就照規則猜的 */
+export async function pickCategory(title: string, list: Category[], canCreate: boolean): Promise<Pick | null> {
+  const choices = choicesFor(list, canCreate)
+  const name = await pickName(title, choices.map((c) => c.name))
+  return choices.slice(0, -1).find((c) => c.name === name) ?? null
 }
 
 /** 還沒問過、要問 AI 的名稱。沒有設定小程式的網址或正在休息時是空的 */

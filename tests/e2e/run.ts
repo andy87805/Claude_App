@@ -329,7 +329,7 @@ try {
     await shot('下一週')
   })
   await test('重複行程：只改這一次、只刪這一次、全部刪除', async () => {
-    const weekly = () => page.getByRole('button', { name: /部門週會/ })
+    const weekly = () => page.locator('.item', { hasText: '部門週會' }) // 不算最下面的「下一個」
     await weekly().click()
     await page.getByLabel('名稱').fill('部門週會改線上')
     await button('儲存').click()
@@ -485,6 +485,20 @@ try {
     await assert.rejects(open('x'))
   })
 
+  await test('打名稱就自動選分類，規則看不出來的問 AI，自己選過就不動', async () => {
+    const chosen = (name: string) => page.locator(`[role=radio][aria-checked=true]:has-text("${name}")`).waitFor()
+    await button('新增行程').click()
+    await page.getByLabel('名稱').fill('健身')
+    await chosen('運動')
+    await page.getByLabel('名稱').fill('去看楓葉')
+    await chosen('生活')
+    await page.getByRole('radio', { name: '工作' }).click()
+    await page.getByLabel('名稱').fill('健身房')
+    await page.waitForTimeout(700)
+    await chosen('工作')
+    await button('取消').click()
+    assert.equal((await fetch(`${SITE}/api/sort`, { method: 'POST', body: JSON.stringify({ title: '去看楓葉' }) })).status, 401)
+  })
   await test('打前幾個字就列出以前的，點了一起填好；時間重疊先說', async () => {
     await button('新增行程').click()
     await page.getByLabel('名稱').fill('專案')
@@ -795,7 +809,7 @@ try {
     await page.emulateMedia({ colorScheme: 'dark' })
     await shot('月-長名稱-深色')
     await button('週').click()
-    for (let i = 0; i < 2; i++) await button('下一週').click()
+    for (let i = today === sunday ? 3 : 2; i; i--) await button('下一週').click() // 前面改成週一開始，星期日就還在上一週
     for (const title of [long[0], '帶爸媽去宜蘭泡溫泉順便逛夜市']) {
       const name = page.locator('.item .name', { hasText: title }).first()
       assert(await name.evaluate((e) => e.scrollHeight <= e.clientHeight + 1 && e.scrollWidth <= e.clientWidth + 1), `週檢視的「${title}」不完整`)

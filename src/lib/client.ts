@@ -90,6 +90,8 @@ export const api = {
     keep([...waiting(), c])
     return false
   }),
+  /** 規則不確定時請 AI 選分類 */
+  sort: (title: string) => send<string | null>('POST', '/api/sort', { title }, 6000),
   deleted: () => send<CalEvent[]>('GET', '/api/trash'),
   savePrefs(p: Prefs) {
     version++

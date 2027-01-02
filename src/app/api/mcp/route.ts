@@ -5,8 +5,9 @@ import { addDays, diffDays, firstOn, gridWeeks, nowInTaipei } from '@/lib/dates'
 import { brief, clashes, expand, type CalEvent, type Draft } from '@/lib/events'
 import { allHolidays } from '@/lib/holidays'
 import { giveNames, unnamed, type Names } from '@/lib/naming'
-import { fallback, kinds, readPrefs, type Prefs } from '@/lib/prefs'
+import { kinds, readPrefs, type Prefs } from '@/lib/prefs'
 import { json, rpc } from '@/lib/server'
+import { sort } from '@/lib/topics'
 
 const MOST = 500
 const say = (data: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(data) }] })
@@ -41,7 +42,7 @@ function connector(token: string, events: CalEvent[], prefs: Prefs, names: Names
     end_date: z.iso.date().optional().describe('不同天才需要給'),
     start_time: time.optional().describe('HH:MM，24 小時制。沒給就是全天'),
     end_time: time.optional(),
-    kind: z.enum(prefs.categories.map((c) => c.id) as [string, ...string[]]).optional().describe(`分類：${list}。不確定就不要給`),
+    kind: z.enum(prefs.categories.map((c) => c.id) as [string, ...string[]]).optional().describe(`分類：${list}。沒給就照名稱自動選`),
     note: z.string().max(2000).optional().describe('地點、網址、電話、要帶的東西'),
     repeat: z.enum(['day', 'week', 'month', 'year']).optional(),
     repeat_every: z.union([z.literal(1), z.literal(2)]).optional().describe('每週重複時：1 是每週，2 是每兩週'),
@@ -67,7 +68,7 @@ function connector(token: string, events: CalEvent[], prefs: Prefs, names: Names
       const overnight = length === 0 && w.start_time && w.end_time && w.end_time < w.start_time ? 1 : 0
       const event: Omit<Draft, 'remind'> = {
         title: w.title, start_date, end_date: addDays(start_date, length + overnight), start_time: w.start_time ?? null, end_time: w.end_time ?? null,
-        category: w.kind ?? fallback(prefs.categories).id, note: w.note ?? '', repeat: w.repeat ?? null, repeat_every: (weekly && w.repeat_every) || 1, repeat_days, repeat_until: (w.repeat && w.repeat_until) || null, mark: null, since: null,
+        category: w.kind ?? sort(w.title, prefs.categories, false).category, note: w.note ?? '', repeat: w.repeat ?? null, repeat_every: (weekly && w.repeat_every) || 1, repeat_days, repeat_until: (w.repeat && w.repeat_until) || null, mark: null, since: null,
       }
       // Claude 重試或同一張圖傳兩次，不要變成兩筆
       if (now.some((e) => e.title === event.title && e.start_date === event.start_date && e.start_time === event.start_time && e.repeat === event.repeat)) { out.same.push(event.title); continue }

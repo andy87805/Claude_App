@@ -121,7 +121,7 @@ describe('Claude 新增行程', () => {
   test('一次加好幾個，沒給的用預設；跨半夜算隔天', async () => {
     const out = await add({ title: '演唱會', start_date: day, start_time: '19:30', end_time: '22:00', note: '小巨蛋' }, { title: '夜唱', start_date: day, start_time: '23:00', end_time: '02:00', kind: 'life' }, { title: '特休', start_date: day })
     expect(out.added).toHaveLength(3)
-    expect(await all()).toMatchObject([{ title: '特休', start_time: null, remind: null }, { title: '演唱會', category: 'other', note: '小巨蛋', remind: 30 }, { title: '夜唱', category: 'life', end_date: addDays(day, 1) }])
+    expect(await all()).toMatchObject([{ title: '特休', start_time: null, remind: null }, { title: '演唱會', category: 'life', note: '小巨蛋', remind: 30 }, { title: '夜唱', category: 'life', end_date: addDays(day, 1) }])
   })
   test('同一個再送一次不會變兩筆；時間重疊會說', async () => {
     await add({ title: '演唱會', start_date: day, start_time: '19:30', end_time: '22:00' })

@@ -121,15 +121,16 @@ const CATEGORY = '([^，,。、!！?？\\s「」]{1,8}?)'
 const SAID = [
   new RegExp(`[，,。、]?(?:幫我)?(?:放|歸|分|加|記)(?:到|在|進|入|成)「?${CATEGORY}」?的?(?:這個)?(?:分類|類別|那一類)(?:裡面?)?[。!！]?$`),
   new RegExp(`^(?:幫我)?(?:放|歸|分|加|記)(?:到|在|進|入|成)「?${CATEGORY}」?的?(?:這個)?(?:分類|類別)(?:裡面?)?[，,。、]?`),
-  new RegExp(`[，,。、]?(?:分類|類別|歸類)(?:是|為|用|選|叫|到|在|設[定成為]?)「?${CATEGORY}」?[。!！]?$`),
+  new RegExp(`[，,。、]?(?:分類|類別|歸類)(?:是|為|用|選|叫|在|設[定成為]|[放歸加分設改]?[到成]|設)「?${CATEGORY}」?[。!！]?$`),
 ]
-/** 句子裡直接說了分類：「放到寵物分類」「分類是寵物」。「分類寵物」跟名稱很像，所以那一類已經有了才算 */
+/** 句子裡直接說了分類：「放到寵物分類」「分類是寵物」。「分類寵物」「放到寵物」跟名稱很像，所以那一類已經有了才算 */
 function findCategory(text: string, list: Category[]): { name: string; rest: string } | null {
   for (const re of SAID) {
     const m = re.exec(text)
     if (m) return { name: m[1], rest: text.replace(m[0], '') }
   }
   const m = /[，,。、]?(?:分類|類別)([^，,。、\s]{1,8})[。]?$/.exec(text)
+    ?? /[，,。、]?(?:幫我)?[放歸加](?:到|在|進)([^，,。、\s]{1,8})[。]?$/.exec(text)
   return m && list.some((c) => c.name === m[1]) ? { name: m[1], rest: text.slice(0, m.index) } : null
 }
 
@@ -149,7 +150,7 @@ function cleanTitle(raw: string): string {
 /** 把一句話變成行程。沒說日期就用 day（沒給就是今天）。聽不出名稱時回傳 null */
 export const parseSpeech = (input: string, now: Moment, day = now.date, prefs: Prefs = DEFAULT): Draft | null => hear(input, now, day, prefs)?.event ?? null
 
-/** 給 Siri 用：多一個 fresh，是沒有適合的分類時建議新建的那一類。這時 event 先放在「其他」。unsure 是看不出分類 */
+/** 多一個 fresh，是沒有適合的分類時建議新建的那一類。這時 event 先放在「其他」。unsure 是看不出分類 */
 type Heard = { event: Draft; fresh: Category | null; unsure: boolean }
 export function hear(input: string, now: Moment, day = now.date, prefs: Prefs = DEFAULT, canCreate = false): Heard | null {
   let text = input.normalize('NFKC').trim()
@@ -173,7 +174,7 @@ export function hear(input: string, now: Moment, day = now.date, prefs: Prefs = 
     const name = cleanTitle(title)
     if (!name) return null
     const shift = (d: string, m: number | null) => (m === null ? d : addDays(d, Math.floor(m / 1440)))
-    const { category, fresh, unsure } = picked ? { ...picked, unsure: false } : sort(name, prefs.categories)
+    const { category, fresh, unsure } = picked ? { ...picked, unsure: false } : sort(name, prefs.categories, canCreate)
     return { fresh, unsure, event: {
       title: name, start_date: shift(start, from), end_date: shift(end, to ?? from),
       start_time: from === null ? null : hhmm(from % 1440), end_time: to === null ? null : hhmm(to % 1440),

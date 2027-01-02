@@ -107,7 +107,7 @@ describe('共用設定', () => {
     const categories: Category[] = [...DEFAULT.categories.slice(1), { id: 'kid', name: '孩子', color: 'pink' }]
     const say = (s: string) => parseSpeech(s, { date: '2027-01-04', time: '08:00' }, undefined, { ...DEFAULT, categories, remind: 60, remind_all_day: 240 })
     expect(say('明天下午三點孩子才藝課')).toMatchObject({ category: 'kid', remind: 60 })
-    expect(say('明天開會')).toMatchObject({ category: 'other', remind: 240 }) // 沒有「工作」這一類了
+    expect(say('明天開會')).toMatchObject({ category: 'life', remind: 240 }) // 沒有「工作」這一類了
     expect(say('明天跑步')).toMatchObject({ category: 'sport' })
   })
 })

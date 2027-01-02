@@ -5,6 +5,6 @@ globalThis.fetch = async (input, init) => {
   const url = String(input?.url ?? input)
   if (url !== 'https://naming.test/') return real(input, init)
   const { title, choices } = JSON.parse(init.body)
-  if (choices) return Response.json({ category: title === '剪指甲' ? '生活' : '其他' })
+  if (choices) return Response.json({ category: { 剪指甲: '生活', 技術分享: '工作', 看楓葉: '生活' }[title] ?? '其他' })
   return Response.json(ANSWERS[title] ?? { medium: '亂編的', short: '亂編' })
 }

@@ -1,11 +1,12 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import { added, single, type Change } from '@/lib/changes'
-import { explain } from '@/lib/client'
+import { api, explain } from '@/lib/client'
 import { addDays, dayOfMonth, diffDays, firstOn, WEEKDAYS, weekday, weekOrder, type Moment } from '@/lib/dates'
 import { clashes, moveDays, moveSeries, moveTo, REMINDERS, suggest, timeRange, titleOn, type CalEvent, type Draft, type Occurrence, type Repeat } from '@/lib/events'
 import { categoryOf } from '@/lib/prefs'
-import { describeEvent, parseSpeech } from '@/lib/speech'
+import { describeEvent, hear } from '@/lib/speech'
+import { sort } from '@/lib/topics'
 import { Ask } from './Ask'
 import { NoteLinks } from './NoteLinks'
 import { paint, usePrefs } from './prefs'
@@ -47,16 +48,27 @@ export function EventForm({ occ, events, holidays, day, now, onClose, onChange }
   const problem = useRef<HTMLParagraphElement>(null)
   useEffect(() => { if (error) problem.current?.scrollIntoView({ block: 'center' }) }, [error])
   // 直接打「下週一下午三點看牙醫」也可以，跟 Siri 用同一套規則
-  const heard = occ || literal ? null : parseSpeech(d.title, now, d.start_date, prefs)
+  const spoken = occ || literal ? null : hear(d.title, now, d.start_date, prefs)
+  const heard = spoken?.event
   const hint = heard && heard.title !== d.title.trim() ? heard : null
   const filled = (h: Draft): Draft => ({
     ...d, title: h.title, start_date: h.start_date, end_date: h.end_date,
     ...((h.start_time || !timed) && { start_time: h.start_time, end_time: h.end_time, remind: h.remind }),
     ...(h.repeat && { repeat: h.repeat, repeat_every: h.repeat_every, repeat_days: h.repeat_days }),
-    ...(!picked && { category: h.category }),
   })
   // 畫面上的欄位直接顯示聽懂的結果；動了其他欄位或按「完成」，就以這個結果為準
-  const v = hint && !timed ? filled(hint) : d
+  const named = hint && !timed ? filled(hint) : d
+  // 沒有自己選過，分類就跟著名稱走。規則不確定時停下來再問 AI
+  const name = occ || picked ? '' : heard?.title ?? d.title.trim()
+  const guess = !name ? null : spoken ? { category: spoken.event.category, unsure: spoken.unsure } : sort(name, prefs.categories, false)
+  const unsure = guess?.unsure ? name : ''
+  const [smart, setSmart] = useState<{ name: string; category: string } | null>(null)
+  useEffect(() => {
+    if (!unsure) return
+    const wait = setTimeout(() => api.sort(unsure).then((category) => category && setSmart({ name: unsure, category })).catch(() => {}), 500)
+    return () => clearTimeout(wait)
+  }, [unsure])
+  const v = guess ? { ...named, category: unsure && smart?.name === unsure ? smart.category : guess.category } : named
   const set = (o: Partial<Draft>) => { setD({ ...v, ...o }); setError('') }
   const setWhen = (o: Partial<Draft>) => { setTimed(true); set(o) }
   const apply = (e: Draft) => { rolled.current = overnight(e); setD(e); setError('') }

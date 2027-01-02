@@ -1,10 +1,9 @@
 import { after } from 'next/server'
 import { nowInTaipei } from '@/lib/dates'
-import { giveNames, pickName, unnamed } from '@/lib/naming'
+import { giveNames, pickCategory, unnamed } from '@/lib/naming'
 import { categoryOf, MOST_CATEGORIES, readPrefs, type Category } from '@/lib/prefs'
 import { body, rpc } from '@/lib/server'
 import { describeEvent, hear } from '@/lib/speech'
-import { choicesFor } from '@/lib/topics'
 
 /** 捷徑把聽到的話送來，回傳一句話讓 Siri 唸。出錯也回 200，捷徑才會把原因唸出來 */
 export async function POST(req: Request): Promise<Response> {
@@ -23,9 +22,7 @@ export async function POST(req: Request): Promise<Response> {
   const { event } = heard
   let { fresh } = heard
   if (heard.unsure && got.status === 200) {
-    const choices = choicesFor(prefs.categories, canCreate)
-    const name = await pickName(event.title, choices.map((c) => c.name))
-    const pick = choices.find((c) => c.name === name)
+    const pick = await pickCategory(event.title, prefs.categories, canCreate)
     if (pick) ({ category: event.category, fresh } = pick)
   }
   let { categories } = prefs
