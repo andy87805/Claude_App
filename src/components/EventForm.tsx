@@ -11,9 +11,8 @@ import { NoteLinks } from './NoteLinks'
 import { paint, usePrefs } from './prefs'
 import { PushSwitch } from './PushSwitch'
 import { Sheet } from './Sheet'
+import { Calendar, hhmm as clock, mins, shortDay, Unfold, When, type Field } from './When'
 
-const mins = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3))
-const clock = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
 const sayDay = (d: string) => `${Number(d.slice(5, 7))}月${dayOfMonth(d)}日 週${WEEKDAYS[weekday(d)]}`
 const REPEATS = { day: '每天', week: '每週', week2: '每兩週', month: '每月', year: '每年', age: '每年・生日', years: '每年・紀念日' }
 
@@ -23,8 +22,8 @@ const WHEN = ['start_date', 'end_date', 'start_time', 'end_time', 'repeat', 'rep
 const overnight = (e: Draft) => !!e.end_time && diffDays(e.start_date, e.end_date) === 1 && e.end_time < e.start_time!
 
 export type Saved = { text: string; day?: string; undo?: boolean }
-type Props = { occ: Occurrence | null; events: CalEvent[]; day: string; now: Moment; onClose: () => void; onChange: (c: Change, done: Saved) => Promise<void> }
-export function EventForm({ occ, events, day, now, onClose, onChange }: Props) {
+type Props = { occ: Occurrence | null; events: CalEvent[]; holidays: Record<string, string>; day: string; now: Moment; onClose: () => void; onChange: (c: Change, done: Saved) => Promise<void> }
+export function EventForm({ occ, events, holidays, day, now, onClose, onChange }: Props) {
   const prefs = usePrefs()
   const [first] = useState<Draft>(() => {
     if (!occ) return { title: '', start_date: day, end_date: day, start_time: null, end_time: null, category: prefs.categories[0].id, note: '', repeat: null, repeat_every: 1, repeat_days: null, repeat_until: null, remind: prefs.remind_all_day, mark: null, since: null }
@@ -39,6 +38,7 @@ export function EventForm({ occ, events, day, now, onClose, onChange }: Props) {
   const [picked, setPicked] = useState(false) // 自己選過分類
   const [used, setUsed] = useState('') // 點過的舊行程名稱
   const [copyTo, setCopyTo] = useState(() => addDays(first.start_date, 1))
+  const [open, setOpen] = useState<Field | 'until' | null>(null) // 正在選哪一個日期或時間
   const [literal, setLiteral] = useState(false) // 名稱就照打的字，不要解讀
   // 結束時間比開始早，自動算成隔天的
   const rolled = useRef(overnight(first))
@@ -60,12 +60,10 @@ export function EventForm({ occ, events, day, now, onClose, onChange }: Props) {
   const apply = (e: Draft) => { rolled.current = overnight(e); setD(e); setError('') }
 
   const moveStart = (start_date: string) => {
-    if (!start_date) return
     setWhen({ start_date, end_date: addDays(start_date, diffDays(v.start_date, v.end_date)), repeat_days: moveDays(v.repeat_days, v.start_date, start_date) })
   }
   const moveTime = (start_time: string) => {
     if (v !== d) rolled.current = overnight(v)
-    if (!start_time) return
     if (!v.start_time || !v.end_time) return setWhen({ start_time })
     // 整段一起移動，長度不變；移過半夜就算隔天
     const was = diffDays(v.start_date, v.end_date)
@@ -83,9 +81,15 @@ export function EventForm({ occ, events, day, now, onClose, onChange }: Props) {
     if (back) rolled.current = false
     setWhen({ end_time: end_time || null, ...(same && early && { end_date: addDays(v.start_date, 1) }), ...(back && { end_date: v.start_date }) })
   }
+  const setLength = (m: number) => {
+    const end = mins(v.start_time!) + m
+    rolled.current = end >= 1440
+    setWhen({ end_time: clock(end), end_date: addDays(v.start_date, Math.floor(end / 1440)) })
+  }
   const setAllDay = (on: boolean) => {
     const from = Math.min((Math.floor(mins(now.time) / 60) + 1) * 60, 22 * 60)
     if (v !== d) rolled.current = overnight(v)
+    if (on && open?.endsWith('time')) setOpen(null)
     const end_date = rolled.current ? v.start_date : v.end_date
     rolled.current = false
     setWhen(on ? { start_time: null, end_time: null, end_date, remind: prefs.remind_all_day } : { start_time: clock(from), end_time: clock(from + 60), remind: prefs.remind })
@@ -147,11 +151,13 @@ export function EventForm({ occ, events, day, now, onClose, onChange }: Props) {
     if (!how) return setAsk('delete')
     return run({ kind: 'remove', id: occ!.event.id, ...(how === 'once' && { date: occ!.start }) }, { text: `已刪除：${occ!.event.title}`, undo: true })
   }
-  const copy = () => copyTo && run({ kind: 'add', event: added(single(moveTo(occ!, copyTo))) }, { text: `已複製到 ${sayDay(copyTo)}`, day: copyTo })
+  const copy = () => run({ kind: 'add', event: added(single(moveTo(occ!, copyTo))) }, { text: `已複製到 ${sayDay(copyTo)}`, day: copyTo })
   // 不小心碰到外面時先問，免得打好的字不見。按「取消」就是真的不要了
   const leave = () => (JSON.stringify(d) === JSON.stringify(first) ? onClose() : setAsk('leave'))
 
   const old = occ || d.title.trim() === used || (hint && timed) ? [] : suggest(events, v.title).filter((e) => !hint || e.title !== v.title)
+  const days = { events, holidays, today: now.date }
+  const color = categoryOf(prefs.categories, v.category).color
   const reminders = REMINDERS[v.start_time ? 'timed' : 'allDay']
   const firstDay = v.repeat === 'week' ? firstOn(v.start_date, v.repeat_days) : v.start_date
   return (
@@ -207,14 +213,8 @@ export function EventForm({ occ, events, day, now, onClose, onChange }: Props) {
         </div>
         <div className="group">
           <label className="line">全天<input type="checkbox" className="switch" role="switch" checked={!v.start_time} onChange={(e) => setAllDay(e.target.checked)} /></label>
-          <div className="line"><span>開始</span><span className="when">
-            <input type="date" aria-label="開始日期" value={v.start_date} onChange={(e) => moveStart(e.target.value)} />
-            {v.start_time && <input type="time" aria-label="開始時間" value={v.start_time} onChange={(e) => moveTime(e.target.value)} />}
-          </span></div>
-          <div className="line"><span>結束</span><span className="when">
-            <input type="date" aria-label="結束日期" min={v.start_date} value={v.end_date} onChange={(e) => { if (e.target.value) { rolled.current = false; setWhen({ end_date: e.target.value }) } }} />
-            {v.start_time && <input type="time" aria-label="結束時間" value={v.end_time ?? ''} onChange={(e) => moveEnd(e.target.value)} />}
-          </span></div>
+          <When {...days} v={v} open={open} onOpen={setOpen} color={color} onStart={moveStart} onEnd={(end_date) => { rolled.current = false; setWhen({ end_date }) }}
+            onFrom={moveTime} onTo={moveEnd} onTimed={() => setAllDay(false)} onLength={setLength} />
           {v.start_time && v.start_date !== v.end_date && timeRange(v)[1] && <p className="note in">結束在隔天</p>}
         </div>
         <div className="group">
@@ -232,7 +232,13 @@ export function EventForm({ occ, events, day, now, onClose, onChange }: Props) {
           {v.mark && <label className="line">{v.mark === 'age' ? '哪一年出生' : '從哪一年開始'}<input type="number" inputMode="numeric" min={1800} max={2200} placeholder="西元年" value={v.since ?? ''} onChange={(e) => set({ since: e.target.value ? Number(e.target.value) : null })} /></label>}
           {titleOn(v, v.start_date) !== v.title && v.title.trim() && v.since! >= 1800 && <p className="note in">{v.start_date.slice(0, 4)} 年會顯示「{titleOn({ ...v, title: v.title.trim() }, v.start_date)}」</p>}
           {firstDay !== v.start_date && !occ && <p className="note in">第一次是 {sayDay(firstDay)}</p>}
-          {v.repeat && <label className="line">重複到（可不填）<input type="date" min={v.start_date} value={v.repeat_until ?? ''} onChange={(e) => set({ repeat_until: e.target.value || null })} /></label>}
+          {v.repeat && <div className="line">重複到<button type="button" className="pick" aria-expanded={open === 'until'} aria-label={`重複到：${v.repeat_until ? shortDay(v.repeat_until, now.date) : '不限'}`} onClick={() => setOpen(open === 'until' ? null : 'until')}>{v.repeat_until ? shortDay(v.repeat_until, now.date) : '不限'}</button></div>}
+          {v.repeat && open === 'until' && (
+            <Unfold>
+              <div className="lengths"><button type="button" aria-pressed={!v.repeat_until} onClick={() => { set({ repeat_until: null }); setOpen(null) }}>不限，一直重複</button></div>
+              <Calendar {...days} value={v.repeat_until ?? v.start_date} min={v.start_date} range={[v.start_date, v.repeat_until ?? v.start_date]} color={color} onPick={(repeat_until) => set({ repeat_until })} />
+            </Unfold>
+          )}
         </div>
         <div className="group">
           <label className="line">提醒
@@ -247,8 +253,8 @@ export function EventForm({ occ, events, day, now, onClose, onChange }: Props) {
         <NoteLinks note={v.note} />
         {occ && JSON.stringify(d) === JSON.stringify(first) && (ask === 'copy'
           ? <Ask text="複製到哪一天？時間和備註會一起帶過去。">
-              <input type="date" aria-label="複製到哪一天" value={copyTo} onChange={(e) => setCopyTo(e.target.value)} />
-              <button type="button" className="strong" disabled={busy || !copyTo} onClick={copy}>複製</button>
+              <Calendar {...days} value={copyTo} onPick={setCopyTo} />
+              <button type="button" className="strong" disabled={busy} onClick={copy}>複製到 {shortDay(copyTo, now.date)}</button>
               <button type="button" onClick={() => setAsk(null)}>先不要</button>
             </Ask>
           : <button type="button" className="again-copy" disabled={busy} onClick={() => setAsk('copy')}>複製到別天</button>)}

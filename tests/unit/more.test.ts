@@ -4,6 +4,7 @@ import { clashes, expand, moveTo, suggest, titleOn, type CalEvent, type Draft } 
 import { toFeed, toIcs } from '@/lib/ics'
 import { noteLinks } from '@/lib/links'
 import { categoryOf, DEFAULT, readPrefs, type Category } from '@/lib/prefs'
+import { lengthLabel } from '@/lib/events'
 import { parseSpeech } from '@/lib/speech'
 
 const draft = (o: Partial<Draft> = {}): Draft => ({
@@ -137,4 +138,12 @@ describe('內建行事曆訂閱', () => {
     expect(out.at(-1)).toMatchObject({ id: 'b', repeat: 'week' })
   })
   test('不含備註，也不重複提醒', () => expect(toIcs(out, new Date(), DEFAULT.categories)).not.toMatch(/私人|VALARM/))
+})
+
+describe('多久', () => {
+  const on = (start_time: string | null, end_time: string | null, end_date = '2027-01-04') => lengthLabel({ start_date: '2027-01-04', end_date, start_time, end_time })
+  test.each([
+    [on('15:00', '15:25'), '25 分'], [on('15:00', '16:30'), '1.5 小時'], [on('15:00', '16:25'), '1 小時 25 分'], [on('23:00', '01:00', '2027-01-05'), '2 小時'],
+    [on('09:30', '10:30', '2027-01-07'), '3 天 1 小時'], [on('15:00', null), ''], [on('15:00', '15:00'), ''], [on(null, null), '1 天'], [on(null, null, '2027-01-06'), '3 天'],
+  ])('%s', (got, want) => expect(got).toBe(want))
 })

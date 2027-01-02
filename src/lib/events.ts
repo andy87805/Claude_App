@@ -232,6 +232,20 @@ export function suggest(events: CalEvent[], typed: string, most = 3): CalEvent[]
 export const timeRange = (e: Pick<CalEvent, 'start_date' | 'end_date' | 'start_time' | 'end_time'>): [string, string?] =>
   !e.start_time ? ['全天'] : e.end_time && (e.start_date === e.end_date || (diffDays(e.start_date, e.end_date) === 1 && e.end_time < e.start_time)) ? [e.start_time, e.end_time] : [e.start_time]
 
+/** 從開始到結束多久：「1.5 小時」「3 天」。沒填結束就是空的 */
+export function lengthLabel(e: Pick<CalEvent, 'start_date' | 'end_date' | 'start_time' | 'end_time'>): string {
+  const days = diffDays(e.start_date, e.end_date)
+  if (!e.start_time) return days < 0 ? '' : `${days + 1} 天`
+  if (!e.end_time) return ''
+  const at = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3))
+  const m = days * 1440 + at(e.end_time) - at(e.start_time)
+  if (m <= 0) return ''
+  if (m < 60) return `${m} 分`
+  if (m >= 1440) return `${Math.floor(m / 1440)} 天${m % 1440 >= 60 ? ` ${Math.floor((m % 1440) / 60)} 小時` : ''}`
+  if (m % 30 === 0) return `${m / 60} 小時`
+  return `${Math.floor(m / 60)} 小時 ${m % 60} 分`
+}
+
 export type Reminder = { occ: Occurrence; at: string; body: string }
 const LATE = 10 // 排程晚到幾分鐘以內還是要提醒
 

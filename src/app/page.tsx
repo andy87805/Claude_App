@@ -9,6 +9,7 @@ import { Settings } from '@/components/Settings'
 import { Sheet } from '@/components/Sheet'
 import { SignIn } from '@/components/SignIn'
 import { paint, PrefsContext } from '@/components/prefs'
+import { Calendar } from '@/components/When'
 import { Toast } from '@/components/Toast'
 import { useDrag } from '@/components/useDrag'
 import { added, applyChange, single, undo, type Change } from '@/lib/changes'
@@ -22,7 +23,7 @@ const GEAR = 'M10.1 5.2L10.4 2.7L13.6 2.7L13.9 5.2L15.5 5.8L17.4 4.3L19.7 6.6L18
 
 type View = 'month' | 'week'
 /** back 是從哪個面板打開的，關掉後回到那裡 */
-type Panel = { kind: 'day'; day: string; back?: Panel } | { kind: 'form'; occ: Occurrence | null; day: string; back?: Panel } | { kind: 'settings' } | { kind: 'search' } | { kind: 'move'; occ: Occurrence; to: string } | null
+type Panel = { kind: 'day'; day: string; back?: Panel } | { kind: 'form'; occ: Occurrence | null; day: string; back?: Panel } | { kind: 'settings' } | { kind: 'search' } | { kind: 'jump' } | { kind: 'move'; occ: Occurrence; to: string } | null
 
 const monthDay = (d: string) => `${Number(d.slice(5, 7))}月${dayOfMonth(d)}日`
 function weekTitle(cursor: string, from: number): string {
@@ -206,10 +207,10 @@ export default function Page() {
         </button>
         <div className="middle">
         <button className="pill icon nav" aria-label={`上一${unit}`} onClick={() => move(-1)}><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" d="M15 5l-7 7 7 7" /></svg></button>
-        <label className="pill title">
+        <div className="pill title">
           <h1>{view === 'month' ? `${cursor.slice(0, 4)}年${Number(cursor.slice(5, 7))}月` : weekTitle(cursor, first)}</h1>
-          <input type="date" aria-label="跳到日期" value={cursor} onChange={(e) => { if (e.target.value) { setSlide(''); setCursor(e.target.value) } }} onClick={(e) => e.currentTarget.showPicker?.()} />
-        </label>
+          <button aria-label="跳到日期" onClick={() => open({ kind: 'jump' })} />
+        </div>
         <button className="pill icon nav" aria-label={`下一${unit}`} onClick={() => move(1)}><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg></button>
         </div>
         <div className="pill seg" role="group" aria-label="顯示方式">
@@ -248,7 +249,13 @@ export default function Page() {
           {!expand(shown, panel.day, panel.day).length && <p className="empty">{filter ? `這天沒有「${filter.name}」的行程` : '這天沒有行程'}</p>}
         </Sheet>
       )}
-      {panel?.kind === 'form' && <EventForm key={panel.occ?.event.id ?? 'new'} occ={panel.occ} events={events} day={panel.day} now={now} onClose={back} onChange={(c, done) => commit([c], done)} />}
+      {panel?.kind === 'jump' && (
+        <Sheet label="跳到日期" onClose={back}>
+          <header className="bar-top"><button onClick={back}>關閉</button><h2>跳到日期</h2><span /></header>
+          <Calendar events={shown} holidays={holidays} today={now.date} value={cursor} onPick={(day) => { setSlide(''); setCursor(day); back() }} />
+        </Sheet>
+      )}
+      {panel?.kind === 'form' && <EventForm key={panel.occ?.event.id ?? 'new'} occ={panel.occ} events={events} holidays={holidays} day={panel.day} now={now} onClose={back} onChange={(c, done) => commit([c], done)} />}
       {panel?.kind === 'search' && <Search events={events} query={query} now={now} only={filter?.id ?? null} onOnly={(id) => { setOnly(id); setPanel(null) }} onQuery={setQuery} onPick={(day) => { setSlide(''); setCursor(day); setPanel({ kind: 'day', day, back: panel }) }} onClose={() => setPanel(null)} />}
       {panel?.kind === 'settings' && <Settings events={events} prefs={prefs} photo={photo} onPrefs={savePrefs} onPhoto={setPhoto} onRestore={(event) => commit([{ kind: 'restore', event }], { text: `已救回：${event.title}` })} onClose={() => setPanel(null)} onSignedOut={() => { setPanel(null); setEvents([]); setGate('out') }} />}
       {panel?.kind === 'move' && (
