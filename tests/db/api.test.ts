@@ -251,3 +251,37 @@ describe('歲數和週年', () => {
     expect(await save({ ...old, repeat: null }, id)).toMatchObject({ mark: null, since: null })
   })
 })
+
+describe('Siri 建分類', () => {
+  const pet = { id: 'pet', name: '寵物', color: 'orange' }
+  const base = { categories: [{ id: 'work', name: '工作', color: 'red' }, { id: 'other', name: '其他', color: 'amber' }], remind: 30, remind_all_day: null, monday: false, theme: 'white' }
+  const names = async (t = token) => (await call(db, 'get_prefs', { token: t }))?.categories.map((c: { name: string }) => c.name)
+  test('沒改過設定時用預設的再加一類；重複說不會多一類', async () => {
+    const { key } = await call(db, 'new_key', { token, kind: 'siri' })
+    expect((await call(db, 'add_category', { token: key, category: pet, base })).map((c: { id: string }) => c.id)).toEqual(['work', 'other', 'pet'])
+    await call(db, 'add_category', { token: key, category: pet, base })
+    await call(db, 'add_category', { token: key, category: { ...pet, id: 'x1' }, base })
+    expect(await names()).toEqual(['工作', '其他', '寵物'])
+  })
+  test('只加分類，別的設定不動；滿 12 個就不加', async () => {
+    const { key } = await call(db, 'new_key', { token, kind: 'siri' })
+    const categories = Array.from({ length: 11 }, (_, i) => ({ id: `c${i}`, name: `第${i}類`, color: 'red' }))
+    await call(db, 'save_prefs', { token, prefs: { ...base, categories, remind: 60, monday: true, theme: 'mint' } })
+    await call(db, 'add_category', { token: key, category: pet, base })
+    await call(db, 'add_category', { token: key, category: { id: 'car', name: '車子', color: 'gray' }, base })
+    const prefs = await call(db, 'get_prefs', { token })
+    expect(prefs).toMatchObject({ remind: 60, monday: true, theme: 'mint' })
+    expect(prefs.categories).toHaveLength(12)
+    expect(prefs.categories.at(-1)).toEqual(pet)
+  })
+  test('別的金鑰不能用，名稱不合理也不行', async () => {
+    for (const kind of ['widget', 'claude', 'feed']) {
+      const { key } = await call(db, 'new_key', { token, kind })
+      await expect(call(db, 'add_category', { token: key, category: pet, base })).rejects.toMatchObject({ code: 'PT401' })
+    }
+    const { key } = await call(db, 'new_key', { token, kind: 'siri' })
+    await expect(call(db, 'add_category', { token: key, category: { ...pet, name: ' ' }, base })).rejects.toMatchObject({ code: 'PT400' })
+    await expect(call(db, 'add_category', { token: key, category: { name: '寵物' }, base })).rejects.toMatchObject({ code: 'PT400' })
+    expect(await names()).toBeUndefined()
+  })
+})

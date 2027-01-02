@@ -50,7 +50,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .seg button { position: relative; width: 38px; height: 38px; border-radius: 19px; color: var(--gray); }
 .seg button::after { content: ""; position: absolute; inset: -4px 0; }
 .seg button[aria-pressed=true] { background: var(--accent); color: var(--paper); font-weight: 600; }
-.seg .dots { color: var(--ink); font-size: 20px; line-height: 1; }
+.seg .gear { color: var(--ink); display: grid; place-items: center; }
 
 main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .from-right { animation: slide .22s ease-out; --x: 40px; }

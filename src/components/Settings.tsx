@@ -162,6 +162,7 @@ export function Settings({ events, prefs, photo, onPrefs, onPhoto, onRestore, on
           <li>加入動作「朗讀文字」，內容選「URL 的內容」。</li>
           <li>說「嘿 Siri，加行程」，等它開始聽，再說「下週一下午三點看牙醫」。</li>
         </ol>
+        <p className="note">日期、時間、名稱和分類會自動分好。沒有適合的分類就建一個，也可以自己說「放到寵物分類」。</p>
       </Guide>
 
       <Guide title="在 iPhone 內建行事曆看" done={have.includes('feed')}>

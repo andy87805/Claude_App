@@ -13,7 +13,7 @@
 | Siri | 「嘿 Siri，加行程」→「下週一下午三點看牙醫」 | `src/lib/speech.ts`、`src/app/api/siri` |
 | 資料庫 | Supabase，所有讀寫都經過檢查憑證的函式 | `supabase/migrations` |
 
-手機上的安裝步驟在 App 的「⋯」設定裡。為什麼這樣做，見 [docs/設計.md](docs/設計.md)。
+手機上的安裝步驟在 App 右上角的齒輪裡。為什麼這樣做，見 [docs/設計.md](docs/設計.md)。
 
 ## 開發
 

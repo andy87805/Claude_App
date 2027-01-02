@@ -18,6 +18,8 @@ import { clashes, expand, linesNeeded, moveSeries, moveTo, nextUp, occurrenceOn,
 import { HOLIDAYS } from '@/lib/holidays'
 import { DEFAULT, type Prefs } from '@/lib/prefs'
 
+const GEAR = 'M10.1 5.2L10.4 2.7L13.6 2.7L13.9 5.2L15.5 5.8L17.4 4.3L19.7 6.6L18.2 8.5L18.8 10.1L21.3 10.4L21.3 13.6L18.8 13.9L18.2 15.5L19.7 17.4L17.4 19.7L15.5 18.2L13.9 18.8L13.6 21.3L10.4 21.3L10.1 18.8L8.5 18.2L6.6 19.7L4.3 17.4L5.8 15.5L5.2 13.9L2.7 13.6L2.7 10.4L5.2 10.1L5.8 8.5L4.3 6.6L6.6 4.3L8.5 5.8Z'
+
 type View = 'month' | 'week'
 /** back 是從哪個面板打開的，關掉後回到那裡 */
 type Panel = { kind: 'day'; day: string; back?: Panel } | { kind: 'form'; occ: Occurrence | null; day: string; back?: Panel } | { kind: 'settings' } | { kind: 'search' } | { kind: 'move'; occ: Occurrence; to: string } | null
@@ -213,7 +215,7 @@ export default function Page() {
         <div className="pill seg" role="group" aria-label="顯示方式">
           <button aria-pressed={view === 'month'} onClick={() => switchTo('month')}>月</button>
           <button aria-pressed={view === 'week'} onClick={() => switchTo('week')}>週</button>
-          <button className="dots" aria-label="設定" onClick={() => open({ kind: 'settings' })}>⋯</button>
+          <button className="gear" aria-label="設定" onClick={() => open({ kind: 'settings' })}><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round" d={GEAR} /><circle cx="12" cy="12" r="3.1" fill="none" stroke="currentColor" strokeWidth="1.9" /></svg></button>
         </div>
       </header>
 

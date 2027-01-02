@@ -325,7 +325,9 @@ try {
   })
   const siri = (text: string, k = key) => fetch(`${SITE}/api/siri`, { method: 'POST', body: JSON.stringify({ key: k, text }) }).then((r) => r.text())
   await test('Siri 新增後唸出日期，網頁看得到', async () => {
-    assert.match(await siri('後天下午兩點到四點技術分享'), /^已新增：後天\d+月\d+日週.，下午2點到下午4點，技術分享。$/)
+    assert.match(await siri('後天下午兩點到四點技術分享'), /^已新增：後天\d+月\d+日週.，下午2點到下午4點，技術分享。分類是工作。$/)
+    assert.match(await siri('後天下午五點帶狗狗洗澡'), /帶狗狗洗澡。新建了「寵物」分類。$/)
+    assert.match(await siri('後天下午六點遛狗'), /遛狗。分類是寵物。$/)
     assert.match(await siri('開會', '亂猜的'), /金鑰失效/)
     assert.match(await siri('明天下午三點'), /沒有行程名稱/)
     await page.reload()
@@ -467,8 +469,9 @@ try {
     await page.getByLabel('有時間的行程的預設提醒').selectOption({ label: '1 小時前' })
     await page.getByRole('heading', { name: '分類' }).click()
     await button('增加分類').click()
-    await page.getByLabel('第 5 個分類的名稱').fill('孩子')
-    await button('孩子的顏色：橘').click()
+    assert.equal(await page.getByLabel('第 5 個分類的名稱').inputValue(), '寵物') // 剛剛 Siri 建的
+    await page.getByLabel('第 6 個分類的名稱').fill('孩子')
+    await button(/^孩子的顏色：/).click()
     await page.getByRole('radio', { name: '粉' }).click()
     await shot('分類')
     await button('儲存分類').click()
