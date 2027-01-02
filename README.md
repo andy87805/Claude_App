@@ -27,7 +27,11 @@ npm test                          # 日期、語音、資料庫權限
 npm run build && npm run test:e2e # 用瀏覽器走完整套流程，截圖在 test-results/
 ```
 
-`每週行程` 分支推上 GitHub 後，Vercel 會自動上線。資料庫改動要另外套用到 Supabase。
+## 更新網站
+
+推送程式碼**不會**自動更新網站，因為 Vercel 沒有連接 GitHub。更新時先推送，再到 Vercel 的 `weekly-schedule` 專案建立一次正式部署：只上傳 `package.json` 和 `vercel.json`，安裝指令改成下載這個公開儲存庫的指定 commit 後執行 `npm ci`。
+
+有新的 `supabase/migrations/` 時，先更新資料庫，再更新網站。環境變數見 `.env.example`。
 
 ## 忘記密碼
 
