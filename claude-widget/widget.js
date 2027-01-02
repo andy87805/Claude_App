@@ -80,10 +80,10 @@ const fitted = (title, width, most = 2, size = 12) => {
   return { text: text.replaceAll("\u200b", "").trimEnd(), lines };
 };
 /** 放得下就寫完整的名稱，放不下就用網站縮短好的，挑放得下的裡面最長的 */
-const named = (e, width, most) => {
+const named = (e, width, most, size = 12) => {
   const bare = s => s.replace(/\s/g, "");
-  for (const s of [e.title, ...(e.short ?? [])]) { const f = fitted(s, width, most); if (bare(f.text) === bare(s)) return f; }
-  return fitted(e.short?.length ? e.short[e.short.length - 1] : e.title, width, most);
+  for (const s of [e.title, ...(e.short ?? [])]) { const f = fitted(s, width, most, size); if (bare(f.text) === bare(s)) return f; }
+  return fitted(e.short?.length ? e.short[e.short.length - 1] : e.title, width, most, size);
 };
 /** 排一週：跨日的先排，單日的往下放。有空位就多給幾行寫名稱和時間，放不下的算進 more。假日名稱最後排，沒位子就不寫 */
 const plan = (events, first, lanes, width, names) => {
@@ -152,7 +152,7 @@ const agenda = (ctx, days, w, h) => {
         const past = see.isPast(e), tall = mine.length === 1 && lines > 1 && fitted(e.title, bw - 60, 2, 13).lines > 1;
         return HStack({ spacing: 6, width: bw - 2, height: tall ? 37 : 18, frameAlign: "leading", padding: { horizontal: 6 }, background: past ? FILL.past : see.tone(e).fill, cornerRadius: 5, offset: { x: 48 + (k % across) * bw, y: 1 + Math.floor(k / across) * 19 } },
           t(e.time && e.start === day ? e.time : "全天", 13, "regular", { color: gray, width: 38, frameAlign: "leading" }),
-          t(e.title, 13, "regular", { color: past ? gray : ink, privacy: true, lineGap: 0, lineLimit: tall ? 2 : 1, textAlign: "leading" }));
+          t(named(e, bw - 60, tall ? 2 : 1, 13).text, 13, "regular", { color: past ? gray : ink, privacy: true, lineGap: 0, lineLimit: tall ? 2 : 1, textAlign: "leading" }));
       }),
       holiday && mine.length < lines ? t(holiday, 13, "regular", { color: RED, height: 18, offset: { x: 54, y: 1 + mine.length * 19 + (mine.length === 1 && lines > 1 && fitted(mine[0].title, bw - 60, 2, 13).lines > 1 ? 19 : 0) } }) : null,
       mine.length > cut ? t("還有 " + (mine.length - cut) + " 個", 13, "regular", { color: gray, height: 18, offset: { x: 54 + ((slots - 1) % across) * bw, y: 1 + (lines - 1) * 19 } }) : null);
@@ -221,8 +221,8 @@ widget = {
   timeline(ctx) {
     const d = new Date(ctx.now), { today, next } = lookAt(ctx), at = time => new Date(d.getFullYear(), d.getMonth(), d.getDate(), +time.slice(0, 2), +time.slice(3)).getTime() + 1000;
     const turns = next.filter(e => e.time).flatMap(e => [e.start === today ? at(e.time) - 3600000 : 0, e.start === today ? at(e.time) : 0, e.end === today ? at(lastOf(e)) : 0]);
-    const all = [...new Set([ctx.state.tapUntil || 0, ctx.state.page ? ctx.state.page.until : 0, ...turns])].filter(x => x > ctx.now).sort((a, b) => a - b).slice(0, 6);
-    return [...all.map(x => ({ at: x, state: {} })), ...midnights(ctx.now)].sort((a, b) => a.at - b.at).filter((x, i, l) => !i || x.at > l[i - 1].at);
+    const all = [...new Set([ctx.state.tapUntil || 0, ctx.state.page ? ctx.state.page.until : 0, ...turns])].filter(x => x > ctx.now).sort((a, b) => a - b).slice(0, 4);   // 太多張會超過 iPhone 給小工具的記憶體
+    return [...all.map(x => ({ at: x, state: {} })), ...midnights(ctx.now, 2)].sort((a, b) => a.at - b.at).filter((x, i, l) => !i || x.at > l[i - 1].at);
   },
   relevantNow(ctx) {
     const { today, clock, next } = lookAt(ctx), min = s => +s.slice(0, 2) * 60 + +s.slice(3);
