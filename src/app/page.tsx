@@ -8,7 +8,7 @@ import { Sheet } from '@/components/Sheet'
 import { SignIn } from '@/components/SignIn'
 import { api, ApiError, savedEvents } from '@/lib/client'
 import { addDays, addMonths, dayOfMonth, nowInTaipei, WEEKDAYS, weekday, weekStart, type Moment } from '@/lib/dates'
-import { expand, nextUp, type CalEvent, type Occurrence } from '@/lib/events'
+import { expand, linesNeeded, nextUp, type CalEvent, type Occurrence } from '@/lib/events'
 
 type View = 'month' | 'week'
 type Panel = { kind: 'day'; day: string } | { kind: 'form'; occ: Occurrence | null; day: string } | { kind: 'settings' } | null
@@ -134,7 +134,7 @@ export default function Page() {
       <footer className="bottom">
         <button className="pill next" onClick={() => up && edit(up.occ)} disabled={!up}>
           <small>{offline ? '離線，顯示上次的資料' : !up ? '接下來兩個月' : up.state === 'now' ? '進行中' : `下一個・${up.occ.start === now.date ? '' : `${monthDay(up.occ.start)} 週${WEEKDAYS[weekday(up.occ.start)]} `}${timeLabel(up.occ, up.occ.start)}`}</small>
-          <span>{up ? up.occ.event.title : '沒有行程'}</span>
+          <span className={up && linesNeeded(up.occ.event.title, 210, 16) > 1 ? 'long' : undefined}>{up ? up.occ.event.title : '沒有行程'}</span>
         </button>
         <button className="pill plus" aria-label="新增行程" onClick={() => add(inView ? now.date : view === 'month' ? addMonths(cursor, 0) : weekStart(cursor))}>
           <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path stroke="currentColor" strokeWidth="2" strokeLinecap="round" d="M12 4v16M4 12h16" /></svg>

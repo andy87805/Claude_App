@@ -58,11 +58,11 @@ const sayWhen = (e, { today, clock, isPast }) => {
 };
 
 // ---- 月曆格 ----
-/** 名稱放得下的部分，和它佔幾行（12 級字）。整個名稱在一週的畫面看得到 */
-const fitted = (title, width, most = 2) => {
+/** 名稱放得下的部分，和它佔幾行 */
+const fitted = (title, width, most = 2, size = 12) => {
   let text = "", used = 0, lines = 1;
   for (const ch of title) {
-    const wide = ch.codePointAt(0) > 0x2e7f ? 12.5 : 7.6;
+    const wide = ch.codePointAt(0) > 0x2e7f ? size * 1.04 : size * 0.63;
     if (used + wide > width) { if (lines === most) break; lines++; used = 0; }
     text += ch; used += wide;
   }
@@ -72,16 +72,21 @@ const fitted = (title, width, most = 2) => {
 const plan = (events, first, lanes, width) => {
   const busy = daysFrom(0, 7).map(() => Array(lanes).fill(false)), more = Array(7).fill(0), bars = [];
   const list = events.map(e => ({ e, a: Math.max(0, e.start - first), b: Math.min(6, e.end - first) })).filter(x => x.a <= x.b);
+  const spares = busy.map((_, c) => lanes - list.filter(x => x.a <= c && x.b >= c).length);   // 每天都排完後還空幾行
   for (const x of list.filter(x => x.b > x.a)) {
     const cols = daysFrom(x.a, x.b - x.a + 1), lane = daysFrom(0, lanes).find(l => cols.every(c => !busy[c][l]));
-    if (lane === undefined) cols.forEach(c => more[c]++);
-    else { cols.forEach(c => (busy[c][lane] = true)); bars.push({ ...x, lane, rows: 1 }); }
+    if (lane === undefined) { cols.forEach(c => more[c]++); continue; }
+    const need = fitted(x.e.title, cols.length * (width + 4) - 4, lanes).lines;
+    let n = 1;
+    while (n < need && lane + n < lanes && cols.every(c => spares[c] > 0 && !busy[c][lane + n])) { cols.forEach(c => spares[c]--); n++; }
+    for (let l = 0; l < n; l++) cols.forEach(c => (busy[c][lane + l] = true));
+    bars.push({ ...x, lane, rows: n, name: n });
   }
   for (let c = 0; c < 7; c++) {
     const mine = list.filter(x => x.a === c && x.b === c), free = busy[c].filter(b => !b).length, shown = mine.slice(0, free);
     more[c] += mine.length - shown.length;
     let spare = free - shown.length, lane = 0;
-    const name = shown.map(x => fitted(x.e.title, width).lines), rows = shown.map(() => 1);
+    const name = shown.map(x => fitted(x.e.title, width, lanes).lines), rows = shown.map(() => 1);
     for (const goal of [i => name[i], i => name[i] + (shown[i].e.time ? 1 : 0)]) shown.forEach((_, i) => { while (spare && rows[i] < goal(i)) { rows[i]++; spare--; } });
     shown.forEach((x, i) => {
       while (busy[c][lane]) lane++;
@@ -122,10 +127,10 @@ const agenda = (ctx, days, w, h) => {
     return box(0, i * rh, w, rh,
       HStack({ spacing: 3, width: 42, height: 20, ...(now ? { background: ink, clip: "capsule" } : {}) }, t(NAMES[i], 13, "regular", { color: now ? ground : gray }), t(n, 13, "semibold", { color })),
       mine.slice(0, cut).map((e, k) => {
-        const past = see.isPast(e);
-        return HStack({ spacing: 6, width: bw - 2, height: 18, frameAlign: "leading", padding: { horizontal: 6 }, background: past ? FILL.past : FILL[e.kind], cornerRadius: 5, offset: { x: 48 + (k % across) * bw, y: 1 + Math.floor(k / across) * 19 } },
+        const past = see.isPast(e), tall = mine.length === 1 && lines > 1 && fitted(e.title, bw - 60, 2, 13).lines > 1;
+        return HStack({ spacing: 6, width: bw - 2, height: tall ? 37 : 18, frameAlign: "leading", padding: { horizontal: 6 }, background: past ? FILL.past : FILL[e.kind], cornerRadius: 5, offset: { x: 48 + (k % across) * bw, y: 1 + Math.floor(k / across) * 19 } },
           t(e.time && e.start === day ? e.time : "全天", 13, "regular", { color: gray, width: 38, frameAlign: "leading" }),
-          t(e.title, 13, "regular", { color: past ? gray : ink, privacy: true }));
+          t(e.title, 13, "regular", { color: past ? gray : ink, privacy: true, lineGap: 0, lineLimit: tall ? 2 : 1, textAlign: "leading" }));
       }),
       mine.length > cut ? t("還有 " + (mine.length - cut) + " 個", 13, "regular", { color: gray, height: 18, offset: { x: 54 + ((slots - 1) % across) * bw, y: 1 + (lines - 1) * 19 } }) : null);
   });
@@ -139,14 +144,18 @@ const reload = (ctx, o = {}) => Button({ action: "refresh" }, inWords(ctx)
   : Icon("arrow-clockwise", { label: "重新讀取", font: 17, color: gray, width: 32, height: 32, frameAlign: "trailing", ...o }));
 const age = (ctx, o = { fixedSize: true }) => (ctx.state.at && (ctx.state.byTap || ctx.now - ctx.state.at > EVERY * 120000) ? Text({ date: ctx.state.at, style: "relative" }, { font: 13, color: gray, lineLimit: 1, ...o }) : null);
 const missing = (ctx, some, none) => (ctx.state.at ? (some ? null : none) : ctx.loadError ? "連不上" : ctx.state.byTap ? null : "讀取中");
-const row = (e, see, h) => Link(SITE, HStack({ spacing: 8, height: h, ...LEFT }, Capsule({ fill: MARK[e.kind], width: 4, height: 32 }),
-  VStack({ align: "leading", spacing: 4, ...LEFT }, t(e.title, 13, "semibold", { privacy: true, ...LEFT }), t(sayWhen(e, see), 13, "regular", { color: gray, ...LEFT }))));
+/** 一列：名稱和時間。名稱長就排兩行 */
+const row = (e, see, h, w) => {
+  const tall = fitted(e.title, w - 12, 2, 13).lines > 1;
+  return Link(SITE, HStack({ spacing: 8, height: h, ...LEFT }, Capsule({ fill: MARK[e.kind], width: 4, height: tall ? 42 : 32 }),
+    VStack({ align: "leading", spacing: tall ? 0 : 4, lineGap: 0, ...LEFT }, t(e.title, 13, "semibold", { privacy: true, lineLimit: tall ? 2 : 1, textAlign: "leading", ...LEFT }), t(sayWhen(e, see), 13, "regular", { color: gray, ...LEFT }))));
+};
 /** 一行的清單，只放得下最近五個 */
 const line = (e, see) => Link(SITE, HStack({ spacing: 8, height: 32, ...LEFT }, Capsule({ fill: MARK[e.kind], width: 4, height: 20 }), t(e.title, 13, "semibold", { privacy: true, ...LEFT }), t(sayWhen(e, see), 13, "regular", { color: gray, fixedSize: true })));
 const nextList = (ctx, tall) => {
   const see = lookAt(ctx), none = missing(ctx, see.next.length, "接下來沒有行程");
   return none || !see.next.length ? VStack({ spacing: 8, ...FULL }, Icon("calendar", { font: 34, style: "duotone", color: gray, fill: FILL.life }), t(none || "還沒讀取", 15, "regular", { color: gray }))
-    : List({ id: "next", spacing: 0 }, Header({ height: tall ? 32 : 22, padding: { trailing: !tall ? 0 : inWords(ctx) ? 80 : 40 } }, t("接下來", 15, "semibold", LEFT)), tall ? see.next.map(e => row(e, see, tall)) : see.next.slice(0, 5).map(e => line(e, see)));
+    : List({ id: "next", spacing: 0 }, Header({ height: tall ? 32 : 22, padding: { trailing: !tall ? 0 : inWords(ctx) ? 80 : 40 } }, t("接下來", 15, "semibold", LEFT)), tall ? see.next.map(e => row(e, see, tall, ctx.width - 394)) : see.next.slice(0, 5).map(e => line(e, see)));
 };
 // 翻到別的月或週，十分鐘後自己回到現在
 const pageOf = ctx => { const { page } = ctx.state; return page && page.family === ctx.family && page.until > ctx.now ? page.n : 0; };
@@ -159,7 +168,7 @@ const small = ctx => {
   const see = lookAt(ctx), p = partsOf(see.today), { byTap } = ctx.state, none = missing(ctx, see.next.length, "接下來沒有行程");
   const date = p.month + "月" + p.n + "日";
   const body = none || !see.next.length ? Link(SITE, VStack({ align: "leading", spacing: 4, ...FULL, frameAlign: byTap ? "topLeading" : "bottomLeading" }, byTap ? null : VStack({ align: "leading", spacing: 2 }, t("週" + NAMES[p.weekday], 15, "regular", { color: gray }), t(date, 28, "bold", { accentable: true })), Spacer({ minLength: 0 }), t(none || "還沒讀取", 15, "regular", { color: gray })))
-    : List({ id: "next", spacing: 0 }, byTap ? null : Header({ height: 28 }, t(date, 15, "semibold", { minScale: 0.8, ...LEFT })), [...see.next, ...see.done].map(e => row(e, see, 47)));
+    : List({ id: "next", spacing: 0 }, byTap ? null : Header({ height: 28 }, t(date, 15, "semibold", { minScale: 0.8, ...LEFT })), [...see.next, ...see.done].map(e => row(e, see, 47, ctx.width - 40)));
   return VStack({ ...root, align: "leading", spacing: 4 }, byTap ? HStack({ height: 32, ...LEFT }, reload(ctx, { frameAlign: "leading" }), age(ctx, { minScale: 0.6, maxWidth: "infinity", frameAlign: "trailing", textAlign: "trailing" })) : null, body);
 };
 
@@ -218,8 +227,8 @@ widget = {
   lockScreen: {
     circular: ctx => { const { next, today } = lookAt(ctx), n = next.filter(e => e.start <= today).length; return VStack({ spacing: 0 }, Icon("calendar", { font: 17, label: "今天的行程" }), t(n, 20, "semibold", { color: "primary", minScale: 0.6 })); },
     rectangular: ctx => {
-      const see = lookAt(ctx), [e, after] = see.next, line = (s, o) => Text(s, { font: 15, lineLimit: 1, ...LEFT, ...o });
-      return VStack({ align: "leading", spacing: 0, ...LEFT }, e ? [line(e.title, { weight: "semibold", privacy: true }), line(sayWhen(e, see)), after ? line(after.title, { color: "secondary", privacy: true }) : null] : [line("每週行程", { weight: "semibold" }), line("接下來沒有行程")]);
+      const see = lookAt(ctx), [e, after] = see.next, tall = e && fitted(e.title, 150, 2, 15).lines > 1, line = (s, o) => Text(s, { font: 15, lineLimit: 1, ...LEFT, ...o });
+      return VStack({ align: "leading", spacing: 0, ...LEFT }, e ? [line(e.title, { weight: "semibold", privacy: true, lineLimit: tall ? 2 : 1, textAlign: "leading" }), line(sayWhen(e, see)), after && !tall ? line(after.title, { color: "secondary", privacy: true }) : null] : [line("每週行程", { weight: "semibold" }), line("接下來沒有行程")]);
     },
     inline: ctx => { const see = lookAt(ctx), e = see.next[0]; return Text(e ? (sayWhen(e, see) + " " + e.title).slice(0, 24) : "接下來沒有行程", e ? { privacy: true } : {}); },
   },

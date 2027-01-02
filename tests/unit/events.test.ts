@@ -1,4 +1,4 @@
-import { expand, layoutWeek, nextUp, type CalEvent } from '@/lib/events'
+import { expand, layoutWeek, linesNeeded, nextUp, type CalEvent } from '@/lib/events'
 
 const ev = (o: Partial<CalEvent>): CalEvent => ({
   id: 'a', title: '測試', start_date: '2027-01-04', end_date: '2027-01-04', start_time: null, end_time: null,
@@ -55,6 +55,46 @@ describe('一週的排版', () => {
   test('上面的空位會補進去', () => {
     const { bars } = lay([ev({ id: 'x', start_date: '2027-01-10', end_date: '2027-01-11' }), ev({ id: 'y', start_date: '2027-01-13', end_date: '2027-01-13' })])
     expect(bars.map((b) => b.lane)).toEqual([0, 0])
+  })
+})
+
+describe('名稱長的多佔幾行', () => {
+  const week = '2027-01-10'
+  const one = (id: string, day: string, title = id) => ev({ id, title, start_date: day, end_date: day })
+  const want = (o: { event: CalEvent }) => o.event.title.length
+  const rows = (list: CalEvent[], max: number) => layoutWeek(expand(list, week, '2027-01-16'), week, max, want)
+  test('有空位就給需要的行數，下面的行程往下移', () => {
+    const { bars, more } = rows([one('a', '2027-01-12', '三個字'), one('b', '2027-01-12', '短')], 5)
+    expect(bars.map((b) => [b.occ.event.id, b.lane, b.rows])).toEqual([['a', 0, 3], ['b', 3, 1]])
+    expect(more).toEqual([0, 0, 0, 0, 0, 0, 0])
+  })
+  test('空位不夠時輪流分，不會擠掉別的行程', () => {
+    const { bars } = rows([one('a', '2027-01-12', '很長的名稱'), one('b', '2027-01-12', '也很長的名稱')], 4)
+    expect(bars.map((b) => b.rows)).toEqual([2, 2])
+    const full = rows(['a', 'b', 'c'].map((id) => one(id, '2027-01-12', `很長的名稱${id}`)), 3)
+    expect(full.bars.map((b) => b.rows)).toEqual([1, 1, 1])
+  })
+  test('跨日的要每一天下面都有空位', () => {
+    const trip = ev({ id: 'trip', title: '兩行', start_date: '2027-01-11', end_date: '2027-01-13' })
+    expect(rows([trip], 3).bars.map((b) => b.rows)).toEqual([2])
+    const { bars } = rows([trip, one('x', '2027-01-12', 'x'), one('y', '2027-01-12', 'y')], 3)
+    expect(bars.map((b) => b.rows)).toEqual([1, 1, 1])
+  })
+})
+
+describe('一段字要幾行', () => {
+  test('中文一個字一格，放滿就換行', () => {
+    expect(linesNeeded('看牙醫', 48, 12)).toBe(1)
+    expect(linesNeeded('一二三四', 48, 12)).toBe(1)
+    expect(linesNeeded('一二三四五', 48, 12)).toBe(2)
+  })
+  test('英文整個字一起換行，太長的才切開', () => {
+    expect(linesNeeded('Team meeting', 50, 12)).toBe(2)
+    expect(linesNeeded('internationalization', 50, 12)).toBe(3)
+  })
+  test('標點不會放在一行的開頭', () => {
+    expect(linesNeeded('一二三四，', 48, 12)).toBe(2)
+    expect(linesNeeded('一二三四五六七，八', 48, 12)).toBe(3)
   })
 })
 

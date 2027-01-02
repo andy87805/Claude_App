@@ -58,28 +58,66 @@ export function expand(events: CalEvent[], from: string, to: string): Occurrence
   return found.sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : a.event.title.localeCompare(b.event.title)))
 }
 
-export type Bar = { occ: Occurrence; col: number; span: number; lane: number }
+// 一個換行單位：一個中文字（連同前面的括號、後面的標點），或一個英文單字，或空白
+const UNITS = /\p{Ps}*[\u2e80-\u{3ffff}][\p{Po}\p{Pe}]*|[^\u2e80-\u{3ffff}\s]+|\s+/gu
+const wide = (c: string) => (c > '\u{1f000}' ? 1.25 : c >= '\u2e80' ? 1 : /[A-Zmw@%&]/.test(c) ? 0.8 : /[fijlrt.,:;'!|()\s]/.test(c) ? 0.38 : 0.6)
 
-/** 把一週的行程排成橫條：跨日的先排，放不下的算進每天的 more */
-export function layoutWeek(occs: Occurrence[], week: string, maxLanes: number): { bars: Bar[]; more: number[] } {
-  const used: boolean[][] = Array.from({ length: 7 }, () => [])
-  const more = Array<number>(7).fill(0)
-  const bars: Bar[] = []
+/** 一段字在這個寬度下要排幾行。字寬是估的，寧可多算 */
+export function linesNeeded(text: string, width: number, size: number): number {
+  let lines = 1
+  let used = 0
+  for (const unit of text.match(UNITS) ?? []) {
+    const sizes = [...unit].map((c) => wide(c) * size)
+    const total = sizes.reduce((a, b) => a + b, 0)
+    if (used + total <= width) { used += total; continue }
+    if (!unit.trim()) continue // 換行處的空白不佔位置
+    if (used) { lines++; used = 0 }
+    for (const w of sizes) {
+      if (used && used + w > width) { lines++; used = 0 }
+      used += w
+    }
+  }
+  return lines
+}
+
+export type Bar = { occ: Occurrence; col: number; span: number; lane: number; rows: number }
+
+/** 把一週的行程排成橫條：跨日的先排，放不下的算進每天的 more。want 是每個行程想佔幾行，有空位才給 */
+export function layoutWeek(occs: Occurrence[], week: string, maxLanes: number, want: (occ: Occurrence, span: number) => number = () => 1): { bars: Bar[]; more: number[] } {
   const inWeek = occs
     .map((occ) => ({ occ, col: Math.max(0, diffDays(week, occ.start)), last: Math.min(6, diffDays(week, occ.end)) }))
     .filter((x) => x.col <= x.last)
-  const long = inWeek.filter((x) => x.last > x.col)
-  for (const { occ, col, last } of [...long, ...inWeek.filter((x) => x.last === x.col)]) {
-    const cols = Array.from({ length: last - col + 1 }, (_, i) => col + i)
-    let lane = 0
-    while (cols.some((c) => used[c][lane])) lane++
-    if (lane >= maxLanes) cols.forEach((c) => more[c]++)
-    else {
-      cols.forEach((c) => (used[c][lane] = true))
-      bars.push({ occ, col, span: cols.length, lane })
-    }
+    .map(({ occ, col, last }) => ({ occ, col, span: last - col + 1 }))
+  const list = [...inWeek.filter((x) => x.span > 1), ...inWeek.filter((x) => x.span === 1)]
+  const place = (rows: number[]) => {
+    const used: boolean[][] = Array.from({ length: 7 }, () => [])
+    const more = Array<number>(7).fill(0)
+    const bars: Bar[] = []
+    list.forEach((x, i) => {
+      const cols = Array.from({ length: x.span }, (_, c) => x.col + c)
+      const taken = (lane: number) => cols.some((c) => used[c].slice(lane, lane + rows[i]).some(Boolean))
+      let lane = 0
+      while (taken(lane)) lane++
+      if (lane + rows[i] > maxLanes) return cols.forEach((c) => more[c]++)
+      cols.forEach((c) => { for (let r = 0; r < rows[i]; r++) used[c][lane + r] = true })
+      bars.push({ ...x, lane, rows: rows[i] })
+    })
+    return { bars, more }
   }
-  return { bars, more }
+  const rows = list.map(() => 1)
+  const wanted = list.map((x) => Math.min(maxLanes, want(x.occ, x.span)))
+  let best = place(rows)
+  // 一次多給一行、輪流給；會擠掉別的行程就不給
+  while (rows.some((r, i) => r < wanted[i])) {
+    list.forEach((_, i) => {
+      if (rows[i] >= wanted[i]) return
+      rows[i]++
+      const next = place(rows)
+      if (best.bars.every((b) => next.bars.some((n) => n.occ === b.occ))) best = next
+      else wanted[i] = --rows[i]
+    })
+  }
+  return best
 }
 
 const plusHour = (t: string) => `${String(Number(t.slice(0, 2)) + 1).padStart(2, '0')}${t.slice(2)}`

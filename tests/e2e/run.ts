@@ -276,6 +276,18 @@ try {
     await context.setOffline(false)
     await page.getByText('離線，顯示上次的資料').waitFor({ state: 'detached' })
   })
+  await test('名稱長的行程，有空位就排成好幾行', async () => {
+    const long = ['和設計團隊討論新版首頁', '爸爸生日聚餐訂位', 'Dentist appointment']
+    for (const [i, title] of long.entries()) await create(title, add(sunday, 16 + i), { from: '11:00' })
+    await create('帶爸媽去宜蘭泡溫泉順便逛夜市', add(sunday, 19), { until: add(sunday, 20), kind: '生活' })
+    await create('準備下一季的產品規劃簡報和預算表', add(today, 0), { from: '23:58', to: '23:59' })
+    const cut = () => page.locator('.bar span').evaluateAll((all) => all.filter((e) => e.scrollHeight > e.clientHeight + 1 || e.getBoundingClientRect().right > e.parentElement!.getBoundingClientRect().right + 1).map((e) => e.textContent))
+    const left = await cut()
+    for (const title of [...long, '帶爸媽去宜蘭泡溫泉順便逛夜市']) assert(!left.includes(title), `「${title}」沒有完整顯示`)
+    const bottom = await page.locator('.next span').evaluate((e) => [e.textContent, e.scrollHeight - e.clientHeight, e.scrollWidth - e.clientWidth])
+    assert.deepEqual(bottom, ['準備下一季的產品規劃簡報和預算表', 0, 0])
+    await shot('月-長名稱')
+  })
   await test('深色模式和小螢幕', async () => {
     await page.emulateMedia({ colorScheme: 'dark' })
     await shot('月-深色')
