@@ -7,6 +7,7 @@
 | 網頁 App（PWA） | 月／週檢視、新增、修改、重複行程 | `src/` |
 | 桌面小工具（Scriptable） | 大＝一個月、中＝一個禮拜、小＝接下來三個，點了打開 PWA | `public/widget.js` |
 | Claude 連接器 | 讓 Claude 讀行程（只能讀），給 Claude App 的桌面小工具用 | `src/app/api/mcp` |
+| 桌面小工具（Claude App） | 大＝一個月、中＝一個禮拜、小＝接下來的行程，不用裝別的 App | `claude-widget/` |
 | Siri | 「嘿 Siri，加行程」→「下週一下午三點看牙醫」 | `src/lib/speech.ts`、`src/app/api/siri` |
 | 資料庫 | Supabase，所有讀寫都經過檢查憑證的函式 | `supabase/migrations` |
 
@@ -33,6 +34,10 @@ npm run build && npm run test:e2e # 用瀏覽器走完整套流程，截圖在 t
 推送程式碼**不會**自動更新網站，因為 Vercel 沒有連接 GitHub。更新時先推送，再到 Vercel 的 `weekly-schedule` 專案建立一次正式部署：只上傳 `package.json` 和 `vercel.json`，安裝指令改成下載這個公開儲存庫的指定 commit 後執行 `npm ci`。
 
 有新的 `supabase/migrations/` 時，先更新資料庫，再更新網站。環境變數見 `.env.example`。
+
+## 更新 Claude App 小工具
+
+實際在用的是 Claude 裡名為「每週行程」的私人小工具，`claude-widget/` 是原始碼備份：網址換成了 `example.com`，`replies.json` 是檢查用的假行程。要改時請 Claude 從線上那份改起，改完再更新這裡。
 
 ## 忘記密碼
 

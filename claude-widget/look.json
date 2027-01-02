@@ -1,0 +1,67 @@
+{
+  "level": 2,
+  "use": "personal",
+  "core": "The whole month as a calendar grid with the name of each event in its day, several-day events as one bar; the whole week in medium; today marked",
+  "asked": "like the attached screenshot: a month calendar, or one week, that shows the events right in the grid; no checkboxes for to-dos",
+  "theme": false,
+  "build": "mail",
+  "things": [
+    "wall calendar sheet",
+    "day cell",
+    "colored event strip",
+    "red today stamp",
+    "pocket week planner",
+    "paper tab"
+  ],
+  "ideas": [
+    {
+      "name": "Month sheet",
+      "body": "flat calendar sheet, thin week lines, event strips in 4 clear colors",
+      "holds": "day cell is the date, strip is the event, its length the days, its color the kind",
+      "detail": "no boxes around days, no times in the month",
+      "own": false,
+      "ground": "#FFFFFF, #1C1C1E, #1F5FD0, #1E7B34, #C2410C; dark #1C1C1E",
+      "type": "default",
+      "rows": "7 days in a row, date over up to 3 strips",
+      "fit": 5,
+      "calm": true
+    },
+    {
+      "name": "Week planner",
+      "body": "one wide page with 7 columns, today column tinted",
+      "holds": "column is the day, blocks stand in the order of the day",
+      "detail": "no hour scale",
+      "own": false,
+      "ground": "#F4F7FB, #16202E, #1F5FD0; dark #121821",
+      "type": "default",
+      "rows": "time and name in a column",
+      "fit": 4,
+      "calm": false
+    },
+    {
+      "name": "Tear-off day",
+      "body": "big date of a tear-off calendar, next events beside it",
+      "holds": "number is today, lines are the next events",
+      "detail": "no month view",
+      "own": false,
+      "ground": "#FFFFFF, #C62828, #1C1C1E; dark #1C1C1E",
+      "type": "default",
+      "rows": "time then name",
+      "fit": 2,
+      "calm": false
+    },
+    {
+      "name": "Dot month",
+      "body": "small month of numbers with colored dots, list below",
+      "holds": "dot is an event, list names them",
+      "detail": "names only in the list",
+      "own": false,
+      "ground": "#FFFFFF, #1C1C1E, #0F766E; dark #1C1C1E",
+      "type": "default",
+      "rows": "date, name, time",
+      "fit": 3,
+      "calm": false
+    }
+  ],
+  "ownLook": true
+}

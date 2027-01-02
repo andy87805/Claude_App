@@ -1,0 +1,41 @@
+{
+ "skill": "97be1c24.fb99f335",
+ "harness": "1.1",
+ "name": "每週行程",
+ "prompt": "從我的 Weekly-schedule 連接器讀行程，想要像月曆那樣直接顯示一個月或一個禮拜的行程，代辦勾選就不用了。點小工具就打開行程網站。",
+ "look": {
+  "level": 2,
+  "style": "Month sheet",
+  "idea": "What is on, day by day, this month",
+  "hero": "The month's grid with event names in their days",
+  "archetype": "board",
+  "palette": "white sheet, black ink, pale red, blue, green and amber strips",
+  "type": "default, title 17, all else 13"
+ },
+ "hosts": [
+  "example.com"
+ ],
+ "location": false,
+ "settings": [],
+ "connector": {
+  "name": "Weekly-schedule",
+  "tools": [
+   "list_events"
+  ],
+  "reads": [
+   "list_events"
+  ]
+ },
+ "updates": [
+  {
+   "kind": "clock",
+   "origin": "inferred",
+   "every": 1440
+  },
+  {
+   "kind": "poll",
+   "origin": "inferred",
+   "minutes": 30
+  }
+ ]
+}

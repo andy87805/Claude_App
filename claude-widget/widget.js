@@ -1,0 +1,226 @@
+// 每週行程：大是一個月、中是一個禮拜、小是接下來的行程。只看不改。
+const SITE = "https://example.com/";
+const FULL = { maxWidth: "infinity", maxHeight: "infinity" };
+const LEFT = { maxWidth: "infinity", frameAlign: "leading" };
+const pin = (...kids) => ZStack({ align: "topLeading", ...FULL, frameAlign: "topLeading" }, kids);
+const box = (x, y, w, h, ...kids) => ZStack({ align: "topLeading", width: w, height: h, frameAlign: "topLeading", offset: { x, y } }, kids);
+
+// ---- 日期：一天是一個整數（從 start.js 照抄）----
+const DAY = 86400000;
+const dayAt = (year, month, day) => Date.UTC(year, month - 1, day) / DAY;
+const FORMATS = new Map(), formatOf = (locale, options) => { const key = locale + JSON.stringify(options); if (!FORMATS.has(key)) FORMATS.set(key, new Intl.DateTimeFormat(locale, options)); return FORMATS.get(key); };
+const dayOf = (when, zone) => {
+  if (typeof when === "string" && /^\d{4}-\d{2}-\d{2}([T ][\d:.]+)?$/.test(when)) return dayAt(+when.slice(0, 4), +when.slice(5, 7), +when.slice(8, 10));
+  if (typeof when === "number" && Math.abs(when) < 1e7) return when;
+  const date = new Date(typeof when === "number" && when >= 1e9 && when < 4e9 ? when * 1000 : when ?? NaN), p = {};
+  if (isNaN(date)) return NaN;
+  for (const { type, value } of formatOf("en-US", { timeZone: zone, year: "numeric", month: "numeric", day: "numeric" }).formatToParts(date)) p[type] = +value;
+  return dayAt(p.year, p.month, p.day);
+};
+const partsOf = day => { const d = new Date(day * DAY); return { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, n: d.getUTCDate(), weekday: d.getUTCDay() }; };
+const daysFrom = (first, n) => Array.from({ length: n }, (_, i) => first + i);
+const midnights = (now, n = 3) => Array.from({ length: n }, (_, i) => { const d = new Date(now); return { at: new Date(d.getFullYear(), d.getMonth(), d.getDate() + i + 1).getTime() + 1000, state: {} }; });
+const weekOf = (day, firstWeekday = 0) => daysFrom(day - (partsOf(day).weekday - firstWeekday + 7) % 7, 7);
+const monthGrid = (year, month, firstWeekday = 0) => { const first = weekOf(dayAt(year, month, 1), firstWeekday)[0], weeks = Math.ceil((dayAt(year, month + 1, 1) - first) / 7); return Array.from({ length: weeks }, (_, w) => daysFrom(first + w * 7, 7).map(day => ({ day, n: partsOf(day).n, inMonth: partsOf(day).month === (month + 11) % 12 + 1 }))); };
+const NAMES = ["日", "一", "二", "三", "四", "五", "六"];
+const iso = day => new Date(day * DAY).toISOString().slice(0, 10);
+const clockOf = ctx => formatOf("en-GB", { timeZone: ctx.timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(ctx.now));
+
+// ---- 顏色，和網頁一樣 ----
+const ground = { light: "#FFFFFF", dark: "#1C1C1E" }, ink = { light: "#1A1A1A", dark: "#F2F2F2" }, gray = { light: "#1A1A1AB3", dark: "#F2F2F2B3" }, muted = { light: "#1A1A1A9E", dark: "#F2F2F28C" };
+const FILL = { work: { light: "#F9DFDC", dark: "#5A302D" }, life: { light: "#DFE7FA", dark: "#2C3A5E" }, sport: { light: "#E0F4E3", dark: "#264A2E" }, other: { light: "#FBECD3", dark: "#55431F" }, past: { light: "#F3F3F5", dark: "#2A2A2D" } };
+const MARK = { work: { light: "#C8453A", dark: "#FF8A7D" }, life: { light: "#2F62C8", dark: "#8FB2FF" }, sport: { light: "#23803F", dark: "#7FD99A" }, other: { light: "#A96A00", dark: "#F0BE62" } };
+const t = (s, font, weight = "regular", o = {}) => Text(String(s), { font, weight, color: ink, lineLimit: 1, ...o });
+const root = { containerBackground: { linear: [ground, ground] }, tint: ink, color: ink, lineGap: 3, padding: 4, ...FULL };
+
+// ---- 行程 ----
+const EVERY = 30;
+const isTime = v => typeof v === "string" && /^\d{2}:\d{2}$/.test(v);
+const eventOf = e => {
+  const start = dayOf(e && e.start), end = dayOf(e && e.end), time = isTime(e && e.time) ? e.time : null;
+  return { title: (typeof (e && e.title) === "string" && e.title.trim() ? e.title.trim() : "沒有名稱").slice(0, 40), start, end: end >= start ? end : start, time, until: time && isTime(e.until) ? e.until : null, kind: FILL[e && e.kind] ? e.kind : "other" };
+};
+// 沒寫結束時間的，當作一小時
+const lastOf = e => !e.time ? "24:00" : e.until || (e.start === e.end ? String(+e.time.slice(0, 2) + 1).padStart(2, "0") + e.time.slice(2) : "24:00");
+const lookAt = ctx => {
+  const today = dayOf(ctx.now, ctx.timeZone), clock = clockOf(ctx), all = ctx.state.events;
+  const isPast = e => e.end < today || (e.end === today && lastOf(e) <= clock);
+  return { today, clock, all, isPast, next: all.filter(e => !isPast(e)).slice(0, 20), done: all.filter(isPast).slice(-10).reverse() };
+};
+const sayWhen = (e, { today, clock, isPast }) => {
+  if (isPast(e)) return partsOf(e.end).month + "/" + partsOf(e.end).n + " 已結束";
+  if (e.start <= today) {
+    if (e.time && (e.start < today || e.time <= clock)) return e.until && e.end === today ? "現在，到 " + e.until : "現在";
+    return e.time ? "今天 " + e.time : e.end > today ? "今天到 " + partsOf(e.end).month + "/" + partsOf(e.end).n : "今天全天";
+  }
+  const p = partsOf(e.start), day = e.start === today + 1 ? "明天" : p.month + "/" + p.n + " 週" + NAMES[p.weekday];
+  return day + " " + (e.time || (e.end > e.start ? "到 " + partsOf(e.end).month + "/" + partsOf(e.end).n : "全天"));
+};
+
+// ---- 月曆格 ----
+/** 名稱放得下的部分，和它佔幾行（12 級字）。整個名稱在一週的畫面看得到 */
+const fitted = (title, width, most = 2) => {
+  let text = "", used = 0, lines = 1;
+  for (const ch of title) {
+    const wide = ch.codePointAt(0) > 0x2e7f ? 12.5 : 7.6;
+    if (used + wide > width) { if (lines === most) break; lines++; used = 0; }
+    text += ch; used += wide;
+  }
+  return { text, lines };
+};
+/** 排一週：跨日的先排，單日的往下放。有空位就多給幾行寫名稱和時間，放不下的算進 more */
+const plan = (events, first, lanes, width) => {
+  const busy = daysFrom(0, 7).map(() => Array(lanes).fill(false)), more = Array(7).fill(0), bars = [];
+  const list = events.map(e => ({ e, a: Math.max(0, e.start - first), b: Math.min(6, e.end - first) })).filter(x => x.a <= x.b);
+  for (const x of list.filter(x => x.b > x.a)) {
+    const cols = daysFrom(x.a, x.b - x.a + 1), lane = daysFrom(0, lanes).find(l => cols.every(c => !busy[c][l]));
+    if (lane === undefined) cols.forEach(c => more[c]++);
+    else { cols.forEach(c => (busy[c][lane] = true)); bars.push({ ...x, lane, rows: 1 }); }
+  }
+  for (let c = 0; c < 7; c++) {
+    const mine = list.filter(x => x.a === c && x.b === c), free = busy[c].filter(b => !b).length, shown = mine.slice(0, free);
+    more[c] += mine.length - shown.length;
+    let spare = free - shown.length, lane = 0;
+    const name = shown.map(x => fitted(x.e.title, width).lines), rows = shown.map(() => 1);
+    for (const goal of [i => name[i], i => name[i] + (shown[i].e.time ? 1 : 0)]) shown.forEach((_, i) => { while (spare && rows[i] < goal(i)) { rows[i]++; spare--; } });
+    shown.forEach((x, i) => {
+      while (busy[c][lane]) lane++;
+      let n = 1;
+      while (n < rows[i] && lane + n < lanes && !busy[c][lane + n]) n++;
+      bars.push({ ...x, lane, rows: n, name: Math.min(n, name[i]) });
+      lane += n;
+    });
+  }
+  return { bars, more };
+};
+const grid = (ctx, weeks, w, h) => {
+  const see = lookAt(ctx), cw = w / 7, above = weeks.length > 1 ? 16 : 20, rh = (h - above) / weeks.length, top = weeks.length > 1 ? 15.5 : 17, lanes = Math.max(1, Math.floor((rh - top) / 14.99)), lh = Math.min((rh - top) / lanes, 17);
+  const week = (days, i) => {
+    const { bars, more } = plan(see.all, days[0].day, lanes, cw - 4);
+    return box(0, i * rh, w, rh,
+      days.map((d, c) => {
+        const now = d.day === see.today;
+        return HStack({ spacing: 3, width: cw, height: top, offset: { x: c * cw, y: 0 } },
+          t(d.n, 13, now || d.inMonth ? "semibold" : "regular", now ? { color: ground, background: ink, clip: "capsule", width: more[c] ? 21 : 24, height: top } : { color: d.inMonth ? ink : muted }),
+          more[c] ? t("+" + Math.min(more[c], 9), 12, "regular", { color: gray }) : null);
+      }),
+      bars.map(({ e, a, b, lane, rows, name = 1 }) => {
+        const past = see.isPast(e), color = past ? gray : ink;
+        const plate = { width: (b - a + 1) * cw - 1, height: rows * lh - 0.5, frameAlign: "leading", background: past ? FILL.past : FILL[e.kind], cornerRadius: 4, offset: { x: a * cw + 0.5, y: top + 0.5 + lane * lh }, padding: { leading: 2 } };
+        const words = o => t(fitted(e.title, (b - a + 1) * cw - 4, name).text, 12, "regular", { color, privacy: true, lineLimit: name, lineGap: 0, textAlign: "leading", ...o });
+        return rows > name ? VStack({ align: "leading", spacing: 0, ...plate }, t(e.time, 12, "regular", { color: gray }), words()) : words(plate);
+      }));
+  };
+  return [HStack({ spacing: 0, width: w, height: 16 }, NAMES.map(n => t(n, 13, "regular", { color: gray, width: cw }))), box(0, above, w, h - above, weeks.map(week))];
+};
+/** 一天一列的禮拜，寫得下時間和整個名稱 */
+const agenda = (ctx, days, w, h) => {
+  const see = lookAt(ctx), rh = h / 7, lines = Math.floor((rh - 2) / 19), side = w - 48;
+  return days.map(({ day, n }, i) => {
+    const mine = see.all.filter(e => e.start <= day && e.end >= day), across = mine.length > lines ? 2 : 1, slots = lines * across, cut = mine.length > slots ? slots - 1 : slots, bw = side / across;
+    const now = day === see.today, color = now ? ground : ink;
+    return box(0, i * rh, w, rh,
+      HStack({ spacing: 3, width: 42, height: 20, ...(now ? { background: ink, clip: "capsule" } : {}) }, t(NAMES[i], 13, "regular", { color: now ? ground : gray }), t(n, 13, "semibold", { color })),
+      mine.slice(0, cut).map((e, k) => {
+        const past = see.isPast(e);
+        return HStack({ spacing: 6, width: bw - 2, height: 18, frameAlign: "leading", padding: { horizontal: 6 }, background: past ? FILL.past : FILL[e.kind], cornerRadius: 5, offset: { x: 48 + (k % across) * bw, y: 1 + Math.floor(k / across) * 19 } },
+          t(e.time && e.start === day ? e.time : "全天", 13, "regular", { color: gray, width: 38, frameAlign: "leading" }),
+          t(e.title, 13, "regular", { color: past ? gray : ink, privacy: true }));
+      }),
+      mine.length > cut ? t("還有 " + (mine.length - cut) + " 個", 13, "regular", { color: gray, height: 18, offset: { x: 54 + ((slots - 1) % across) * bw, y: 1 + (lines - 1) * 19 } }) : null);
+  });
+};
+
+// ---- 各部分 ----
+const waits = ctx => ctx.state.tapUntil > ctx.now;
+const inWords = ctx => !!ctx.state.byTap && (waits(ctx) || !ctx.state.at);
+const reload = (ctx, o = {}) => Button({ action: "refresh" }, inWords(ctx)
+  ? t(waits(ctx) ? "再點一次" : "讀取", 13, "semibold", { height: 32, width: 72, background: FILL.past, clip: "capsule" })
+  : Icon("arrow-clockwise", { label: "重新讀取", font: 17, color: gray, width: 32, height: 32, frameAlign: "trailing", ...o }));
+const age = (ctx, o = { fixedSize: true }) => (ctx.state.at && (ctx.state.byTap || ctx.now - ctx.state.at > EVERY * 120000) ? Text({ date: ctx.state.at, style: "relative" }, { font: 13, color: gray, lineLimit: 1, ...o }) : null);
+const missing = (ctx, some, none) => (ctx.state.at ? (some ? null : none) : ctx.loadError ? "連不上" : ctx.state.byTap ? null : "讀取中");
+const row = (e, see, h) => Link(SITE, HStack({ spacing: 8, height: h, ...LEFT }, Capsule({ fill: MARK[e.kind], width: 4, height: 32 }),
+  VStack({ align: "leading", spacing: 4, ...LEFT }, t(e.title, 13, "semibold", { privacy: true, ...LEFT }), t(sayWhen(e, see), 13, "regular", { color: gray, ...LEFT }))));
+/** 一行的清單，只放得下最近五個 */
+const line = (e, see) => Link(SITE, HStack({ spacing: 8, height: 32, ...LEFT }, Capsule({ fill: MARK[e.kind], width: 4, height: 20 }), t(e.title, 13, "semibold", { privacy: true, ...LEFT }), t(sayWhen(e, see), 13, "regular", { color: gray, fixedSize: true })));
+const nextList = (ctx, tall) => {
+  const see = lookAt(ctx), none = missing(ctx, see.next.length, "接下來沒有行程");
+  return none || !see.next.length ? VStack({ spacing: 8, ...FULL }, Icon("calendar", { font: 34, style: "duotone", color: gray, fill: FILL.life }), t(none || "還沒讀取", 15, "regular", { color: gray }))
+    : List({ id: "next", spacing: 0 }, Header({ height: tall ? 32 : 22, padding: { trailing: !tall ? 0 : inWords(ctx) ? 80 : 40 } }, t("接下來", 15, "semibold", LEFT)), tall ? see.next.map(e => row(e, see, tall)) : see.next.slice(0, 5).map(e => line(e, see)));
+};
+// 翻到別的月或週，十分鐘後自己回到現在
+const pageOf = ctx => { const { page } = ctx.state; return page && page.family === ctx.family && page.until > ctx.now ? page.n : 0; };
+const isWeek = ctx => ctx.family === "medium" || !!ctx.state.week[ctx.family];
+const weeksAt = (ctx, n) => { const today = dayOf(ctx.now, ctx.timeZone), p = partsOf(today); return isWeek(ctx) ? [weekOf(today + n * 7).map(day => ({ day, n: partsOf(day).n, inMonth: true }))] : monthGrid(p.year, p.month + n); };
+// 只翻到讀過的日期
+const holds = (ctx, n) => { const weeks = weeksAt(ctx, n); return !n || (ctx.state.at > 0 && weeks[0][0].day >= ctx.state.from && weeks.pop()[6].day <= ctx.state.to); };
+const flip = (by, can) => { const icon = Icon(by < 0 ? "caret-left" : "caret-right", { label: by < 0 ? "往前翻" : "往後翻", font: 17, color: gray, width: 32, height: 32, hidden: !can }); return can ? Button({ action: "turn", args: { by } }, icon) : icon; };
+const small = ctx => {
+  const see = lookAt(ctx), p = partsOf(see.today), { byTap } = ctx.state, none = missing(ctx, see.next.length, "接下來沒有行程");
+  const date = p.month + "月" + p.n + "日";
+  const body = none || !see.next.length ? Link(SITE, VStack({ align: "leading", spacing: 4, ...FULL, frameAlign: byTap ? "topLeading" : "bottomLeading" }, byTap ? null : VStack({ align: "leading", spacing: 2 }, t("週" + NAMES[p.weekday], 15, "regular", { color: gray }), t(date, 28, "bold", { accentable: true })), Spacer({ minLength: 0 }), t(none || "還沒讀取", 15, "regular", { color: gray })))
+    : List({ id: "next", spacing: 0 }, byTap ? null : Header({ height: 28 }, t(date, 15, "semibold", { minScale: 0.8, ...LEFT })), [...see.next, ...see.done].map(e => row(e, see, 47)));
+  return VStack({ ...root, align: "leading", spacing: 4 }, byTap ? HStack({ height: 32, ...LEFT }, reload(ctx, { frameAlign: "leading" }), age(ctx, { minScale: 0.6, maxWidth: "infinity", frameAlign: "trailing", textAlign: "trailing" })) : null, body);
+};
+
+{ const call = connector.call, json = t => { try { const x = typeof t === "string" ? JSON.parse(t) : t; return typeof x === "object" ? x : null; } catch {} }, inner = d => (d && Object.keys(d).join() === "result" ? json(d.result) : null); connector.call = async (tool, input) => { const r = await call(tool, input), d = inner(r.data) ?? json(r.text) ?? (r.text[0] === "{" ? json("[" + r.text.replace(/\}\s*\n\{/g, "},{") + "]") : null) ?? r.data; return { text: r.text, data: d?.result === null && Object.keys(d).length === 1 ? null : inner(d) ?? d }; }; }
+const read = async (ctx, tool, input) => { const s = ctx.state; if (s.byTap && !ctx.isTap) return null; if (s.tapUntil > ctx.now) input = s.tapInput; try { const r = await connector.call(tool, input); if (s.tapInput && !s.tapUntil) s.byTap = s.tapInput = null; s.tapUntil = 0; return s.byTap && !r.text && !r.data ? null : r; } catch (e) { if (e.confirm) { s.tapUntil = ctx.now + 20000; s.tapInput = input; } else if (!e.message.endsWith("only in an action, after a tap")) throw e; s.byTap = true; return null; } };
+
+widget = {
+  layout: 2,
+  initialState: { events: [], from: 0, to: 0, at: 0, page: null, week: {}, byTap: null, tapUntil: 0, tapInput: null },
+  refreshMinutes: EVERY,
+  leftOut: { small: ["refresh", "turn", "view"], medium: ["view"] },
+  async load(ctx) {
+    const p = partsOf(dayOf(ctx.now, ctx.timeZone)), from = monthGrid(p.year, p.month)[0][0].day, to = monthGrid(p.year, p.month + 2).pop()[6].day;
+    const r = await read(ctx, "list_events", { from: iso(from), to: iso(to) });   // 這個月和後兩個月
+    if (!r) return;
+    const list = r.data && r.data.events;
+    if (!Array.isArray(list)) throw new Error("list_events gave another shape");
+    ctx.state.events = list.map(eventOf).filter(e => e.start >= 0 && e.end >= from).slice(0, 300);
+    Object.assign(ctx.state, { from, to, at: ctx.now });
+  },
+  // 換日、行程開始前一小時、開始、結束時換畫面
+  timeline(ctx) {
+    const d = new Date(ctx.now), { today, next } = lookAt(ctx), at = time => new Date(d.getFullYear(), d.getMonth(), d.getDate(), +time.slice(0, 2), +time.slice(3)).getTime() + 1000;
+    const turns = next.filter(e => e.time).flatMap(e => [e.start === today ? at(e.time) - 3600000 : 0, e.start === today ? at(e.time) : 0, e.end === today ? at(lastOf(e)) : 0]);
+    const all = [...new Set([ctx.state.tapUntil || 0, ctx.state.page ? ctx.state.page.until : 0, ...turns])].filter(x => x > ctx.now).sort((a, b) => a - b).slice(0, 6);
+    return [...all.map(x => ({ at: x, state: {} })), ...midnights(ctx.now)].sort((a, b) => a.at - b.at).filter((x, i, l) => !i || x.at > l[i - 1].at);
+  },
+  relevantNow(ctx) {
+    const { today, clock, next } = lookAt(ctx), min = s => +s.slice(0, 2) * 60 + +s.slice(3);
+    return next.some(e => e.time && e.start === today && min(e.time) >= min(clock) && min(e.time) - min(clock) <= 60);
+  },
+  actions: {
+    async refresh(ctx) { ctx.isTap = true; return widget.load(ctx); },
+    turn(ctx, { by }) { const n = pageOf(ctx) + by; if (holds(ctx, n)) ctx.state.page = { family: ctx.family, n, until: ctx.now + 600000 }; },
+    view(ctx) { const s = ctx.state; s.week = { ...s.week, [ctx.family]: !s.week[ctx.family] }; s.page = null; },
+  },
+  render(ctx) {
+    const f = ctx.family, H = ctx.height, y = 16;
+    if (f === "small") return small(ctx);
+    const W = f === "extraWide" ? 342 : ctx.width, calendar = f === "extraLarge" ? 356 : H;
+    const s = ctx.state, oneWeek = isWeek(ctx);
+    const n = pageOf(ctx), weeks = weeksAt(ctx, n), first = weeks[0][0].day, last = weeks[weeks.length - 1][6].day, a = partsOf(first), b = partsOf(last), p = partsOf(weeks[0][6].day);
+    const title = oneWeek ? a.month + "/" + a.n + "–" + b.month + "/" + b.n : p.month + "月";
+    const shows = s.events.some(e => e.start <= last && e.end >= first), none = missing(ctx, shows, f === "medium" ? "這個禮拜沒有行程" : "沒有行程"), see = lookAt(ctx), coming = see.next.find(e => e.start > last);
+    const w = W - 36, h = calendar - y - 32 - 16, side = (f === "extraWide" ? 88 : 128) + (f === "medium" ? 0 : 40), far = ctx.width - 16;
+    return ZStack({ ...root, fullBleed: true, padding: 0, align: "topLeading", frameAlign: "topLeading" },
+      box(20, y, W - 28 - side, 32, Link(SITE, HStack({ spacing: 8, width: W - 28 - side, height: 32, frameAlign: "leading" }, t(title, oneWeek ? 15 : 17, "semibold", { accentable: true, minScale: 0.8 }), oneWeek ? null : t(formatOf("en-US", { timeZone: "UTC", month: "short" }).format(new Date(weeks[0][6].day * DAY)), 13, "regular", { color: gray }), s.byTap ? null : none ? (f === "medium" ? null : t(none, 13, "regular", { color: gray })) : age(ctx)))),
+      box(18, y + 32, w, h, Link(SITE, box(0, 0, w, h, oneWeek && f !== "medium" ? agenda(ctx, weeks[0], w, h) : grid(ctx, weeks, w, h)))),
+      inWords(ctx) && f !== "extraWide" ? null : HStack({ spacing: 8, height: 32, offset: { x: W - 8 - side, y } }, f === "medium" ? null : Button({ action: "view", label: oneWeek ? "看一個月" : "看一個禮拜" }, t(oneWeek ? "月" : "週", 15, "semibold", { width: 32, height: 32, background: FILL.past, clip: "circle" })), flip(-1, holds(ctx, n - 1)), flip(1, holds(ctx, n + 1))),
+      f === "medium" && none ? VStack({ spacing: 6, width: w, height: 54, offset: { x: 18, y: y + 73 } }, t(none, 15, "regular", { color: gray }), coming ? t("下一個：" + sayWhen(coming, see) + " " + coming.title, 13, "regular", { privacy: true, padding: { horizontal: 8 } }) : null) : null,
+      box(far - 72, y, 72, 32, HStack({ width: 72, height: 32, frameAlign: "trailing" }, reload(ctx))),
+      f === "extraLarge" ? box(20, calendar, W - 40, 182, nextList(ctx)) : null,
+      f === "extraWide" ? box(W + 32, 16, ctx.width - W - 52, H - 32, nextList(ctx, 49)) : null);
+  },
+  extraWide: ctx => widget.render(ctx),
+  lockScreen: {
+    circular: ctx => { const { next, today } = lookAt(ctx), n = next.filter(e => e.start <= today).length; return VStack({ spacing: 0 }, Icon("calendar", { font: 17, label: "今天的行程" }), t(n, 20, "semibold", { color: "primary", minScale: 0.6 })); },
+    rectangular: ctx => {
+      const see = lookAt(ctx), [e, after] = see.next, line = (s, o) => Text(s, { font: 15, lineLimit: 1, ...LEFT, ...o });
+      return VStack({ align: "leading", spacing: 0, ...LEFT }, e ? [line(e.title, { weight: "semibold", privacy: true }), line(sayWhen(e, see)), after ? line(after.title, { color: "secondary", privacy: true }) : null] : [line("每週行程", { weight: "semibold" }), line("接下來沒有行程")]);
+    },
+    inline: ctx => { const see = lookAt(ctx), e = see.next[0]; return Text(e ? (sayWhen(e, see) + " " + e.title).slice(0, 24) : "接下來沒有行程", e ? { privacy: true } : {}); },
+  },
+};
