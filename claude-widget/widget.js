@@ -127,7 +127,9 @@ const grid = (ctx, weeks, w, h) => {
     return box(0, i * rh, w, rh,
       days.map((d, c) => {
         const now = d.day === see.today, size = top > 20 ? 15 : 13;
-        return HStack({ spacing: 2, width: cw, height: top - 1, offset: { x: c * cw, y: 0 } },
+        const at = { width: cw, height: top - 1, offset: { x: c * cw, y: 0 } };
+        if (!now && !more[c]) return t(d.n, size, "regular", { color: holidayOn(ctx, d.day) ? RED : d.inMonth ? ink : gray, ...at });   // 少一層，畫得快一點
+        return HStack({ spacing: 2, ...at },
           t(d.n, size, now ? "semibold" : "regular", now ? { color: ground, background: ink, clip: "circle", width: top - 1, height: top - 1 } : { color: holidayOn(ctx, d.day) ? RED : d.inMonth ? ink : gray }),
           more[c] ? t("+" + Math.min(more[c], 9), 12, "regular", { color: gray }) : null);
       }),
@@ -213,7 +215,7 @@ const read = async (ctx, tool, input) => { const s = ctx.state; if (s.byTap && !
 
 widget = {
   layout: 2,
-  initialState: { events: [], from: 0, to: 0, at: 0, page: null, week: {}, byTap: null, tapUntil: 0, tapInput: null, holidays: {}, monday: false, kinds: {} },
+  initialState: { events: [], from: 0, to: 0, at: 0, page: null, week: {}, byTap: null, tapUntil: 0, tapInput: null, holidays: {}, monday: false, kinds: {}, tap: 0 },
   refreshMinutes: EVERY,
   leftOut: { small: ["refresh", "turn", "view"], medium: ["view"] },
   async load(ctx) {
@@ -235,16 +237,19 @@ widget = {
     const d = new Date(ctx.now), { today, next, all: list } = lookAt(ctx), busy = list.filter(e => e.start > today - 38 && e.start < today + 38).length > 50, at = time => new Date(d.getFullYear(), d.getMonth(), d.getDate(), +time.slice(0, 2), +time.slice(3)).getTime() + 1000;
     const turns = next.filter(e => e.time).flatMap(e => [e.start === today ? at(e.time) - 3600000 : 0, e.start === today ? at(e.time) : 0, e.end === today ? at(lastOf(e)) : 0]);
     const all = [...new Set([ctx.state.tapUntil || 0, ctx.state.page ? ctx.state.page.until : 0, ...turns])].filter(x => x > ctx.now).sort((a, b) => a - b).slice(0, busy ? 2 : 4);   // 太多張會超過 iPhone 給小工具的記憶體，行程多時再少一點
-    return [...all.map(x => ({ at: x, state: {} })), ...midnights(ctx.now, busy ? 1 : 2)].sort((a, b) => a.at - b.at).filter((x, i, l) => !i || x.at > l[i - 1].at);
+    const nights = midnights(ctx.now, busy ? 1 : 2);
+    // 剛按過按鈕：iPhone 要把這裡的每一張都畫完才換畫面，所以只排最近的一張（快換日時多一張），到時候會再排完整的
+    if (ctx.now - (ctx.state.tap || 0) < 60000) { const soonest = Math.min(all[0] ?? Infinity, ctx.now + 600000, nights[0].at); return [{ at: soonest, state: {} }, ...nights.slice(0, 1).filter(x => x.at > soonest && x.at - ctx.now < 21600000)]; }
+    return [...all.map(x => ({ at: x, state: {} })), ...nights].sort((a, b) => a.at - b.at).filter((x, i, l) => !i || x.at > l[i - 1].at);
   },
   relevantNow(ctx) {
     const { today, clock, next } = lookAt(ctx), min = s => +s.slice(0, 2) * 60 + +s.slice(3);
     return next.some(e => e.time && e.start === today && min(e.time) >= min(clock) && min(e.time) - min(clock) <= 60);
   },
   actions: {
-    async refresh(ctx) { ctx.isTap = true; return widget.load(ctx); },
-    turn(ctx, { by }) { const n = pageOf(ctx) + by; if (holds(ctx, n)) ctx.state.page = { family: ctx.family, n, until: ctx.now + 600000 }; },
-    view(ctx) { const s = ctx.state; s.week = { ...s.week, [ctx.family]: !s.week[ctx.family] }; s.page = null; },
+    async refresh(ctx) { ctx.isTap = true; ctx.state.tap = ctx.now; return widget.load(ctx); },
+    turn(ctx, { by }) { ctx.state.tap = ctx.now; const n = pageOf(ctx) + by; if (holds(ctx, n)) ctx.state.page = { family: ctx.family, n, until: ctx.now + 600000 }; },
+    view(ctx) { const s = ctx.state; s.tap = ctx.now; s.week = { ...s.week, [ctx.family]: !s.week[ctx.family] }; s.page = null; },
   },
   render(ctx) {
     const f = ctx.family, H = ctx.height, wide = f === "extraWide", medium = f === "medium", full = f === "extraLarge";
