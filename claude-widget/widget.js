@@ -58,15 +58,19 @@ const sayWhen = (e, { today, clock, isPast }) => {
 };
 
 // ---- 月曆格 ----
-/** 名稱放得下的部分，和它佔幾行 */
+/** 名稱放得下的部分，和它佔幾行。英文整個字一起換行，比一行還長的字只留放得下的 */
 const fitted = (title, width, most = 2, size = 12) => {
   let text = "", used = 0, lines = 1;
-  for (const ch of title) {
-    const wide = ch.codePointAt(0) > 0x2e7f ? size * 1.04 : size * 0.63;
-    if (used + wide > width) { if (lines === most) break; lines++; used = 0; }
-    text += ch; used += wide;
+  const wide = ch => (ch.codePointAt(0) > 0x2e7f ? size * 1.04 : size * 0.63);
+  for (const part of title.match(/[\u2e80-\u{3ffff}]|\s+|[^\s\u2e80-\u{3ffff}]+/gu) ?? []) {
+    const all = [...part].reduce((sum, ch) => sum + wide(ch), 0), word = part.codePointAt(0) < 0x2e80;
+    if (used && used + all > width) {
+      if (!part.trim()) { used = width; continue; }
+      if (lines < most) { lines++; used = 0; text = text.trimEnd() + (word || text.endsWith("\u200b") ? "\n" : ""); } else if (!word) break;
+    }
+    for (const ch of part) { if (used + wide(ch) > width) { used = width; text += "\u200b"; break; } text += ch; used += wide(ch); }
   }
-  return { text, lines };
+  return { text: text.replaceAll("\u200b", "").trimEnd(), lines };
 };
 /** 排一週：跨日的先排，單日的往下放。有空位就多給幾行寫名稱和時間，放不下的算進 more */
 const plan = (events, first, lanes, width) => {
@@ -111,7 +115,7 @@ const grid = (ctx, weeks, w, h) => {
       }),
       bars.map(({ e, a, b, lane, rows, name = 1 }) => {
         const past = see.isPast(e), color = past ? gray : ink;
-        const plate = { width: (b - a + 1) * cw - 1, height: rows * lh - 0.5, frameAlign: "leading", background: past ? FILL.past : FILL[e.kind], cornerRadius: 4, offset: { x: a * cw + 0.5, y: top + 0.5 + lane * lh }, padding: { leading: 2 } };
+        const plate = { width: (b - a + 1) * cw - 1, height: rows * lh - 0.5, frameAlign: "leading", background: past ? FILL.past : FILL[e.kind], cornerRadius: 4, offset: { x: a * cw + 0.5, y: top + 0.5 + lane * lh }, padding: { leading: 3 } };
         const words = o => t(fitted(e.title, (b - a + 1) * cw - 4, name).text, 12, "regular", { color, privacy: true, lineLimit: name, lineGap: 0, textAlign: "leading", ...o });
         return rows > name ? VStack({ align: "leading", spacing: 0, ...plate }, t(e.time, 12, "regular", { color: gray }), words()) : words(plate);
       }));
@@ -148,14 +152,14 @@ const missing = (ctx, some, none) => (ctx.state.at ? (some ? null : none) : ctx.
 const row = (e, see, h, w) => {
   const tall = fitted(e.title, w - 12, 2, 13).lines > 1;
   return Link(SITE, HStack({ spacing: 8, height: h, ...LEFT }, Capsule({ fill: MARK[e.kind], width: 4, height: tall ? 42 : 32 }),
-    VStack({ align: "leading", spacing: tall ? 0 : 4, lineGap: 0, ...LEFT }, t(e.title, 13, "semibold", { privacy: true, lineLimit: tall ? 2 : 1, textAlign: "leading", ...LEFT }), t(sayWhen(e, see), 13, "regular", { color: gray, ...LEFT }))));
+    VStack({ align: "leading", spacing: tall ? Math.min(4, h - 47) : 4, lineGap: 0, ...LEFT }, t(e.title, 13, "semibold", { privacy: true, lineLimit: tall ? 2 : 1, textAlign: "leading", ...LEFT }), t(sayWhen(e, see), 13, "regular", { color: gray, ...LEFT }))));
 };
-/** 一行的清單，只放得下最近五個 */
-const line = (e, see) => Link(SITE, HStack({ spacing: 8, height: 32, ...LEFT }, Capsule({ fill: MARK[e.kind], width: 4, height: 20 }), t(e.title, 13, "semibold", { privacy: true, ...LEFT }), t(sayWhen(e, see), 13, "regular", { color: gray, fixedSize: true })));
+/** 名稱和時間排在同一行的清單，只放得下最近五個。名稱長就排兩行 */
+const line = (e, see, w) => { const tall = fitted(e.title, w - 125, 2, 13).lines > 1; return Link(SITE, HStack({ spacing: 8, height: 32, ...LEFT }, Capsule({ fill: MARK[e.kind], width: 4, height: tall ? 28 : 20 }), t(e.title, 13, "semibold", { privacy: true, lineGap: 0, lineLimit: tall ? 2 : 1, textAlign: "leading", ...LEFT }), t(sayWhen(e, see), 13, "regular", { color: gray, fixedSize: true }))); };
 const nextList = (ctx, tall) => {
   const see = lookAt(ctx), none = missing(ctx, see.next.length, "接下來沒有行程");
   return none || !see.next.length ? VStack({ spacing: 8, ...FULL }, Icon("calendar", { font: 34, style: "duotone", color: gray, fill: FILL.life }), t(none || "還沒讀取", 15, "regular", { color: gray }))
-    : List({ id: "next", spacing: 0 }, Header({ height: tall ? 32 : 22, padding: { trailing: !tall ? 0 : inWords(ctx) ? 80 : 40 } }, t("接下來", 15, "semibold", LEFT)), tall ? see.next.map(e => row(e, see, tall, ctx.width - 394)) : see.next.slice(0, 5).map(e => line(e, see)));
+    : List({ id: "next", spacing: 0 }, Header({ height: tall ? 32 : 22, padding: { trailing: !tall ? 0 : inWords(ctx) ? 80 : 40 } }, t("接下來", 15, "semibold", LEFT)), tall ? see.next.map(e => row(e, see, tall, ctx.width - 394)) : see.next.slice(0, 5).map(e => line(e, see, ctx.width - 40)));
 };
 // 翻到別的月或週，十分鐘後自己回到現在
 const pageOf = ctx => { const { page } = ctx.state; return page && page.family === ctx.family && page.until > ctx.now ? page.n : 0; };
@@ -168,7 +172,7 @@ const small = ctx => {
   const see = lookAt(ctx), p = partsOf(see.today), { byTap } = ctx.state, none = missing(ctx, see.next.length, "接下來沒有行程");
   const date = p.month + "月" + p.n + "日";
   const body = none || !see.next.length ? Link(SITE, VStack({ align: "leading", spacing: 4, ...FULL, frameAlign: byTap ? "topLeading" : "bottomLeading" }, byTap ? null : VStack({ align: "leading", spacing: 2 }, t("週" + NAMES[p.weekday], 15, "regular", { color: gray }), t(date, 28, "bold", { accentable: true })), Spacer({ minLength: 0 }), t(none || "還沒讀取", 15, "regular", { color: gray })))
-    : List({ id: "next", spacing: 0 }, byTap ? null : Header({ height: 28 }, t(date, 15, "semibold", { minScale: 0.8, ...LEFT })), [...see.next, ...see.done].map(e => row(e, see, 47, ctx.width - 40)));
+    : List({ id: "next", spacing: 0 }, byTap ? null : Header({ height: 26 }, t(date, 15, "semibold", { minScale: 0.8, ...LEFT })), [...see.next, ...see.done].map(e => row(e, see, byTap ? 47 : 48, ctx.width - 40)));
   return VStack({ ...root, align: "leading", spacing: 4 }, byTap ? HStack({ height: 32, ...LEFT }, reload(ctx, { frameAlign: "leading" }), age(ctx, { minScale: 0.6, maxWidth: "infinity", frameAlign: "trailing", textAlign: "trailing" })) : null, body);
 };
 
