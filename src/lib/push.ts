@@ -1,10 +1,11 @@
 import { generateRequestDetails, generateVAPIDKeys } from 'web-push'
 import { rpc } from '@/lib/server'
 import type { CalEvent } from '@/lib/events'
+import type { Todo } from '@/lib/todos'
 
 export type Device = { endpoint: string; keys: { p256dh: string; auth: string } }
-export type ReminderData = { site: string; public_key: string; private_key: string; devices: Device[]; events: CalEvent[] }
-export type Message = { title: string; body: string; day: string; tag: string }
+export type ReminderData = { site: string; public_key: string; private_key: string; devices: Device[]; events: CalEvent[]; todos: Todo[] }
+export type Message = { title: string; body: string; day: string; tag: string; todo?: boolean }
 
 export const newPushKeys = () => { const k = generateVAPIDKeys(); return { public_key: k.publicKey, private_key: k.privateKey } }
 

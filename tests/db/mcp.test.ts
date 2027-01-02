@@ -29,7 +29,7 @@ beforeAll(async () => {
 })
 afterAll(() => { vi.unstubAllGlobals(); return db.close() })
 beforeEach(async () => {
-  await db.exec(`truncate private.setup, private.account, private.tokens, private.events, private.names, private.push, private.devices, private.reminded, private.prefs; insert into private.setup (code_hash) values (private.hash('開通碼'))`)
+  await db.exec(`truncate private.setup, private.account, private.tokens, private.events, private.todos, private.names, private.push, private.devices, private.reminded, private.prefs; insert into private.setup (code_hash) values (private.hash('開通碼'))`)
   token = (await call(db, 'set_up', { code: '開通碼', password: '測試用的密碼123' })).token
   key = (await call(db, 'new_key', { token, kind: 'claude' })).key
 })
@@ -54,13 +54,13 @@ const list = async (client: Client, args = {}) => {
 }
 
 describe('Claude 連接器', () => {
-  test.each(['auto', 'legacy'] as const)('新舊兩種協定都提供看和新增兩個工具（%s）', async (mode) => {
+  test.each(['auto', 'legacy'] as const)('新舊兩種協定都提供同樣的工具（%s）', async (mode) => {
     const client = await connect(mode)
     expect(client.getNegotiatedProtocolVersion()).toBe({ auto: '2026-07-28', legacy: '2025-11-25' }[mode])
     expect(client.getServerCapabilities()).toEqual({ tools: { listChanged: false } })
     const { tools } = await client.listTools()
-    expect(tools.map((t) => t.name)).toEqual(['list_events', 'add_events'])
-    expect(tools.map((t) => t.annotations)).toMatchObject([{ readOnlyHint: true }, { readOnlyHint: false, destructiveHint: false }])
+    expect(tools.map((t) => t.name)).toEqual(['list_events', 'add_events', 'list_todos', 'set_todo'])
+    expect(tools.map((t) => t.annotations)).toMatchObject([{ readOnlyHint: true }, { readOnlyHint: false, destructiveHint: false }, { readOnlyHint: true }, { readOnlyHint: false, destructiveHint: false, idempotentHint: true }])
   })
   test('沒給日期時，從這個月的月曆開始列，重複的每次都列，備註不送出', async () => {
     await save({ title: '和設計團隊討論新版首頁', start_time: '09:30', end_time: '10:30', category: 'work', repeat: 'week', note: '私人備註' })
@@ -146,6 +146,34 @@ describe('Claude 新增行程', () => {
     const out = await list(await connect('auto'), { from: '2027-02-01', to: '2027-02-28' })
     expect(out).toMatchObject({ monday: true, holidays: { '2027-02-05': '除夕' }, kinds: { kid: { name: '孩子', fill: ['#fbd3e5', '#5c2f47'] } } })
     expect(out.holidays['2027-01-01']).toBeUndefined()
+  })
+})
+
+describe('提醒事項', () => {
+  const ids = [1, 2, 3].map((n) => `00000000-0000-4000-8000-00000000000${n}`)
+  const put = (n: number, o: object) => call(db, 'save_todo', { token, todo: { id: ids[n], title: '買牛奶', due_date: null, due_time: null, repeat: null, created_at: `2027-01-0${n + 1}T00:00:00Z`, done_at: null, ...o } })
+  const use = async (name: string, args: Record<string, unknown> = {}) => {
+    const r = await (await connect('auto')).callTool({ name, arguments: args })
+    const text = (r.content as { text: string }[])[0].text
+    return r.isError ? { error: text } : JSON.parse(text)
+  }
+  test('列出沒做完的，打勾後少一個，取消就回來', async () => {
+    await put(0, {})
+    await put(1, { title: '寄包裹', due_date: today, due_time: '15:00' })
+    await put(2, { title: '做完的', done_at: new Date().toISOString() })
+    const open = await use('list_todos')
+    expect(open).toEqual({ count: 2, todos: [{ id: ids[1], title: '寄包裹', due: today, time: '15:00', repeat: null }, { id: ids[0], title: '買牛奶', due: null, time: null, repeat: null }] })
+    expect((await use('set_todo', { id: ids[0], done: true, due: null })).todos).toHaveLength(1)
+    expect((await use('set_todo', { id: ids[0], done: false, due: null })).todos).toHaveLength(2)
+  })
+  test('重複的打勾後到下一次才出現，重送不會多跳一次', async () => {
+    await put(0, { due_date: today, repeat: 'week' })
+    for (let i = 0; i < 2; i++) expect(await use('set_todo', { id: ids[0], done: true, due: today })).toEqual({ count: 0, todos: [] })
+    expect(await call(db, 'list_todos', { token })).toMatchObject([{ due_date: addDays(today, 7) }])
+    expect((await use('set_todo', { id: ids[0], done: false, due: today })).todos).toMatchObject([{ due: today }])
+  })
+  test('已經刪掉的會說明', async () => {
+    expect((await use('set_todo', { id: ids[0], done: true, due: null })).error).toMatch(/找不到/)
   })
 })
 

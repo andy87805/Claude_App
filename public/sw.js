@@ -41,15 +41,15 @@ self.addEventListener('fetch', (e) => {
 
 // 行程提醒。iPhone 規定每則推播都要顯示出來
 self.addEventListener('push', (e) => {
-  const { title, body, day, tag } = e.data.json()
-  e.waitUntil(self.registration.showNotification(title, { body, tag, data: { day }, icon: '/icons/icon-192.png' }))
+  const { title, body, day, tag, todo } = e.data.json()
+  e.waitUntil(self.registration.showNotification(title, { body, tag, data: { day, todo }, icon: '/icons/icon-192.png' }))
 })
 self.addEventListener('notificationclick', (e) => {
   e.notification.close()
-  const { day } = e.notification.data
+  const { day, todo } = e.notification.data
   e.waitUntil(self.clients.matchAll({ type: 'window' }).then(async ([open]) => {
-    if (!open) return self.clients.openWindow(day ? `/?day=${day}` : '/')
-    open.postMessage({ day })
+    if (!open) return self.clients.openWindow(todo ? '/?todos' : day ? `/?day=${day}` : '/')
+    open.postMessage({ day, todo })
     return open.focus()
   }))
 })

@@ -12,20 +12,22 @@ import { SignIn } from '@/components/SignIn'
 import { paint, PrefsContext } from '@/components/prefs'
 import { Arrow, Calendar } from '@/components/When'
 import { Toast } from '@/components/Toast'
+import { TodoForm, TodoList } from '@/components/Todos'
 import { useDrag } from '@/components/useDrag'
-import { added, applyChange, single, undo, type Change } from '@/lib/changes'
-import { api, ApiError, explain, holidays as latestHolidays, push, savedEvents, savedNames, savedPhoto, savedPrefs, waiting } from '@/lib/client'
+import { added, applyChange, applyTodo, single, undo, undoTodo, type Change, type TodoChange } from '@/lib/changes'
+import { api, ApiError, explain, holidays as latestHolidays, push, savedEvents, savedNames, savedPhoto, savedPrefs, savedTodos, waiting } from '@/lib/client'
 import { addDays, addMonths, dayOfMonth, diffDays, gridWeeks, nowInTaipei, WEEKDAYS, weekday, weekStart, type Moment } from '@/lib/dates'
 import { clashes, ems, expand, linesNeeded, moveSeries, moveTo, nextUp, occurrenceOn, type CalEvent, type Occurrence } from '@/lib/events'
 import { HOLIDAYS } from '@/lib/holidays'
 import type { Names } from '@/lib/naming'
 import { DEFAULT, type Prefs } from '@/lib/prefs'
+import { sortTodos, type Todo } from '@/lib/todos'
 
 const GEAR = 'M10.1 5.2L10.4 2.7L13.6 2.7L13.9 5.2L15.5 5.8L17.4 4.3L19.7 6.6L18.2 8.5L18.8 10.1L21.3 10.4L21.3 13.6L18.8 13.9L18.2 15.5L19.7 17.4L17.4 19.7L15.5 18.2L13.9 18.8L13.6 21.3L10.4 21.3L10.1 18.8L8.5 18.2L6.6 19.7L4.3 17.4L5.8 15.5L5.2 13.9L2.7 13.6L2.7 10.4L5.2 10.1L5.8 8.5L4.3 6.6L6.6 4.3L8.5 5.8Z'
 
 type View = 'month' | 'week'
 /** back 是從哪個面板打開的，關掉後回到那裡 */
-type Panel = { kind: 'day'; day: string; back?: Panel } | { kind: 'form'; occ: Occurrence | null; day: string; back?: Panel } | { kind: 'settings' } | { kind: 'search' } | { kind: 'jump' } | { kind: 'move'; occ: Occurrence; to: string } | null
+type Panel = { kind: 'day'; day: string; back?: Panel } | { kind: 'form'; occ: Occurrence | null; day: string; back?: Panel } | { kind: 'settings' } | { kind: 'search' } | { kind: 'jump' } | { kind: 'move'; occ: Occurrence; to: string } | { kind: 'todos' } | { kind: 'todo'; todo: Todo; back: Panel } | null
 
 const monthDay = (d: string) => `${Number(d.slice(5, 7))}月${dayOfMonth(d)}日`
 function weekTitle(cursor: string, from: number): string {
@@ -37,6 +39,7 @@ function weekTitle(cursor: string, from: number): string {
 export default function Page() {
   const [gate, setGate] = useState<'loading' | 'in' | 'out' | 'setup'>('loading')
   const [events, setEvents] = useState<CalEvent[]>([])
+  const [todos, setTodos] = useState<Todo[]>([])
   const [offline, setOffline] = useState(false)
   const [now, setNow] = useState<Moment>({ date: '2027-01-01', time: '00:00' })
   const [cursor, setCursor] = useState('2027-01-01')
@@ -45,7 +48,7 @@ export default function Page() {
   const [slide, setSlide] = useState('')
   const [holidays, setHolidays] = useState(HOLIDAYS)
   const [query, setQuery] = useState('')
-  const [toast, setToast] = useState<(Saved & { back?: Change[] }) | null>(null)
+  const [toast, setToast] = useState<(Saved & { back?: () => Promise<void> }) | null>(null)
   const [prefs, setPrefs] = useState<Prefs>(DEFAULT)
   const [names, setNames] = useState<Names>({}) // AI 取的短名稱
   const again = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -60,10 +63,11 @@ export default function Page() {
       if (got.events) setEvents(got.events)
       if (got.prefs) setPrefs(got.prefs)
       if (got.names) setNames(got.names)
+      if (got.todos) setTodos(got.todos)
       // 有名稱正在縮短，過幾秒再拿一次；連續三次還沒好就等下次打開
       clearTimeout(again.current)
       if (got.naming && left > 0) again.current = setTimeout(read, 5000, undefined, left - 1)
-      if (got.lost.length) setToast({ text: `有 ${got.lost.length} 個離線時的變更沒有成功，那個行程可能已經刪掉了。` })
+      if (got.lost.length) setToast({ text: `有 ${got.lost.length} 個離線時的變更沒有成功，可能已經刪掉了。` })
       setOffline(false)
       setGate('in')
     } catch (e) {
@@ -89,15 +93,18 @@ export default function Page() {
     tick()
     setPrefs(savedPrefs())
     setNames(savedNames())
+    setTodos(savedTodos())
     savedPhoto().then(setPhoto).catch(() => {})
     const saved = savedEvents()
     if (saved.length) { setEvents(saved); setGate('in') }
     if (localStorage.getItem('view') === 'week') setView('week')
     // 點通知打開時，直接看那一天
     const openDay = (day: unknown) => { if (typeof day === 'string' && /^\d{4}-\d\d-\d\d$/.test(day)) { setCursor(day); setPanel({ kind: 'day', day }) } }
-    const day = new URLSearchParams(location.search).get('day')
+    const asked = new URLSearchParams(location.search)
+    const day = asked.get('day')
+    if (asked.has('todos')) { history.replaceState(null, '', `/${location.hash}`); setPanel({ kind: 'todos' }) }
     if (day) { history.replaceState(null, '', `/${location.hash}`); openDay(day) }
-    const fromPush = (e: MessageEvent) => openDay(e.data?.day)
+    const fromPush = (e: MessageEvent) => (e.data?.todo ? setPanel({ kind: 'todos' }) : openDay(e.data?.day))
     navigator.serviceWorker?.addEventListener('message', fromPush)
     refresh()
     latestHolidays().then(setHolidays).catch(() => {})
@@ -126,6 +133,13 @@ export default function Page() {
     return () => dark.removeEventListener('change', tint)
   }, [prefs.theme, photo])
 
+  /** 變更送出或先存著之後：說一聲，再跟伺服器對一次 */
+  const settle = useCallback(async (sent: boolean, done?: Saved, back?: () => Promise<void>) => {
+    if (done) setToast({ ...done, text: sent ? done.text : `${done.text}（先存在手機，有網路時自動上傳）`, back })
+    setPending(waiting().length)
+    setOffline(!sent)
+    if (sent) await refresh()
+  }, [refresh])
   /** 送出變更，畫面先跟著變。沒有網路就先存著 */
   const commit = useCallback(async (changes: Change[], done?: Saved) => {
     let sent = true
@@ -133,11 +147,14 @@ export default function Page() {
       sent = await api.change(c)
       setEvents((l) => applyChange(l, c))
     }
-    if (done) setToast({ ...done, text: sent ? done.text : `${done.text}（先存在手機，有網路時自動上傳）`, back: done.undo ? undo(events, changes[0]) : undefined })
-    setPending(waiting().length)
-    setOffline(!sent)
-    if (sent) await refresh()
-  }, [events, refresh])
+    const back = done?.undo ? undo(events, changes[0]) : []
+    await settle(sent, done, back.length ? () => commit(back, { text: '已復原' }) : undefined)
+  }, [events, settle])
+  const commitTodo = useCallback(async (c: TodoChange, done?: Saved) => {
+    const sent = await api.change(c)
+    setTodos((l) => applyTodo(l, c))
+    await settle(sent, done, done?.undo ? () => commitTodo(undoTodo(todos, c), { text: '已復原' }) : undefined)
+  }, [todos, settle])
   const savePrefs = useCallback(async (p: Prefs) => {
     const was = prefs
     setPrefs(p)
@@ -204,6 +221,7 @@ export default function Page() {
   const add = (day: string, back?: Panel) => open({ kind: 'form', occ: null, day, back })
   const back = () => setPanel(panel && 'back' in panel && panel.back ? panel.back : null)
   const visible = (day: string) => (view === 'month' ? gridWeeks(cursor, first).includes(weekStart(day, first)) : weekStart(cursor, first) === weekStart(day, first))
+  const left = sortTodos(todos, now.date).open.length
   const unit = view === 'month' ? '個月' : '週'
 
   const goTo = (day: string) => { setSlide(''); setCursor(day); back() }
@@ -242,8 +260,12 @@ export default function Page() {
       <footer className="bottom">
         {filter && <button className="only tone" style={paint(filter.color)} onClick={() => setOnly(null)}>只看「{filter.name}」<span>顯示全部</span></button>}
         <button className="pill next" onClick={() => up && edit(up.occ)} disabled={!up}>
-          <small>{pending ? `離線，${pending} 個變更等著上傳` : offline ? '離線，顯示上次的資料' : !up ? '接下來兩個月' : up.state === 'now' ? '進行中' : `下一個・${up.occ.start === now.date ? '' : `${monthDay(up.occ.start)} 週${WEEKDAYS[weekday(up.occ.start)]} `}${timeLabel(up.occ, up.occ.start).join('–')}`}</small>
-          <span className={up && linesNeeded(up.occ.title, 150, 16) > 1 ? 'long' : undefined}>{up ? up.occ.title : '沒有行程'}</span>
+          <small>{pending ? `離線，${pending} 個變更等著上傳` : offline ? '離線，顯示上次的資料' : !up ? '接下來兩個月' : up.state === 'now' ? '進行中' : <><i>下一個・</i>{`${up.occ.start === now.date ? '' : `${monthDay(up.occ.start)} 週${WEEKDAYS[weekday(up.occ.start)]} `}${timeLabel(up.occ, up.occ.start)[0]}`}</>}</small>
+          <span className={up && linesNeeded(up.occ.title, 136, 16) > 1 ? 'long' : undefined}>{up ? up.occ.title : '沒有行程'}</span>
+        </button>
+        <button className="pill plus" aria-label={`提醒事項${left ? `，${left} 個` : ''}`} onClick={() => open({ kind: 'todos' })}>
+          <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" d="M10 6h10M10 12h10M10 18h10M4.5 6h.01M4.5 12h.01M4.5 18h.01" /></svg>
+          {left > 0 && <b>{left > 99 ? '99+' : left}</b>}
         </button>
         <button className="pill plus" aria-label="搜尋和篩選" onClick={() => { setQuery(''); open({ kind: 'search' }) }}>
           <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" d="M10.5 4a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zM15.5 15.5L20 20" /></svg>
@@ -267,8 +289,10 @@ export default function Page() {
         </Sheet>
       )}
       {panel?.kind === 'form' && <EventForm key={panel.occ?.event.id ?? 'new'} occ={panel.occ} events={events} holidays={holidays} day={panel.day} now={now} onClose={back} onChange={(c, done) => commit([c], done)} />}
+      {panel?.kind === 'todos' && <TodoList todos={todos} now={now} onPick={(todo) => open({ kind: 'todo', todo, back: panel })} onChange={commitTodo} onClose={() => setPanel(null)} />}
+      {panel?.kind === 'todo' && <TodoForm key={panel.todo.id} todo={panel.todo} events={events} holidays={holidays} now={now} onClose={back} onChange={commitTodo} />}
       {panel?.kind === 'search' && <Search events={events} query={query} now={now} only={filter?.id ?? null} onOnly={(id) => { setOnly(id); setPanel(null) }} onQuery={setQuery} onPick={(day) => { setSlide(''); setCursor(day); setPanel({ kind: 'day', day, back: panel }) }} onClose={() => setPanel(null)} />}
-      {panel?.kind === 'settings' && <Settings events={events} prefs={prefs} photo={photo} onPrefs={savePrefs} onPhoto={setPhoto} onRestore={(event) => commit([{ kind: 'restore', event }], { text: `已救回：${event.title}` })} onClose={() => setPanel(null)} onSignedOut={() => { setPanel(null); setEvents([]); setGate('out') }} />}
+      {panel?.kind === 'settings' && <Settings events={events} prefs={prefs} photo={photo} onPrefs={savePrefs} onPhoto={setPhoto} onRestore={(event) => commit([{ kind: 'restore', event }], { text: `已救回：${event.title}` })} onClose={() => setPanel(null)} onSignedOut={() => { setPanel(null); setEvents([]); setTodos([]); setGate('out') }} />}
       {panel?.kind === 'move' && (
         <Sheet label="移動重複的行程" onClose={() => setPanel(null)}>
           <div className="moving"><Ask text={`「${panel.occ.event.title}」會移到 ${monthDay(panel.to)} 週${WEEKDAYS[weekday(panel.to)]}。這是重複的行程，要改哪些？`}>
@@ -279,7 +303,7 @@ export default function Page() {
         </Sheet>
       )}
       {toast && <Toast key={toast.text} under={panel} text={toast.text} onDone={clearToast}
-        {...(toast.back?.length ? { action: '復原', onAction: () => { setToast(null); commit(toast.back!, { text: '已復原' }).catch((e) => setToast({ text: explain(e) })) } }
+        {...(toast.back ? { action: '復原', onAction: () => { setToast(null); toast.back!().catch((e) => setToast({ text: explain(e) })) } }
           : far && { action: '查看', onAction: () => { setSlide(''); setCursor(far); setToast(null) } })} />}
     </div>
     </PrefsContext>

@@ -64,7 +64,7 @@ afterAll(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks()
 beforeEach(async () => {
   sent.length = 0
   answer = 201
-  await db.exec(`truncate private.setup, private.account, private.tokens, private.events, private.names, private.push, private.devices, private.reminded, private.prefs; insert into private.setup (code_hash) values (private.hash('開通碼'))`)
+  await db.exec(`truncate private.setup, private.account, private.tokens, private.events, private.todos, private.names, private.push, private.devices, private.reminded, private.prefs; insert into private.setup (code_hash) values (private.hash('開通碼'))`)
   token = (await call(db, 'set_up', { code: '開通碼', password: '測試用的密碼123' })).token
   await call(db, 'push_key', { token, ...newPushKeys() })
   secret = (await db.query<{ secret: string }>('select secret from private.push')).rows[0].secret
@@ -89,6 +89,14 @@ describe('送出提醒', () => {
     expect(await ring('14:30')).toBe(2)
     await call(db, 'save_event', { token, event_id: id, event: { title: '看牙醫', start_date: '2027-01-11', end_date: '2027-01-11', start_time: '16:00', category: 'life', remind: 30 } })
     expect(await ring('15:30')).toBe(2)
+  })
+  test('提醒事項到時間也送一次，點了會打開提醒事項', async () => {
+    const todo = { id: '00000000-0000-4000-8000-000000000001', title: '買牛奶', due_date: '2027-01-11', due_time: '14:30', repeat: null, created_at: '2027-01-01T00:00:00Z', done_at: null }
+    await call(db, 'save_todo', { token, todo })
+    expect(await ring('14:29')).toBe(0)
+    expect(await ring('14:30')).toBe(1)
+    expect(await ring('14:31')).toBe(0)
+    expect(a.read(sent[0].body)).toMatchObject({ title: '買牛奶', body: '提醒事項・今天 14:30', todo: true })
   })
   test('手機已經取消通知，就從名單拿掉', async () => {
     await save()

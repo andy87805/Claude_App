@@ -7,9 +7,11 @@
 | 網頁 App（PWA） | 月／週檢視、新增、修改、拖曳改日期、重複行程、生日、搜尋、篩選、最近刪除、自訂分類和主題、國定假日、匯出備份；沒有網路也能新增 | `src/` |
 | 行程提醒 | 到時間就通知手機（推播） | `src/lib/push.ts`、`src/app/api/remind`、`public/sw.js` |
 | 桌面小工具（Scriptable） | 大＝一個月、中＝一個禮拜、小＝接下來三個，點了打開 PWA | `public/widget.js` |
-| Claude 連接器 | 給 Claude App 的桌面小工具讀行程；把海報或課表丟給 Claude，它可以加進行事曆（只能新增，不能改或刪） | `src/app/api/mcp` |
+| Claude 連接器 | 給 Claude App 的桌面小工具讀行程；把海報或課表丟給 Claude，它可以加進行事曆（只能新增，不能改或刪）；看提醒事項和打勾 | `src/app/api/mcp` |
 | 行事曆訂閱 | 用專屬網址在 iPhone 內建行事曆看，只能看 | `src/app/api/calendar` |
 | 桌面小工具（Claude App） | 大＝一個月、中＝一個禮拜、小＝接下來的行程，不用裝別的 App | `claude-widget/` |
+| 提醒事項 | App 裡的待辦清單，打一句話就能加，到時間會通知 | `src/lib/todos.ts`、`src/components/Todos.tsx` |
+| 提醒事項小工具（Claude App） | 外觀照 iPhone 內建的「提醒事項」小工具，點一下就打勾 | `claude-todo-widget/` |
 | Siri | 「嘿 Siri，加行程」→「下週一下午三點看牙醫」 | `src/lib/speech.ts`、`src/app/api/siri`；捷徑檔用 `scripts/shortcut.mjs` 產生 |
 | 資料庫 | Supabase，所有讀寫都經過檢查憑證的函式 | `supabase/migrations` |
 
@@ -39,7 +41,7 @@ npm run build && npm run test:e2e # 用瀏覽器走完整套流程，截圖在 t
 
 ## 更新 Claude App 小工具
 
-實際在用的是 Claude 裡名為「每週行程」的私人小工具，`claude-widget/` 是原始碼備份：網址換成了 `example.com`，`replies.json` 是檢查用的假行程。要改時請 Claude 從線上那份改起，改完再更新這裡。
+實際在用的是 Claude 裡名為「每週行程」的私人小工具，「提醒事項」也一樣，`claude-widget/` 和 `claude-todo-widget/` 是原始碼備份：網址換成了 `example.com`，`replies.json` 是檢查用的假資料。要改時請 Claude 從線上那份改起，改完再更新這裡。
 
 ## 忘記密碼
 

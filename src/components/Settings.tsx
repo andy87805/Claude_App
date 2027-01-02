@@ -129,7 +129,7 @@ export function Settings({ events, prefs, photo, onPrefs, onPhoto, onRestore, on
           <li>「登入方法」選「API 金鑰」，貼上連接金鑰；「傳送為」選「授權：Bearer」，再按「新增」。</li>
           <li>在 Claude 的對話裡說「用 Schedule 連接器幫我做月曆小工具」，或傳一張海報說「用 Schedule 加進行事曆」。</li>
         </ol>
-        <p className="note">Claude 可以看行程的名稱、時間和分類，也可以新增；不能修改或刪除，也看不到備註。以前就連好的，到連接器頁面打開 Schedule，確認有「新增行程」這個工具；沒有的話，中斷連接再連一次。</p>
+        <p className="note">Claude 可以看行程的名稱、時間和分類，也可以新增；可以看提醒事項和打勾。不能修改或刪除，也看不到備註。以前就連好的，到連接器頁面打開 Schedule，確認有「打勾或取消」這個工具；沒有的話，中斷連接再連一次。</p>
       </Guide>
 
       <Guide title="桌面小工具：用 Scriptable" done={have.includes('widget')}>

@@ -1,11 +1,13 @@
-import { applyChange, type Change } from '@/lib/changes'
+import { applyChange, applyTodo, isTodo, type Change, type TodoChange } from '@/lib/changes'
 import type { CalEvent } from '@/lib/events'
 import type { Names } from '@/lib/naming'
 import { readPrefs, type Prefs } from '@/lib/prefs'
+import type { Todo } from '@/lib/todos'
 
 const SAVED = 'events'
 const PREFS = 'prefs'
 const NAMES = 'names'
+const TODOS = 'todos'
 export type KeyKind = 'widget' | 'siri' | 'claude' | 'feed'
 
 export class ApiError extends Error {
@@ -34,11 +36,16 @@ const read = <T,>(name: string, none: T): T => { try { return JSON.parse(localSt
 
 // ---- 變更：連得上就直接送，連不上就先排隊 ----
 const QUEUE = 'waiting'
-export const waiting = (): Change[] => read<Change[]>(QUEUE, [])
-const keep = (list: Change[]) => (list.length ? localStorage.setItem(QUEUE, JSON.stringify(list)) : localStorage.removeItem(QUEUE))
+type Any = Change | TodoChange
+export const waiting = (): Any[] => read<Any[]>(QUEUE, [])
+const keep = (list: Any[]) => (list.length ? localStorage.setItem(QUEUE, JSON.stringify(list)) : localStorage.removeItem(QUEUE))
 
 /** 訊號不好時不要等太久：其實有送到也沒關係，之後重送結果一樣 */
-async function post(c: Change): Promise<void> {
+async function post(c: Any): Promise<void> {
+  if (isTodo(c)) {
+    await (c.kind === 'todo' ? send('PUT', '/api/todos', { todo: c.todo }, 7000) : send('DELETE', '/api/todos', { id: c.id }, 7000))
+    return store(TODOS, applyTodo(read<Todo[]>(TODOS, []), c))
+  }
   const [method, data] = c.kind === 'remove' ? ['DELETE', { id: c.id, date: c.date }]
     : c.kind === 'restore' ? ['PUT', { id: c.event.id, date: c.date }]
     : c.kind === 'once' ? ['POST', { event: c.event, skip: { id: c.id, date: c.date } }]
@@ -57,8 +64,8 @@ function inTurn<T>(job: () => Promise<T>): Promise<T> {
 }
 
 /** 把排隊的照順序補送。回傳伺服器不收的（例如行程已經在別台刪掉），那幾個就放棄 */
-async function flush(): Promise<Change[]> {
-  const lost: Change[] = []
+async function flush(): Promise<Any[]> {
+  const lost: Any[] = []
   for (let c = waiting()[0]; c; c = waiting()[0]) {
     try { await post(c) } catch (e) {
       if (!(e instanceof ApiError && (e.status === 400 || e.status === 404))) throw e
@@ -71,18 +78,19 @@ async function flush(): Promise<Change[]> {
 
 export const api = {
   /** events 是 null 代表讀到一半又有新的變更，這次讀到的不算。naming 是有名稱正在請 AI 縮短，過幾秒再讀一次就有 */
-  async events(): Promise<{ events: CalEvent[] | null; prefs: Prefs | null; names: Names | null; naming: boolean; lost: Change[] }> {
+  async events(): Promise<{ events: CalEvent[] | null; prefs: Prefs | null; names: Names | null; naming: boolean; todos: Todo[] | null; lost: Any[] }> {
     const lost = await inTurn(flush)
     const at = version
-    const { data, prefs, names = null, naming = false } = await ask<{ data: CalEvent[]; prefs?: unknown; names?: Names; naming?: boolean }>('GET', '/api/events')
+    const { data, prefs, names = null, naming = false, todos = null } = await ask<{ data: CalEvent[]; todos?: Todo[]; prefs?: unknown; names?: Names; naming?: boolean }>('GET', '/api/events')
     if (names) store(NAMES, names)
-    if (at !== version) return { events: null, prefs: null, names, naming, lost }
+    if (at !== version) return { events: null, prefs: null, names, naming, todos: null, lost }
     store(SAVED, data)
     if (prefs) store(PREFS, prefs)
-    return { events: data, prefs: prefs ? readPrefs(prefs) : null, names, naming, lost }
+    if (todos) store(TODOS, todos)
+    return { events: data, prefs: prefs ? readPrefs(prefs) : null, names, naming, todos, lost }
   },
   /** 回傳 false 代表沒有網路，先存在這台裝置 */
-  change: (c: Change) => inTurn(async () => {
+  change: (c: Any) => inTurn(async () => {
     version++
     if (!waiting().length && navigator.onLine) {
       try { await post(c); return true } catch (e) { if (!(e instanceof ApiError && e.status === 0)) throw e }
@@ -103,7 +111,7 @@ export const api = {
     await inTurn(flush) // 還沒上傳的先送完，送不完就先不登出
     await push.off().catch(() => {}) // 登出後不再收到這個帳號的提醒
     await send('DELETE', '/api/session')
-    for (const name of [SAVED, QUEUE, NAMES]) localStorage.removeItem(name)
+    for (const name of [SAVED, QUEUE, NAMES, TODOS]) localStorage.removeItem(name)
   },
   keys: () => send<{ kind: KeyKind; created_at: string; used_at: string | null }[]>('GET', '/api/keys'),
   newKey: (kind: KeyKind) => send<{ key: string }>('POST', '/api/keys', { kind }).then((r) => r.key),
@@ -156,7 +164,8 @@ export async function giveFile(file: File): Promise<void> {
 }
 
 /** 上次存在手機裡的行程，加上還沒上傳的變更。離線或剛打開時先顯示 */
-export const savedEvents = (): CalEvent[] => waiting().reduce(applyChange, read<CalEvent[]>(SAVED, []))
+export const savedEvents = (): CalEvent[] => waiting().filter((c) => !isTodo(c)).reduce(applyChange, read<CalEvent[]>(SAVED, []))
+export const savedTodos = (): Todo[] => waiting().filter(isTodo).reduce(applyTodo, read<Todo[]>(TODOS, []))
 export const savedNames = (): Names => read(NAMES, {})
 export const savedPrefs = (): Prefs => readPrefs(read(PREFS, null))
 
@@ -184,6 +193,6 @@ export const explain = (e: unknown): string => {
   const reason = e instanceof ApiError ? e.reason : ''
   return {
     offline: '沒有網路，請連上網路再試。', wrong: '密碼不對。', locked: '猜錯太多次，請 15 分鐘後再試。',
-    401: '登入過期了，請關掉重開再登入。', short: '密碼至少要 8 個字。', code: '開通連結已經用過或不完整。', 400: '內容有問題，請檢查日期和時間。', 404: '這個行程已經被刪掉了。',
+    401: '登入過期了，請關掉重開再登入。', short: '密碼至少要 8 個字。', code: '開通連結已經用過或不完整。', 400: '內容有問題，請檢查日期和時間。', 404: '這個已經被刪掉了。',
   }[reason] ?? '連不上伺服器，請稍後再試。'
 }

@@ -270,7 +270,7 @@ export function lengthLabel(e: Pick<CalEvent, 'start_date' | 'end_date' | 'start
 }
 
 export type Reminder = { occ: Occurrence; at: string; body: string }
-const LATE = 10 // 排程晚到幾分鐘以內還是要提醒
+export const LATE = 10 // 排程晚到幾分鐘以內還是要提醒
 
 /** 現在該送出的提醒 */
 export function dueReminders(events: CalEvent[], now: Moment): Reminder[] {

@@ -7,15 +7,22 @@ import { allHolidays } from '@/lib/holidays'
 import { giveNames, unnamed, type Names } from '@/lib/naming'
 import { kinds, readPrefs, type Prefs } from '@/lib/prefs'
 import { json, rpc } from '@/lib/server'
+import { sortTodos, tick, type Todo } from '@/lib/todos'
 import { sort } from '@/lib/topics'
 
 const MOST = 500
 const say = (data: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(data) }] })
 const wrong = (text: string) => ({ isError: true, content: [{ type: 'text' as const, text }] })
 
-function connector(token: string, events: CalEvent[], prefs: Prefs, names: Names): McpServer {
+/** 還沒做的提醒事項，照該先做的排 */
+function openTodos(todos: Todo[]) {
+  const { open } = sortTodos(todos, nowInTaipei().date)
+  return { count: open.length, todos: open.slice(0, 200).map((t) => ({ id: t.id, title: t.title, due: t.due_date, time: t.due_time, repeat: t.repeat })) }
+}
+
+function connector(token: string, events: CalEvent[], prefs: Prefs, names: Names, todos: Todo[] | null): McpServer {
   const list = prefs.categories.map((c) => `${c.id} ${c.name}`).join('、')
-  const server = new McpServer({ name: 'weekly-schedule', title: '每週行程', version: '1.1.0' }, { capabilities: { tools: { listChanged: false } } })
+  const server = new McpServer({ name: 'weekly-schedule', title: '每週行程', version: '1.2.0' }, { capabilities: { tools: { listChanged: false } } })
   server.registerTool('list_events', {
     title: '看行程',
     description:
@@ -82,14 +89,34 @@ function connector(token: string, events: CalEvent[], prefs: Prefs, names: Names
     if (todo.length) after(() => giveNames(token, todo))
     return { ...say(out), ...(!out.added.length && !out.same.length && { isError: true }) }
   })
+
+  server.registerTool('list_todos', {
+    title: '看提醒事項',
+    description: '列出使用者還沒做完的提醒事項，照該先做的排。due 是日期、time 是時間（台灣時間），null 代表沒有；repeat 是多久重複一次；count 是總共幾個。',
+    inputSchema: z.object({}),
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  }, async () => (todos ? say(openTodos(todos)) : wrong('連不上資料庫，可以再試一次')))
+  server.registerTool('set_todo', {
+    title: '打勾或取消',
+    description: '把一個提醒事項標成完成，或取消完成。重複的會排到下一次。回傳打勾後還沒做完的清單。不能新增、改名稱或刪除，要請使用者到 App 裡改。',
+    inputSchema: z.object({ id: z.uuid(), done: z.boolean(), due: z.iso.date().nullable().optional().describe('看到的 due，照 list_todos 給的填') }),
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  }, async ({ id, done, due }) => {
+    if (!todos) return wrong('連不上資料庫，可以再試一次')
+    const was = todos.find((t) => t.id === id)
+    if (!was) return wrong('找不到這個提醒事項，可能已經刪掉了')
+    const next = tick(was, done, due === undefined ? was.due_date : due, nowInTaipei().date, new Date().toISOString())
+    if (next !== was && (await rpc('tick_todo', { token, todo_id: id, due_date: next.due_date, done_at: next.done_at })).status !== 200) return wrong('沒有存成功，可以再試一次')
+    return say(openTodos(todos.map((t) => (t === was ? next : t))))
+  })
   return server
 }
 
-/** 給 Claude 的連接器（MCP），可以看和新增，不能改或刪。每次請求都先用金鑰把行程讀出來，金鑰不對就連不上 */
+/** 給 Claude 的連接器（MCP），可以看和新增行程、看提醒事項和打勾，不能改或刪。每次請求都先用金鑰把行程讀出來，金鑰不對就連不上 */
 export async function POST(req: Request): Promise<Response> {
   const token = (req.headers.get('authorization') ?? req.headers.get('x-api-key') ?? '').replace(/^Bearer\s+/i, '').trim()
-  const [{ status, data }, prefs, names] = await Promise.all([rpc<CalEvent[]>('list_events', { token }), rpc('get_prefs', { token }), rpc<Names>('get_names', { token })])
+  const [{ status, data }, prefs, names, todos] = await Promise.all([rpc<CalEvent[]>('list_events', { token }), rpc('get_prefs', { token }), rpc<Names>('get_names', { token }), rpc<Todo[]>('list_todos', { token })])
   if (status === 401) return Response.json({ error: 401 }, { status, headers: { 'www-authenticate': 'Bearer' } })
   if (status !== 200 || !data) return json({ error: status }, 502)
-  return createMcpHandler(() => connector(token, data, readPrefs(prefs.data), names.data ?? {})).fetch(req)
+  return createMcpHandler(() => connector(token, data, readPrefs(prefs.data), names.data ?? {}, todos.data)).fetch(req)
 }
