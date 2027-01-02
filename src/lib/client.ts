@@ -1,17 +1,20 @@
-import type { CalEvent, Draft } from '@/lib/events'
+import { applyChange, type Change } from '@/lib/changes'
+import type { CalEvent } from '@/lib/events'
+import { readPrefs, type Prefs } from '@/lib/prefs'
 
 const SAVED = 'events'
-export type KeyKind = 'widget' | 'siri' | 'claude'
+const PREFS = 'prefs'
+export type KeyKind = 'widget' | 'siri' | 'claude' | 'feed'
 
 export class ApiError extends Error {
   constructor(public status: number, public reason: string, public setup = false) { super(reason) }
 }
 
-async function send<T>(method: string, path: string, data?: object): Promise<T> {
+async function ask<T>(method: string, path: string, data?: object, wait = 12_000): Promise<T> {
   let res: Response
   try {
     res = await fetch(path, {
-      method, cache: 'no-store', signal: AbortSignal.timeout(12_000),
+      method, cache: 'no-store', signal: AbortSignal.timeout(wait),
       ...(data && { headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) }),
     })
   } catch {
@@ -19,24 +22,83 @@ async function send<T>(method: string, path: string, data?: object): Promise<T> 
   }
   const out = await res.json().catch(() => ({}))
   if (!res.ok) throw new ApiError(res.status, String(out.error ?? res.status), out.setup)
-  return out.data
+  return out
+}
+const send = <T,>(method: string, path: string, data?: object, wait?: number) => ask<{ data: T }>(method, path, data, wait).then((r) => r.data)
+
+/** 存不下就算了，只是離線時看不到 */
+const store = (name: string, value: unknown) => { try { localStorage.setItem(name, JSON.stringify(value)) } catch { /* 滿了 */ } }
+const read = <T,>(name: string, none: T): T => { try { return JSON.parse(localStorage.getItem(name) ?? 'null') ?? none } catch { return none } }
+
+// ---- 變更：連得上就直接送，連不上就先排隊 ----
+const QUEUE = 'waiting'
+export const waiting = (): Change[] => read<Change[]>(QUEUE, [])
+const keep = (list: Change[]) => (list.length ? localStorage.setItem(QUEUE, JSON.stringify(list)) : localStorage.removeItem(QUEUE))
+
+/** 訊號不好時不要等太久：其實有送到也沒關係，之後重送結果一樣 */
+async function post(c: Change): Promise<void> {
+  const [method, data] = c.kind === 'remove' ? ['DELETE', { id: c.id, date: c.date }]
+    : c.kind === 'restore' ? ['PUT', { id: c.event.id, date: c.date }]
+    : c.kind === 'once' ? ['POST', { event: c.event, skip: { id: c.id, date: c.date } }]
+    : ['POST', { event: c.event, ...(c.kind === 'edit' && { id: c.event.id }) }]
+  await send(method as string, '/api/events', data as object, 7000)
+  store(SAVED, applyChange(read<CalEvent[]>(SAVED, []), c)) // 存在手機裡的也跟著改
+}
+
+// 一次只做一件，順序才不會亂
+let last: Promise<unknown> = Promise.resolve()
+let version = 0 // 每次變更加一。讀到一半時又改了東西，讀到的就是舊的
+function inTurn<T>(job: () => Promise<T>): Promise<T> {
+  const mine = last.then(job)
+  last = mine.catch(() => {})
+  return mine
+}
+
+/** 把排隊的照順序補送。回傳伺服器不收的（例如行程已經在別台刪掉），那幾個就放棄 */
+async function flush(): Promise<Change[]> {
+  const lost: Change[] = []
+  for (let c = waiting()[0]; c; c = waiting()[0]) {
+    try { await post(c) } catch (e) {
+      if (!(e instanceof ApiError && (e.status === 400 || e.status === 404))) throw e
+      lost.push(c)
+    }
+    keep(waiting().slice(1))
+  }
+  return lost
 }
 
 export const api = {
-  async events(): Promise<CalEvent[]> {
-    const list = await send<CalEvent[]>('GET', '/api/events')
-    try { localStorage.setItem(SAVED, JSON.stringify(list)) } catch { /* 存不下就算了，只是離線時看不到 */ }
-    return list
+  /** events 是 null 代表讀到一半又有新的變更，這次讀到的不算 */
+  async events(): Promise<{ events: CalEvent[] | null; prefs: Prefs | null; lost: Change[] }> {
+    const lost = await inTurn(flush)
+    const at = version
+    const { data, prefs } = await ask<{ data: CalEvent[]; prefs?: unknown }>('GET', '/api/events')
+    if (at !== version) return { events: null, prefs: null, lost }
+    store(SAVED, data)
+    if (prefs) store(PREFS, prefs)
+    return { events: data, prefs: prefs ? readPrefs(prefs) : null, lost }
   },
-  save: (event: Draft & { skips?: string[] }, id?: string) => send('POST', '/api/events', { event, id }),
-  replaceOnce: (event: Draft, id: string, date: string) => send('POST', '/api/events', { event, skip: { id, date } }),
-  remove: (id: string, date?: string) => send('DELETE', '/api/events', { id, date }),
+  /** 回傳 false 代表沒有網路，先存在這台裝置 */
+  change: (c: Change) => inTurn(async () => {
+    version++
+    if (!waiting().length && navigator.onLine) {
+      try { await post(c); return true } catch (e) { if (!(e instanceof ApiError && e.status === 0)) throw e }
+    }
+    keep([...waiting(), c])
+    return false
+  }),
+  deleted: () => send<CalEvent[]>('GET', '/api/trash'),
+  savePrefs(p: Prefs) {
+    version++
+    return inTurn(() => send('PUT', '/api/prefs', p)).then(() => store(PREFS, p))
+  },
   signIn: (password: string, code?: string) => send('POST', '/api/session', { password, code }),
   changePassword: (old_password: string, new_password: string) => send('PUT', '/api/session', { old_password, new_password }),
   async signOut() {
+    await inTurn(flush) // 還沒上傳的先送完，送不完就先不登出
     await push.off().catch(() => {}) // 登出後不再收到這個帳號的提醒
     await send('DELETE', '/api/session')
-    localStorage.removeItem(SAVED)
+    for (const name of [SAVED, QUEUE]) localStorage.removeItem(name)
   },
   keys: () => send<{ kind: KeyKind; created_at: string; used_at: string | null }[]>('GET', '/api/keys'),
   newKey: (kind: KeyKind) => send<{ key: string }>('POST', '/api/keys', { kind }).then((r) => r.key),
@@ -88,9 +150,28 @@ export async function giveFile(file: File): Promise<void> {
   setTimeout(() => URL.revokeObjectURL(link.href), 60_000)
 }
 
-/** 上次存在手機裡的行程，離線或剛打開時先顯示 */
-export function savedEvents(): CalEvent[] {
-  try { return JSON.parse(localStorage.getItem(SAVED) ?? '[]') } catch { return [] }
+/** 上次存在手機裡的行程，加上還沒上傳的變更。離線或剛打開時先顯示 */
+export const savedEvents = (): CalEvent[] => waiting().reduce(applyChange, read<CalEvent[]>(SAVED, []))
+export const savedPrefs = (): Prefs => readPrefs(read(PREFS, null))
+
+// ---- 背景照片：只存在這台裝置，不上傳 ----
+const PHOTO = '/背景照片'
+export async function savedPhoto(): Promise<string | null> {
+  const found = await (await caches.open('photo')).match(PHOTO)
+  return found ? URL.createObjectURL(await found.blob()) : null
+}
+/** 縮小後存起來；null 是拿掉 */
+export async function savePhoto(file: File | null): Promise<string | null> {
+  const box = await caches.open('photo')
+  if (!file) { await box.delete(PHOTO); return null }
+  const image = await createImageBitmap(file)
+  const scale = Math.min(1, 1800 / Math.max(image.width, image.height))
+  const canvas = Object.assign(document.createElement('canvas'), { width: Math.round(image.width * scale), height: Math.round(image.height * scale) })
+  canvas.getContext('2d')!.drawImage(image, 0, 0, canvas.width, canvas.height)
+  const small = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/jpeg', 0.82))
+  if (!small) throw new Error('photo')
+  await box.put(PHOTO, new Response(small))
+  return URL.createObjectURL(small)
 }
 
 export const explain = (e: unknown): string => {

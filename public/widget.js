@@ -14,6 +14,8 @@ const two = (n) => String(n).padStart(2, "0")
 const ymd = (d) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`
 const ms = (s) => Date.parse(s + "T00:00:00Z")
 const add = (s, n) => new Date(ms(s) + n * DAY).toISOString().slice(0, 10)
+let FIRST = 0 // 一週從星期幾開始，讀到設定後會改
+const weekOf = (s) => add(s, -((weekday(s) - FIRST + 7) % 7))
 const gap = (a, b) => Math.round((ms(b) - ms(a)) / DAY)
 const weekday = (s) => new Date(ms(s)).getUTCDay()
 const NAMES = ["日", "一", "二", "三", "四", "五", "六"]
@@ -27,8 +29,11 @@ const PAPER = color("#ffffff", "#1c1c1e")
 const INK = color("#111111", "#f5f5f5")
 const GRAY = color("#8a8a8a", "#98989f")
 const FAINT = color("#c2c2c2", "#5a5a5e")
-const FILL = { work: ["#f9dfdc", "#5a302d"], life: ["#dfe7fa", "#2c3a5e"], sport: ["#e0f4e3", "#264a2e"], other: ["#fbecd3", "#55431f"] }
-const fill = (kind, past) => color(...(FILL[kind] || FILL.other), past ? 0.5 : 1)
+const RED = color("#c8321f", "#ff7a68")
+// 分類的顏色照網頁的設定，讀不到才用這些
+let FILL = { work: ["#f8d3ce", "#5a302d"], life: ["#d3dffb", "#2c3a5e"], sport: ["#c9ecce", "#264a2e"], other: ["#f9e0ae", "#55431f"] }
+let HOLIDAYS = {}
+const fill = (kind, past) => color(...(FILL[kind] || FILL.other || Object.values(FILL).pop()), past ? 0.5 : 1)
 const ink = (past) => color("#1b1b1b", "#f5f5f5", past ? 0.5 : 1)
 
 // ---- 資料 ----
@@ -42,13 +47,13 @@ async function load() {
     const data = await req.loadJSON()
     if (req.response.statusCode === 401) return { problem: "金鑰失效了，請到行程網頁的設定重新產生程式碼" }
     if (!Array.isArray(data.events)) throw new Error("bad data")
-    const saved = { events: data.events, at: `${now.getMonth() + 1}/${now.getDate()} ${clock}` }
+    const saved = { ...data, at: `${now.getMonth() + 1}/${now.getDate()} ${clock}` }
     files.writeString(path, JSON.stringify(saved))
-    return { events: saved.events }
+    return saved
   } catch (e) {
     if (!files.fileExists(path)) return { problem: "連不上網路，稍後會再試" }
     const saved = JSON.parse(files.readString(path))
-    return { events: saved.events, stale: saved.at }
+    return { ...saved, stale: saved.at }
   }
 }
 
@@ -60,7 +65,7 @@ const isPast = (e) => {
 }
 const on = (events, day) => events.filter((e) => e.start <= day && e.end >= day)
 
-/** 把一週排成橫條：跨日的先排，放不下的算進每天的 more */
+/** 把一週排成橫條：跨日的先排，放不下的算進每天的 more。假日名稱最後排，沒位子就不寫 */
 function layout(events, week, max) {
   const used = NAMES.map(() => [])
   const more = NAMES.map(() => 0)
@@ -68,12 +73,13 @@ function layout(events, week, max) {
   const list = events
     .map((e) => ({ e, a: Math.max(0, gap(week, e.start)), b: Math.min(6, gap(week, e.end)) }))
     .filter((x) => x.a <= x.b)
-  for (const x of [...list.filter((i) => i.b > i.a), ...list.filter((i) => i.b === i.a)]) {
+  const names = NAMES.map((_, a) => ({ a, b: a, holiday: HOLIDAYS[add(week, a)] })).filter((x) => x.holiday)
+  for (const x of [...list.filter((i) => i.b > i.a), ...list.filter((i) => i.b === i.a), ...names]) {
     const cols = []
     for (let c = x.a; c <= x.b; c++) cols.push(c)
     let lane = 0
     while (cols.some((c) => used[c][lane])) lane++
-    if (lane >= max) cols.forEach((c) => more[c]++)
+    if (lane >= max) x.holiday || cols.forEach((c) => more[c]++)
     else {
       cols.forEach((c) => (used[c][lane] = true))
       rows[lane].push(x)
@@ -154,9 +160,14 @@ function barRow(parent, row, cw, height, size) {
   const line = parent.addStack()
   let col = 0
   const blank = (n) => n > 0 && box(line, n * cw, height).addSpacer()
-  for (const { e, a, b } of row) {
+  for (const { e, a, b, holiday } of row) {
     blank(a - col)
     const wide = (b - a + 1) * cw
+    col = b + 1
+    if (holiday) {
+      centered(line, wide, height, fit(holiday, wide, size), size, RED)
+      continue
+    }
     const slot = box(line, wide, height)
     slot.addSpacer()
     const bar = box(slot, wide - 1.5, height)
@@ -166,7 +177,6 @@ function barRow(parent, row, cw, height, size) {
     label(bar, fit(e.title, wide - 5, size), size, ink(isPast(e)))
     bar.addSpacer()
     slot.addSpacer()
-    col = b + 1
   }
   blank(7 - col)
 }
@@ -176,7 +186,7 @@ function weekBlock(parent, events, week, o) {
   const numbers = parent.addStack()
   for (let i = 0; i < 7; i++) {
     const day = add(week, i)
-    dateCell(numbers, day, o.cw, o.numH, o.numF, o.month && day.slice(0, 7) !== o.month ? FAINT : INK, more[i])
+    dateCell(numbers, day, o.cw, o.numH, o.numF, HOLIDAYS[day] ? RED : o.month && day.slice(0, 7) !== o.month ? FAINT : INK, more[i])
   }
   for (const row of rows) {
     parent.addSpacer(1.5)
@@ -186,7 +196,7 @@ function weekBlock(parent, events, week, o) {
 
 function weekdays(parent, cw, height) {
   const line = parent.addStack()
-  for (const n of NAMES) centered(line, cw, height, n, 9.5, GRAY)
+  for (let i = 0; i < 7; i++) centered(line, cw, height, NAMES[(i + FIRST) % 7], 9.5, GRAY)
 }
 
 function drawMonth(w, events, size, stale) {
@@ -205,7 +215,7 @@ function drawMonth(w, events, size, stale) {
   const first = `${month}-01`
   const weeks = []
   const next = new Date(Date.UTC(now.getFullYear(), now.getMonth() + 1, 1)).toISOString().slice(0, 10)
-  for (let s = add(first, -weekday(first)); s < next; s = add(s, 7)) weeks.push(s)
+  for (let s = weekOf(first); s < next; s = add(s, 7)) weeks.push(s)
   const rowH = Math.floor((size.height - pad * 2 - 1 - 31) / weeks.length)
   const numH = 15.5
   const lanes = Math.max(1, Math.floor((rowH - numH) / 15.5))
@@ -227,7 +237,7 @@ function drawWeek(w, events, size) {
   w.setPadding(pad, pad, pad - 2, pad)
   weekdays(w, cw, 13)
   const lanes = Math.floor((size.height - pad * 2 - 13 - 22) / 18.5)
-  weekBlock(w, events, add(today, -weekday(today)), { cw, numH: 22, numF: 14, barH: 17, barF: fourWords(cw), lanes })
+  weekBlock(w, events, weekOf(today), { cw, numH: 22, numF: 14, barH: 17, barF: fourWords(cw), lanes })
   w.addSpacer()
 }
 
@@ -239,7 +249,7 @@ function drawWeekRows(w, events, size) {
   w.setPadding(pad, pad, pad - 4, pad)
   const rowH = Math.floor((size.height - pad * 2 + 4) / 7)
   for (let i = 0; i < 7; i++) {
-    const day = add(add(today, -weekday(today)), i)
+    const day = add(weekOf(today), i)
     const list = on(events, day)
     const row = w.addStack()
     row.size = new Size(wide, rowH)
@@ -247,8 +257,8 @@ function drawWeekRows(w, events, size) {
     const date = row.addStack()
     date.layoutVertically()
     date.size = new Size(left, rowH)
-    centered(date, left - 6, 12, NAMES[i], 9.5, GRAY)
-    dateCell(date, day, left - 6, 22, 14, INK, 0)
+    centered(date, left - 6, 12, NAMES[weekday(day)], 9.5, GRAY)
+    dateCell(date, day, left - 6, 22, 14, HOLIDAYS[day] ? RED : INK, 0)
     date.addSpacer()
     const side = row.addStack()
     side.layoutVertically()
@@ -256,6 +266,12 @@ function drawWeekRows(w, events, size) {
     const perLine = list.length > 2 ? 2 : 1
     const shown = list.length > 4 ? 3 : 4
     const bw = (wide - left) / perLine
+    if (HOLIDAYS[day] && list.length < 2) {
+      const line = box(side, wide - left, 20)
+      line.addSpacer(6)
+      label(line, HOLIDAYS[day], 11.5, RED)
+      line.addSpacer()
+    }
     for (let k = 0; k < Math.min(list.length, shown); k += perLine) {
       const line = side.addStack()
       for (const e of list.slice(k, Math.min(k + perLine, shown))) {
@@ -282,7 +298,8 @@ function drawWeekRows(w, events, size) {
 function drawNext(w, events, size) {
   w.setPadding(13, 13, 11, 13)
   const wide = size.width - 26
-  label(w, `${now.getMonth() + 1}月${now.getDate()}日 週${NAMES[now.getDay()]}`, 12, GRAY, "medium")
+  const holiday = HOLIDAYS[today]
+  label(w, `${now.getMonth() + 1}月${now.getDate()}日 週${NAMES[now.getDay()]}${holiday ? ` ${holiday}` : ""}`, 12, holiday ? RED : GRAY, "medium")
   w.addSpacer(5)
   const list = events.filter((e) => !isPast(e)).slice(0, 3)
   if (!list.length) label(w, "接下來沒有行程", 14, INK, "medium")
@@ -312,7 +329,10 @@ w.url = OPEN_WITH === "safari" ? SITE : `shortcuts://run-shortcut?name=${encodeU
 const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 1)
 w.refreshAfterDate = new Date(Math.min(now.getTime() + 20 * 60000, midnight.getTime()))
 
-const { events, stale, problem } = await load()
+const { events, stale, problem, holidays, kinds, monday } = await load()
+if (monday) FIRST = 1
+if (holidays) HOLIDAYS = holidays
+if (kinds) FILL = Object.fromEntries(Object.entries(kinds).map(([id, k]) => [id, k.fill]))
 const size = widgetSize()
 if (problem) {
   w.setPadding(16, 16, 16, 16)

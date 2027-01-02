@@ -3,8 +3,11 @@ import { useEffect, useState } from 'react'
 import { api, explain, giveFile, type KeyKind } from '@/lib/client'
 import type { CalEvent } from '@/lib/events'
 import { toIcs } from '@/lib/ics'
+import type { Prefs } from '@/lib/prefs'
+import { Categories, DefaultReminders, Look } from './Look'
 import { PushSwitch } from './PushSwitch'
 import { Sheet } from './Sheet'
+import { Trash } from './Trash'
 
 function Copy({ text, children }: { text: string; children: React.ReactNode }) {
   const [done, setDone] = useState(false)
@@ -37,14 +40,21 @@ function NewKey({ kind, used, label, onKey }: { kind: KeyKind; used: boolean; la
 
 /** 平常用不到的步驟先收起來 */
 function Guide({ title, done, children }: { title: string; done?: boolean; children: React.ReactNode }) {
-  return <details className="guide"><summary><h3>{title}</h3>{done && <small>已設定</small>}</summary>{children}</details>
+  const [open, setOpen] = useState(false) // 打開才載入裡面的東西
+  return <details className="guide" onToggle={(e) => { if (e.target === e.currentTarget) setOpen(e.currentTarget.open) }}><summary><h3>{title}</h3>{done && <small>已設定</small>}</summary>{open && children}</details>
 }
 
-export function Settings({ events, onClose, onSignedOut }: { events: CalEvent[]; onClose: () => void; onSignedOut: () => void }) {
+type Props = {
+  events: CalEvent[]; prefs: Prefs; photo: string | null
+  onPrefs: (p: Prefs) => Promise<void>; onPhoto: (url: string | null) => void; onRestore: (e: CalEvent) => Promise<void>
+  onClose: () => void; onSignedOut: () => void
+}
+export function Settings({ events, prefs, photo, onPrefs, onPhoto, onRestore, onClose, onSignedOut }: Props) {
   const [have, setHave] = useState<string[]>([])
   const [code, setCode] = useState('')
   const [siri, setSiri] = useState('')
   const [claude, setClaude] = useState('')
+  const [feed, setFeed] = useState('')
   const [open, setOpen] = useState<'app' | 'safari'>('app')
   const [message, setMessage] = useState('')
   const [failed, setFailed] = useState(false)
@@ -76,7 +86,7 @@ export function Settings({ events, onClose, onSignedOut }: { events: CalEvent[];
     const now = new Date()
     const day = new Date(now.getTime() + 8 * 3_600_000).toISOString().slice(0, 10)
     setFailed(false)
-    giveFile(new File([toIcs(events, now)], `每週行程-${day}.ics`, { type: 'text/calendar' })).catch(() => setFailed(true))
+    giveFile(new File([toIcs(events, now, prefs.categories)], `每週行程-${day}.ics`, { type: 'text/calendar' })).catch(() => setFailed(true))
   }
 
   return (
@@ -92,27 +102,25 @@ export function Settings({ events, onClose, onSignedOut }: { events: CalEvent[];
 
       <section className="guide">
         <h3>行程提醒</h3>
-        <p>有時間的行程預設在開始前 30 分鐘通知，可以在每個行程裡改。</p>
+        <DefaultReminders prefs={prefs} onSave={onPrefs} />
         <PushSwitch />
       </section>
 
-      <section className="guide">
-        <h3>備份</h3>
-        <p>把全部 {events.length} 個行程存成一個檔案，iPhone、Google 和 Outlook 的行事曆都打得開。</p>
-        <button type="button" className="main" disabled={!events.length} onClick={backUp}>匯出行程</button>
-        {failed && <p className="error" role="alert">沒有匯出成功，請再試一次。</p>}
-      </section>
+      <Guide title="外觀"><Look prefs={prefs} photo={photo} onSave={onPrefs} onPhoto={onPhoto} /></Guide>
+      <Guide title="分類"><Categories prefs={prefs} events={events} onSave={onPrefs} /></Guide>
+      <Guide title="最近刪除"><Trash onRestore={onRestore} /></Guide>
 
-      <Guide title="桌面小工具：用 Claude App" done={have.includes('claude')}>
-        <p>不用另外裝 App。需要 iOS 26.4 以上，以及 Claude 的 Pro、Max 或 Ultra 方案。</p>
+      <Guide title="Claude：桌面小工具和新增行程" done={have.includes('claude')}>
+        <p>連接一次，就能在桌面放小工具，也能把海報、課表截圖或一段訊息傳給 Claude，說「加進行事曆」。</p>
+        <p className="note">小工具需要 iOS 26.4 以上，以及 Claude 的 Pro、Max 或 Ultra 方案。</p>
         <ol>
           <li>{claude ? <span>金鑰已產生，第 4 步會用到。離開這個畫面就看不到了。<Copy text={claude}>複製連接金鑰</Copy></span> : <NewKey kind="claude" used={have.includes('claude')} label="產生連接金鑰" onKey={(k) => { setClaude(k); fresh() }} />}</li>
           <li>打開 <a href="https://claude.ai/customize/connectors" target="_blank" rel="noreferrer">Claude 的連接器頁面</a>，按「＋新增」→「新增自訂連接器」。</li>
           <li><span>貼上連接器網址，按「繼續」，名稱改成 <code>Schedule</code>。</span><Copy text={`${site}/api/mcp`}>複製連接器網址</Copy></li>
           <li>「登入方法」選「API 金鑰」，貼上連接金鑰；「傳送為」選「授權：Bearer」，再按「新增」。</li>
-          <li>在 Claude 的對話裡說「用 Schedule 連接器幫我做月曆小工具」。</li>
+          <li>在 Claude 的對話裡說「用 Schedule 連接器幫我做月曆小工具」，或傳一張海報說「用 Schedule 加進行事曆」。</li>
         </ol>
-        <p className="note">Claude 只能看行程的名稱、時間和分類，不能新增或修改，也看不到備註。</p>
+        <p className="note">Claude 可以看行程的名稱、時間和分類，也可以新增；不能修改或刪除，也看不到備註。以前就連好的，到連接器頁面打開 Schedule，確認有「新增行程」這個工具；沒有的話，中斷連接再連一次。</p>
       </Guide>
 
       <Guide title="桌面小工具：用 Scriptable" done={have.includes('widget')}>
@@ -154,6 +162,24 @@ export function Settings({ events, onClose, onSignedOut }: { events: CalEvent[];
           <li>加入動作「朗讀文字」，內容選「URL 的內容」。</li>
           <li>說「嘿 Siri，加行程」，等它開始聽，再說「下週一下午三點看牙醫」。</li>
         </ol>
+      </Guide>
+
+      <Guide title="在 iPhone 內建行事曆看" done={have.includes('feed')}>
+        <p>內建行事曆會自動更新，只能看，不能從那邊改。</p>
+        {feed
+          ? <>
+              <p className="note">離開這個畫面就看不到網址了。</p>
+              <div className="pair"><a className="copy" href={`webcal://${location.host}/api/calendar/${feed}.ics`}>加到行事曆</a><Copy text={`${site}/api/calendar/${feed}.ics`}>複製網址</Copy></div>
+            </>
+          : <NewKey kind="feed" used={have.includes('feed')} label={have.includes('feed') ? '換一個新網址' : '產生訂閱網址'} onKey={(k) => { setFeed(k); fresh() }} />}
+        <p className="note">知道網址的人就看得到行程的名稱和時間，不要傳給別人。備註不會放進去，通知也還是由這個 App 送。多久更新一次由 iPhone 決定，可以在「設定」→「App」→「行事曆」→「行事曆帳號」→「擷取新資料」改。</p>
+        {have.includes('feed') && <button type="button" className="copy" onClick={() => api.revokeKey('feed').then(() => { setFeed(''); setHave(have.filter((k) => k !== 'feed')) }).catch((e) => setMessage(explain(e)))}>停用網址</button>}
+      </Guide>
+
+      <Guide title="備份">
+        <p>把全部 {events.length} 個行程存成一個檔案，iPhone、Google 和 Outlook 的行事曆都打得開。</p>
+        <button type="button" className="main" disabled={!events.length} onClick={backUp}>匯出行程</button>
+        {failed && <p className="error" role="alert">沒有匯出成功，請再試一次。</p>}
       </Guide>
 
       <section className="guide">

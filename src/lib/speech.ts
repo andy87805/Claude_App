@@ -1,5 +1,6 @@
 import { addDays, addMonths, diffDays, firstOn, makeDate, weekday, WEEKDAYS, type Moment } from '@/lib/dates'
-import { REMIND, repeatLabel, type Category, type Draft, type Repeat } from '@/lib/events'
+import { repeatLabel, type Draft, type Repeat } from '@/lib/events'
+import { DEFAULT, fallback, type Category, type Prefs } from '@/lib/prefs'
 
 const N = '(\\d{1,2}|[零〇一二兩三四五六七八九十]{1,3})'
 const WEEK = '(?:週|周|禮拜|星期)'
@@ -115,11 +116,17 @@ function findWeekly(text: string): (Found<number[]> & { every: number }) | null 
   return { value: [...new Set(days)].sort(), at: m.index, end, every: /^每個?$/.test(m[1]) ? 1 : 2 }
 }
 
-const GROUPS: [Category, RegExp][] = [
+const GROUPS: [string, RegExp][] = [
   ['sport', /健身|瑜[珈伽]|跑步|慢跑|登山|爬山|游泳|打球|籃球|羽球|網球|桌球|騎車|單車|運動|重訓|有氧|球賽|路跑/],
   ['life', /吃飯|早餐|午餐|晚餐|聚餐|約會|聚會|看電影|電影|生日|朋友|家人|家庭|爸|媽|老婆|老公|小孩|旅行|旅遊|出國|看醫生|牙醫|回診|看診|剪頭髮|逛街|演唱會|婚禮|喝咖啡/],
   ['work', /會議|開會|週會|晨會|例會|專案|客戶|報告|簡報|面試|評審|審查|結算|出差|上班|加班|值班|工作|部門|訓練|培訓|分享會|技術/],
 ]
+
+/** 名稱裡直接有分類的名字就用那一類（「孩子才藝課」），不然用常見的字猜。沒有那一類就不猜 */
+function guess(name: string, list: Category[]): string {
+  const own = list.find((c) => c.name.length > 1 && name.includes(c.name))
+  return (own ?? list.find((c) => c.id === GROUPS.find(([, words]) => words.test(name))?.[0]) ?? fallback(list)).id
+}
 
 const LEADS = /^(?:[，,。、\s]+|請|麻煩|幫我|記得|提醒我?|(?:新增|加入|建立|安排)(?:一?個)?|加一?個|(?:行程|事件)[:：]?|我要|要|的|開始|有(?:一?[個場]))/
 
@@ -134,7 +141,7 @@ function cleanTitle(raw: string): string {
 }
 
 /** 把一句話變成行程。沒說日期就用 day（沒給就是今天）。聽不出名稱時回傳 null */
-export function parseSpeech(input: string, now: Moment, day = now.date): Draft | null {
+export function parseSpeech(input: string, now: Moment, day = now.date, prefs: Prefs = DEFAULT): Draft | null {
   let text = input.normalize('NFKC').trim()
     .replace(/(?<=[\u4e00-\u9fff])\s+|\s+(?=[\u4e00-\u9fff])/g, '')
     .replace(/今晚/g, '今天晚上').replace(/明晚/g, '明天晚上').replace(/今早/g, '今天早上').replace(/明早/g, '明天早上')
@@ -155,8 +162,8 @@ export function parseSpeech(input: string, now: Moment, day = now.date): Draft |
     return {
       title: name, start_date: shift(start, from), end_date: shift(end, to ?? from),
       start_time: from === null ? null : hhmm(from % 1440), end_time: to === null ? null : hhmm(to % 1440),
-      category: GROUPS.find(([, words]) => words.test(name))?.[0] ?? 'other', note: '',
-      repeat, repeat_every: weekly?.every ?? 1, repeat_days: weekly?.value ?? null, repeat_until: null, remind: from === null ? null : REMIND,
+      category: guess(name, prefs.categories), note: '',
+      repeat, repeat_every: weekly?.every ?? 1, repeat_days: weekly?.value ?? null, repeat_until: null, remind: from === null ? prefs.remind_all_day : prefs.remind, mark: null, since: null,
     }
   }
 

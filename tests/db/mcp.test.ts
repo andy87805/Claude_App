@@ -1,6 +1,7 @@
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import type { PGlite } from '@electric-sql/pglite'
 import { GET as widgetRoute } from '@/app/api/widget/route'
+import { GET as feed } from '@/app/api/calendar/[key]/route'
 import { POST } from '@/app/api/mcp/route'
 import { addDays, nowInTaipei } from '@/lib/dates'
 import { call, openDb } from './open'
@@ -28,7 +29,7 @@ beforeAll(async () => {
 })
 afterAll(() => { vi.unstubAllGlobals(); return db.close() })
 beforeEach(async () => {
-  await db.exec(`truncate private.setup, private.account, private.tokens, private.events, private.push, private.devices, private.reminded; insert into private.setup (code_hash) values (private.hash('開通碼'))`)
+  await db.exec(`truncate private.setup, private.account, private.tokens, private.events, private.push, private.devices, private.reminded, private.prefs; insert into private.setup (code_hash) values (private.hash('開通碼'))`)
   token = (await call(db, 'set_up', { code: '開通碼', password: '測試用的密碼123' })).token
   key = (await call(db, 'new_key', { token, kind: 'claude' })).key
 })
@@ -53,13 +54,13 @@ const list = async (client: Client, args = {}) => {
 }
 
 describe('Claude 連接器', () => {
-  test.each(['auto', 'legacy'] as const)('新舊兩種協定都只提供一個唯讀的工具（%s）', async (mode) => {
+  test.each(['auto', 'legacy'] as const)('新舊兩種協定都提供看和新增兩個工具（%s）', async (mode) => {
     const client = await connect(mode)
     expect(client.getNegotiatedProtocolVersion()).toBe({ auto: '2026-07-28', legacy: '2025-11-25' }[mode])
     expect(client.getServerCapabilities()).toEqual({ tools: { listChanged: false } })
     const { tools } = await client.listTools()
-    expect(tools.map((t) => t.name)).toEqual(['list_events'])
-    expect(tools[0].annotations).toMatchObject({ readOnlyHint: true })
+    expect(tools.map((t) => t.name)).toEqual(['list_events', 'add_events'])
+    expect(tools.map((t) => t.annotations)).toMatchObject([{ readOnlyHint: true }, { readOnlyHint: false, destructiveHint: false }])
   })
   test('沒給日期時，從這個月的月曆開始列，重複的每次都列，備註不送出', async () => {
     await save({ title: '部門週會', start_time: '09:30', end_time: '10:30', category: 'work', repeat: 'week', note: '私人備註' })
@@ -101,7 +102,69 @@ describe('Claude 連接器', () => {
     expect((await POST(request({ 'x-api-key': key }))).status).toBe(401)
     expect((await widgetRoute(new Request('https://site.test', { headers: { authorization: `Bearer ${widget}` } }))).status).toBe(200)
   })
-  test('Claude 的金鑰不能新增行程', async () => {
-    await expect(call(db, 'save_event', { token: key, event: {}, event_id: null })).rejects.toMatchObject({ code: 'PT401' })
+  test('Claude 的金鑰可以新增，不能改也不能刪', async () => {
+    const { id } = await save({})
+    await expect(call(db, 'save_event', { token: key, event: {}, event_id: id })).rejects.toMatchObject({ code: 'PT401' })
+    await expect(call(db, 'delete_event', { token: key, event_id: id })).rejects.toMatchObject({ code: 'PT401' })
+    await expect(call(db, 'skip_event', { token: key, event_id: id, on_date: today, replacement: null })).rejects.toMatchObject({ code: 'PT401' })
+  })
+})
+
+describe('Claude 新增行程', () => {
+  const add = async (...events: object[]) => {
+    const r = await (await connect('auto')).callTool({ name: 'add_events', arguments: { events } })
+    const text = (r.content as { text: string }[])[0].text
+    return r.isError ? { error: text } : JSON.parse(text)
+  }
+  const day = addDays(today, 10)
+  const all = () => call(db, 'list_events', { token })
+  test('一次加好幾個，沒給的用預設；跨半夜算隔天', async () => {
+    const out = await add({ title: '演唱會', start_date: day, start_time: '19:30', end_time: '22:00', note: '小巨蛋' }, { title: '夜唱', start_date: day, start_time: '23:00', end_time: '02:00', kind: 'life' }, { title: '特休', start_date: day })
+    expect(out.added).toHaveLength(3)
+    expect(await all()).toMatchObject([{ title: '特休', start_time: null, remind: null }, { title: '演唱會', category: 'other', note: '小巨蛋', remind: 30 }, { title: '夜唱', category: 'life', end_date: addDays(day, 1) }])
+  })
+  test('同一個再送一次不會變兩筆；時間重疊會說', async () => {
+    await add({ title: '演唱會', start_date: day, start_time: '19:30', end_time: '22:00' })
+    const out = await add({ title: '演唱會', start_date: day, start_time: '19:30', end_time: '22:00' }, { title: '晚餐', start_date: day, start_time: '20:00' })
+    expect(out.same).toEqual(['演唱會'])
+    expect(out.added[0].overlaps).toMatchObject([{ title: '演唱會' }])
+    expect(await all()).toHaveLength(2)
+  })
+  test('每週的課，從第一個符合的星期幾開始', async () => {
+    const monday = '2027-03-01'
+    await add({ title: '日文課', start_date: monday, start_time: '19:00', repeat: 'week', repeat_days: [2, 4], repeat_until: '2027-06-30' })
+    expect(await all()).toMatchObject([{ start_date: '2027-03-02', end_date: '2027-03-02', repeat_days: [2, 4], repeat_until: '2027-06-30' }])
+  })
+  test('不合理的那一個說明原因，其他的照樣加；分類要是有的', async () => {
+    const out = await add({ title: '壞的', start_date: day, end_date: today }, { title: '好的', start_date: day })
+    expect(out.failed).toMatchObject([{ title: '壞的' }])
+    expect(out.added).toMatchObject([{ title: '好的' }])
+    expect((await add({ title: 'x', start_date: day, kind: '沒有這類' })).error).toBeTruthy()
+  })
+  test('看行程時附上假日、分類顏色和週幾開始', async () => {
+    await call(db, 'save_prefs', { token, prefs: { categories: [{ id: 'kid', name: '孩子', color: 'pink' }], remind: 30, remind_all_day: null, monday: true, theme: 'white' } })
+    const out = await list(await connect('auto'), { from: '2027-02-01', to: '2027-02-28' })
+    expect(out).toMatchObject({ monday: true, holidays: { '2027-02-05': '除夕' }, kinds: { kid: { name: '孩子', fill: ['#fbd3e5', '#5c2f47'] } } })
+    expect(out.holidays['2027-01-01']).toBeUndefined()
+  })
+})
+
+describe('內建行事曆訂閱的網址', () => {
+  const open = async (k: string) => feed(new Request('https://site.test'), { params: Promise.resolve({ key: `${k}.ics` }) })
+  test('金鑰對才看得到，不含備註；換新網址後舊的失效', async () => {
+    await save({ note: '私人備註' })
+    const k = (await call(db, 'new_key', { token, kind: 'feed' })).key
+    const res = await open(k)
+    expect(res.headers.get('content-type')).toMatch(/text\/calendar/)
+    const text = await res.text()
+    expect(text).toContain('SUMMARY:看牙醫')
+    expect(text).not.toContain('私人備註')
+    await call(db, 'new_key', { token, kind: 'feed' })
+    expect((await open(k)).status).toBe(404)
+    expect((await open('x')).status).toBe(404)
+  })
+  test('這個網址的金鑰不能新增', async () => {
+    const k = (await call(db, 'new_key', { token, kind: 'feed' })).key
+    await expect(call(db, 'save_event', { token: k, event: {}, event_id: null })).rejects.toMatchObject({ code: 'PT401' })
   })
 })

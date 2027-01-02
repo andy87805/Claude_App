@@ -1,48 +1,51 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
-import { api, explain } from '@/lib/client'
-import { addDays, dayOfMonth, diffDays, firstOn, WEEKDAYS, weekday, type Moment } from '@/lib/dates'
-import { CATEGORIES, moveSeries, REMIND, REMINDERS, timeRange, type Category, type Draft, type Occurrence, type Repeat } from '@/lib/events'
+import { added, single, type Change } from '@/lib/changes'
+import { explain } from '@/lib/client'
+import { addDays, dayOfMonth, diffDays, firstOn, WEEKDAYS, weekday, weekOrder, type Moment } from '@/lib/dates'
+import { clashes, moveDays, moveSeries, moveTo, REMINDERS, suggest, timeRange, titleOn, type CalEvent, type Draft, type Occurrence, type Repeat } from '@/lib/events'
+import { categoryOf } from '@/lib/prefs'
 import { describeEvent, parseSpeech } from '@/lib/speech'
+import { Ask } from './Ask'
+import { NoteLinks } from './NoteLinks'
+import { paint, usePrefs } from './prefs'
 import { PushSwitch } from './PushSwitch'
 import { Sheet } from './Sheet'
 
 const mins = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3))
 const clock = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
 const sayDay = (d: string) => `${Number(d.slice(5, 7))}月${dayOfMonth(d)}日 週${WEEKDAYS[weekday(d)]}`
-const REPEATS = { day: '每天', week: '每週', week2: '每兩週', month: '每月', year: '每年' }
+const REPEATS = { day: '每天', week: '每週', week2: '每兩週', month: '每月', year: '每年', age: '每年・生日', years: '每年・紀念日' }
+
+const WHEN = ['start_date', 'end_date', 'start_time', 'end_time', 'repeat', 'repeat_every', 'repeat_days'] as const
 
 /** 結束在隔天，而且時間比開始早，例如 23:00 到 01:00 */
 const overnight = (e: Draft) => !!e.end_time && diffDays(e.start_date, e.end_date) === 1 && e.end_time < e.start_time!
 
-/** 問一句再繼續。出現時捲到看得見的地方 */
-function Ask({ text, children }: { text: string; children: React.ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null)
-  useEffect(() => { ref.current!.scrollIntoView({ block: 'center' }) }, [text])
-  return <div className="ask" role="group" aria-label={text} ref={ref}><p>{text}</p>{children}</div>
-}
-
-export type Saved = { text: string; day?: string }
-type Props = { occ: Occurrence | null; day: string; now: Moment; onClose: () => void; onSaved: (done: Saved) => Promise<void> }
-export function EventForm({ occ, day, now, onClose, onSaved }: Props) {
+export type Saved = { text: string; day?: string; undo?: boolean }
+type Props = { occ: Occurrence | null; events: CalEvent[]; day: string; now: Moment; onClose: () => void; onChange: (c: Change, done: Saved) => Promise<void> }
+export function EventForm({ occ, events, day, now, onClose, onChange }: Props) {
+  const prefs = usePrefs()
   const [first] = useState<Draft>(() => {
-    if (!occ) return { title: '', start_date: day, end_date: day, start_time: null, end_time: null, category: 'work', note: '', repeat: null, repeat_every: 1, repeat_days: null, repeat_until: null, remind: null }
+    if (!occ) return { title: '', start_date: day, end_date: day, start_time: null, end_time: null, category: prefs.categories[0].id, note: '', repeat: null, repeat_every: 1, repeat_days: null, repeat_until: null, remind: prefs.remind_all_day, mark: null, since: null }
     const { id: _id, skips: _skips, ...e } = occ.event
-    return { ...e, start_date: occ.start, end_date: occ.end, repeat_every: e.repeat_every ?? 1, repeat_days: e.repeat === 'week' ? e.repeat_days ?? [weekday(occ.start)] : null, remind: e.remind ?? null }
+    return { ...e, start_date: occ.start, end_date: occ.end, repeat_every: e.repeat_every ?? 1, repeat_days: e.repeat === 'week' ? e.repeat_days ?? [weekday(occ.start)] : null, remind: e.remind ?? null, mark: e.mark ?? null, since: e.since ?? null }
   })
   const [d, setD] = useState(first)
-  const [ask, setAsk] = useState<'save' | 'delete' | 'leave' | null>(null)
+  const [ask, setAsk] = useState<'save' | 'delete' | 'leave' | 'copy' | Occurrence[] | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [timed, setTimed] = useState(false) // 自己改過日期或時間，就不再用句子裡的蓋掉
   const [picked, setPicked] = useState(false) // 自己選過分類
+  const [used, setUsed] = useState('') // 點過的舊行程名稱
+  const [copyTo, setCopyTo] = useState(() => addDays(first.start_date, 1))
   const [literal, setLiteral] = useState(false) // 名稱就照打的字，不要解讀
   // 結束時間比開始早，自動算成隔天的
   const rolled = useRef(overnight(first))
   const problem = useRef<HTMLParagraphElement>(null)
   useEffect(() => { if (error) problem.current?.scrollIntoView({ block: 'center' }) }, [error])
   // 直接打「下週一下午三點看牙醫」也可以，跟 Siri 用同一套規則
-  const heard = occ || literal ? null : parseSpeech(d.title, now, d.start_date)
+  const heard = occ || literal ? null : parseSpeech(d.title, now, d.start_date, prefs)
   const hint = heard && heard.title !== d.title.trim() ? heard : null
   const filled = (h: Draft): Draft => ({
     ...d, title: h.title, start_date: h.start_date, end_date: h.end_date,
@@ -58,8 +61,7 @@ export function EventForm({ occ, day, now, onClose, onSaved }: Props) {
 
   const moveStart = (start_date: string) => {
     if (!start_date) return
-    const repeat_days = v.repeat_days && [...new Set(v.repeat_days.map((n) => (n === weekday(v.start_date) ? weekday(start_date) : n)))].sort()
-    setWhen({ start_date, end_date: addDays(start_date, diffDays(v.start_date, v.end_date)), repeat_days })
+    setWhen({ start_date, end_date: addDays(start_date, diffDays(v.start_date, v.end_date)), repeat_days: moveDays(v.repeat_days, v.start_date, start_date) })
   }
   const moveTime = (start_time: string) => {
     if (v !== d) rolled.current = overnight(v)
@@ -86,22 +88,31 @@ export function EventForm({ occ, day, now, onClose, onSaved }: Props) {
     if (v !== d) rolled.current = overnight(v)
     const end_date = rolled.current ? v.start_date : v.end_date
     rolled.current = false
-    setWhen(on ? { start_time: null, end_time: null, end_date, remind: null } : { start_time: clock(from), end_time: clock(from + 60), remind: REMIND })
+    setWhen(on ? { start_time: null, end_time: null, end_date, remind: prefs.remind_all_day } : { start_time: clock(from), end_time: clock(from + 60), remind: prefs.remind })
   }
   const setRepeat = (value: string) => {
-    const repeat = (value.replace('2', '') || null) as Repeat | null
-    set({ repeat, repeat_every: value === 'week2' ? 2 : 1, repeat_days: repeat === 'week' ? v.repeat_days ?? [weekday(v.start_date)] : null, repeat_until: repeat ? v.repeat_until : null })
+    const mark = value === 'age' || value === 'years' ? value : null
+    const repeat = (mark ? 'year' : value.replace('2', '') || null) as Repeat | null
+    set({ repeat, mark, since: mark ? v.since : null, repeat_every: value === 'week2' ? 2 : 1, repeat_days: repeat === 'week' ? v.repeat_days ?? [weekday(v.start_date)] : null, repeat_until: repeat ? v.repeat_until : null })
   }
   const toggleDay = (n: number) => {
     const days = v.repeat_days!.includes(n) ? v.repeat_days!.filter((x) => x !== n) : [...v.repeat_days!, n].sort()
     if (days.length) set({ repeat_days: days })
   }
 
-  async function run(job: () => Promise<unknown>, done: Saved) {
+  /** 點以前打過的行程：時間和分類一起填好，日期不變。已經有時間的就不改 */
+  const reuse = (e: CalEvent) => {
+    const length = diffDays(e.start_date, e.end_date)
+    setUsed(e.title)
+    setPicked(true)
+    setLiteral(true)
+    apply({ ...v, title: e.title, category: e.category, ...(!v.start_time && { start_time: e.start_time, end_time: e.end_time, end_date: addDays(v.start_date, length), remind: e.remind }) })
+  }
+
+  async function run(change: Change, done: Saved) {
     setBusy(true)
     try {
-      await job()
-      await onSaved(done)
+      await onChange(change, done)
       onClose()
     } catch (e) {
       setError(explain(e))
@@ -109,29 +120,38 @@ export function EventForm({ occ, day, now, onClose, onSaved }: Props) {
       setAsk(null)
     }
   }
-  function save(how?: 'once' | 'all') {
+  /** sure 是已經知道時間重疊，還是要存 */
+  function save(how?: 'once' | 'all', sure = false) {
     const event = { ...v, title: v.title.trim() }
     const stop = (text: string) => { setError(text); setAsk(null) }
     if (!event.title) return stop('請輸入行程名稱。')
     if (event.end_date < event.start_date || (event.end_time && event.start_date === event.end_date && event.end_time < event.start_time!)) return stop('結束要在開始之後。')
     if (event.repeat_until && event.repeat_until < event.start_date) return stop('「重複到」的日期要在開始之後。')
+    if (event.mark && !(event.since && event.since >= 1800 && event.since <= 2200)) return stop(event.mark === 'age' ? '請填出生的年份，例如 1990。' : '請填開始的年份，例如 2020。')
     const done = (e: Draft) => ({ text: `已儲存：${sayDay(e.start_date)}${e.start_time ? ` ${e.start_time}` : ''}`, day: e.start_date })
     if (!occ) {
       const start_date = event.repeat === 'week' ? firstOn(event.start_date, event.repeat_days) : event.start_date
       const ready = { ...event, start_date, end_date: addDays(start_date, diffDays(event.start_date, event.end_date)) }
-      return run(() => api.save(ready), done(ready))
+      const hit = sure ? [] : clashes(events, ready)
+      return hit.length ? setAsk(hit) : run({ kind: 'add', event: added(ready) }, done(ready))
     }
+    // 只改名稱或備註時，不用再說一次時間重疊
+    const moved = WHEN.some((k) => JSON.stringify(event[k]) !== JSON.stringify(first[k]))
+    const hit = sure || how || !moved ? [] : clashes(events, event, occ.event.id)
+    if (hit.length) return setAsk(hit)
     if (occ.event.repeat && !how) return setAsk('save')
-    if (how === 'once') return run(() => api.replaceOnce(event, occ.event.id, occ.start), done(event))
-    return run(() => api.save(occ.event.repeat ? moveSeries(occ.event, occ.start, event) : { ...event, skips: [] }, occ.event.id), done(event))
+    if (how === 'once') return run({ kind: 'once', id: occ.event.id, date: occ.start, event: added(single(event)) }, done(event))
+    return run({ kind: 'edit', event: { skips: [], ...(occ.event.repeat ? moveSeries(occ.event, occ.start, event) : event), id: occ.event.id } }, done(event))
   }
   function remove(how?: 'once' | 'all') {
     if (!how) return setAsk('delete')
-    return run(() => api.remove(occ!.event.id, how === 'once' ? occ!.start : undefined), { text: `已刪除：${occ!.event.title}` })
+    return run({ kind: 'remove', id: occ!.event.id, ...(how === 'once' && { date: occ!.start }) }, { text: `已刪除：${occ!.event.title}`, undo: true })
   }
+  const copy = () => copyTo && run({ kind: 'add', event: added(single(moveTo(occ!, copyTo))) }, { text: `已複製到 ${sayDay(copyTo)}`, day: copyTo })
   // 不小心碰到外面時先問，免得打好的字不見。按「取消」就是真的不要了
   const leave = () => (JSON.stringify(d) === JSON.stringify(first) ? onClose() : setAsk('leave'))
 
+  const old = occ || d.title.trim() === used || (hint && timed) ? [] : suggest(events, v.title).filter((e) => !hint || e.title !== v.title)
   const reminders = REMINDERS[v.start_time ? 'timed' : 'allDay']
   const firstDay = v.repeat === 'week' ? firstOn(v.start_date, v.repeat_days) : v.start_date
   return (
@@ -150,10 +170,16 @@ export function EventForm({ occ, day, now, onClose, onSaved }: Props) {
             <button type="button" onClick={() => setAsk(null)}>繼續編輯</button>
           </Ask>
         )}
+        {Array.isArray(ask) && (
+          <Ask text={`這個時間已經有${ask.slice(0, 2).map((o) => `「${o.title}」${sayDay(o.start)} ${timeRange(o.event).join('–')}`).join('、')}${ask.length > 2 ? `，還有 ${ask.length - 2} 個` : ''}。`}>
+            <button type="button" className="strong" disabled={busy} onClick={() => save(undefined, true)}>還是儲存</button>
+            <button type="button" onClick={() => setAsk(null)}>回去改</button>
+          </Ask>
+        )}
         {(ask === 'save' || ask === 'delete') && (
           <Ask text={!occ?.event.repeat ? '確定要刪除這個行程嗎？' : ask === 'save' ? '這是重複的行程，要改哪些？' : '這是重複的行程，要刪哪些？'}>
-            {occ?.event.repeat && <button type="button" disabled={busy} onClick={() => (ask === 'save' ? save : remove)('once')}>只有這一次</button>}
-            <button type="button" disabled={busy} className={ask === 'delete' ? 'danger' : ''} onClick={() => (ask === 'save' ? save : remove)('all')}>{occ?.event.repeat ? '全部' : '刪除'}</button>
+            {occ?.event.repeat && <button type="button" disabled={busy} onClick={() => (ask === 'save' ? save('once') : remove('once'))}>只有這一次</button>}
+            <button type="button" disabled={busy} className={ask === 'delete' ? 'danger' : ''} onClick={() => (ask === 'save' ? save('all') : remove('all'))}>{occ?.event.repeat ? '全部' : '刪除'}</button>
             <button type="button" onClick={() => setAsk(null)}>先不要</button>
           </Ask>
         )}
@@ -169,9 +195,14 @@ export function EventForm({ occ, day, now, onClose, onSaved }: Props) {
         {hint && (timed
           ? <button type="button" className="hint" onClick={() => apply(filled(hint))}>套用：{describeEvent(filled(hint), now.date)}</button>
           : <div className="hint"><span>會存成：{describeEvent(filled(hint), now.date)}</span><button type="button" onClick={() => setLiteral(true)}>照原文</button></div>)}
+        {old.length > 0 && (
+          <div className="again" role="group" aria-label="以前打過的行程">
+            {old.map((e) => <button type="button" key={e.id} onClick={() => reuse(e)}><i className="tone" style={paint(categoryOf(prefs.categories, e.category).color)} aria-hidden="true" /><span>{e.title}</span><small>{timeRange(e).join('–')}</small></button>)}
+          </div>
+        )}
         <div className="chips" role="radiogroup" aria-label="分類">
-          {(Object.keys(CATEGORIES) as Category[]).map((c) => (
-            <button type="button" key={c} role="radio" aria-checked={v.category === c} className={`chip ${c}`} onClick={() => { setPicked(true); set({ category: c }) }}>{CATEGORIES[c]}</button>
+          {prefs.categories.map((c) => (
+            <button type="button" key={c.id} role="radio" aria-checked={categoryOf(prefs.categories, v.category).id === c.id} className="chip tone" style={paint(c.color)} onClick={() => { setPicked(true); set({ category: c.id }) }}>{c.name}</button>
           ))}
         </div>
         <div className="group">
@@ -188,16 +219,18 @@ export function EventForm({ occ, day, now, onClose, onSaved }: Props) {
         </div>
         <div className="group">
           <label className="line">重複
-            <select aria-label="重複" value={v.repeat === 'week' && v.repeat_every === 2 ? 'week2' : v.repeat ?? ''} onChange={(e) => setRepeat(e.target.value)}>
+            <select aria-label="重複" value={v.repeat === 'week' && v.repeat_every === 2 ? 'week2' : v.mark ?? v.repeat ?? ''} onChange={(e) => setRepeat(e.target.value)}>
               <option value="">不重複</option>
               {Object.entries(REPEATS).map(([r, name]) => <option key={r} value={r}>{name}</option>)}
             </select>
           </label>
           {v.repeat === 'week' && (
             <div className="line days" role="group" aria-label="星期幾">
-              {[...WEEKDAYS].map((name, n) => <button type="button" key={n} aria-label={`週${name}`} aria-pressed={v.repeat_days!.includes(n)} onClick={() => toggleDay(n)}>{name}</button>)}
+              {weekOrder(prefs.monday ? 1 : 0).map((n) => <button type="button" key={n} aria-label={`週${WEEKDAYS[n]}`} aria-pressed={v.repeat_days!.includes(n)} onClick={() => toggleDay(n)}>{WEEKDAYS[n]}</button>)}
             </div>
           )}
+          {v.mark && <label className="line">{v.mark === 'age' ? '哪一年出生' : '從哪一年開始'}<input type="number" inputMode="numeric" min={1800} max={2200} placeholder="西元年" value={v.since ?? ''} onChange={(e) => set({ since: e.target.value ? Number(e.target.value) : null })} /></label>}
+          {titleOn(v, v.start_date) !== v.title && v.title.trim() && v.since! >= 1800 && <p className="note in">{v.start_date.slice(0, 4)} 年會顯示「{titleOn({ ...v, title: v.title.trim() }, v.start_date)}」</p>}
           {firstDay !== v.start_date && !occ && <p className="note in">第一次是 {sayDay(firstDay)}</p>}
           {v.repeat && <label className="line">重複到（可不填）<input type="date" min={v.start_date} value={v.repeat_until ?? ''} onChange={(e) => set({ repeat_until: e.target.value || null })} /></label>}
         </div>
@@ -211,6 +244,14 @@ export function EventForm({ occ, day, now, onClose, onSaved }: Props) {
           {v.remind !== null && <PushSwitch quiet />}
         </div>
         <label className="field"><span className="hide">備註</span><textarea rows={3} maxLength={2000} placeholder="備註" value={v.note} onChange={(e) => set({ note: e.target.value })} /></label>
+        <NoteLinks note={v.note} />
+        {occ && JSON.stringify(d) === JSON.stringify(first) && (ask === 'copy'
+          ? <Ask text="複製到哪一天？時間和備註會一起帶過去。">
+              <input type="date" aria-label="複製到哪一天" value={copyTo} onChange={(e) => setCopyTo(e.target.value)} />
+              <button type="button" className="strong" disabled={busy || !copyTo} onClick={copy}>複製</button>
+              <button type="button" onClick={() => setAsk(null)}>先不要</button>
+            </Ask>
+          : <button type="button" className="again-copy" disabled={busy} onClick={() => setAsk('copy')}>複製到別天</button>)}
         {occ && ask !== 'delete' && <button type="button" className="delete" disabled={busy} onClick={() => remove()}>刪除行程</button>}
       </form>
     </Sheet>

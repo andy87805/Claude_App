@@ -12,7 +12,7 @@ export async function POST(req: Request): Promise<Response> {
   if (status !== 200 || !data) return json({ error: status }, status === 200 ? 404 : status)
   const sent = await Promise.all(dueReminders(data.events, nowInTaipei()).map(async ({ occ, at, body }) => {
     if ((await rpc<boolean>('claim_reminder', { token, event_id: occ.event.id, moment: at })).data !== true) return 0
-    const message = { title: occ.event.title, body, day: occ.start, tag: `${occ.event.id} ${at}` }
+    const message = { title: occ.title, body, day: occ.start, tag: `${occ.event.id} ${at}` }
     return (await Promise.all(data.devices.map((d) => push(token, data, d, message)))).filter(Boolean).length
   }))
   return json({ sent: sent.reduce((a, b) => a + b, 0) })

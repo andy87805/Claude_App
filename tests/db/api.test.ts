@@ -6,7 +6,7 @@ let db: PGlite
 let token: string
 const draft = (o = {}) => ({
   title: '看牙醫', start_date: '2027-01-11', end_date: '2027-01-11', start_time: '15:00', end_time: null,
-  category: 'life', note: '', repeat: null, repeat_every: 1, repeat_days: null, repeat_until: null, remind: 30, ...o,
+  category: 'life', note: '', repeat: null, repeat_every: 1, repeat_days: null, repeat_until: null, remind: 30, mark: null, since: null, ...o,
 })
 const save = (event: object, id: string | null = null, t = token) => call(db, 'save_event', { token: t, event, event_id: id })
 const list = (t = token) => call(db, 'list_events', { token: t })
@@ -14,7 +14,7 @@ const list = (t = token) => call(db, 'list_events', { token: t })
 beforeAll(async () => { db = await openDb() })
 afterAll(() => db.close())
 beforeEach(async () => {
-  await db.exec(`truncate private.setup, private.account, private.tokens, private.events, private.push, private.devices, private.reminded`)
+  await db.exec(`truncate private.setup, private.account, private.tokens, private.events, private.push, private.devices, private.reminded, private.prefs`)
   await db.query(`insert into private.setup (code_hash) values (private.hash('開通碼'))`)
   token = (await call(db, 'set_up', { code: '開通碼', password: PASSWORD })).token
 })
@@ -115,7 +115,7 @@ describe('行程', () => {
   })
   test.each([
     ['沒有名稱', { title: '  ' }], ['結束早於開始', { end_date: '2027-01-10' }], ['同一天結束時間早於開始時間', { end_time: '14:00' }],
-    ['只有結束時間', { start_time: null, end_time: '14:00' }], ['分類不存在', { category: 'x' }], ['重複方式不存在', { repeat: 'hour' }],
+    ['只有結束時間', { start_time: null, end_time: '14:00' }], ['分類格式不對', { category: 'X!' }], ['重複方式不存在', { repeat: 'hour' }],
     ['星期幾不存在', { repeat: 'week', repeat_days: [7] }], ['不是每週卻選了星期幾', { repeat: 'day', repeat_days: [1] }], ['沒選星期幾', { repeat: 'week', repeat_days: [] }],
   ])('擋下不合理的資料：%s', async (_, o) => {
     await expect(save(draft(o))).rejects.toMatchObject({ code: expect.stringMatching(/^23/) })
@@ -158,5 +158,96 @@ describe('行程', () => {
     const { id } = await save(draft({ repeat: 'week', repeat_every: 2, repeat_days: [1, 3], remind: 60 }))
     expect(await save({ ...old, title: '改名' }, id)).toMatchObject({ title: '改名', repeat_every: 2, repeat_days: [1, 3], remind: 60 })
     expect(await save({ ...old, repeat: null }, id)).toMatchObject({ repeat_every: 1, repeat_days: null })
+  })
+})
+
+describe('最近刪除', () => {
+  const trash = () => call(db, 'list_deleted', { token })
+  test('刪掉的看不到，可以救回來', async () => {
+    const saved = await save(draft())
+    await call(db, 'delete_event', { token, event_id: saved.id })
+    expect(await list()).toEqual([])
+    expect(await trash()).toEqual([saved])
+    await call(db, 'restore_event', { token, event_id: saved.id, on_date: null })
+    expect(await list()).toEqual([saved])
+    expect(await trash()).toEqual([])
+  })
+  test('救回重複行程裡刪掉的那一次', async () => {
+    const { id } = await save(draft({ repeat: 'week' }))
+    for (const d of ['2027-01-18', '2027-01-25']) await call(db, 'skip_event', { token, event_id: id, on_date: d, replacement: null })
+    await call(db, 'restore_event', { token, event_id: id, on_date: '2027-01-18' })
+    expect((await list())[0].skips).toEqual(['2027-01-25'])
+  })
+  test('超過 30 天的不再列出；只有登入的人看得到', async () => {
+    const { id } = await save(draft())
+    await call(db, 'delete_event', { token, event_id: id })
+    await db.exec(`update private.events set deleted_at = now() - interval '31 days'`)
+    expect(await trash()).toEqual([])
+    const { key } = await call(db, 'new_key', { token, kind: 'claude' })
+    await expect(call(db, 'list_deleted', { token: key })).rejects.toMatchObject({ code: 'PT401' })
+    await expect(call(db, 'restore_event', { token: key, event_id: id })).rejects.toMatchObject({ code: 'PT401' })
+    await expect(call(db, 'delete_event', { token: key, event_id: id })).rejects.toMatchObject({ code: 'PT401' })
+  })
+})
+
+describe('離線補傳', () => {
+  const id = '11111111-1111-4111-8111-111111111111'
+  test('同一筆送兩次只會有一筆，id 用手機編的', async () => {
+    expect(await save({ ...draft(), id })).toMatchObject({ id })
+    await save({ ...draft(), id })
+    expect(await list()).toHaveLength(1)
+  })
+  test('只改一次的送兩次也一樣；刪掉後再送不會復活', async () => {
+    const week = await save(draft({ repeat: 'week' }))
+    const skip = () => call(db, 'skip_event', { token, event_id: week.id, on_date: '2027-01-18', replacement: { ...draft({ title: '改這次' }), id } })
+    await skip(); await skip()
+    expect(await list()).toHaveLength(2)
+    await call(db, 'delete_event', { token, event_id: id })
+    await skip()
+    expect(await list()).toHaveLength(1)
+  })
+})
+
+describe('共用設定', () => {
+  const cat = (id: string) => ({ id, name: id, color: 'red' })
+  const put = (o: object, t = token) => call(db, 'save_prefs', { token: t, prefs: { categories: [cat('work'), cat('kid'), cat('other')], remind: 60, remind_all_day: 240, monday: true, theme: 'mint', ...o } })
+  test('存了讀得到，金鑰只能讀', async () => {
+    expect(await call(db, 'get_prefs', { token })).toBe(null)
+    await put({})
+    const { key } = await call(db, 'new_key', { token, kind: 'siri' })
+    expect(await call(db, 'get_prefs', { token: key })).toMatchObject({ remind: 60, monday: true })
+    await expect(put({}, key)).rejects.toMatchObject({ code: 'PT401' })
+    await expect(call(db, 'get_prefs', { token: 'x' })).rejects.toMatchObject({ code: 'PT401' })
+  })
+  test('沒送提醒的新行程，用設定的預設', async () => {
+    const { remind: _r, ...old } = draft()
+    await put({})
+    expect((await save(old)).remind).toBe(60)
+    expect((await save({ ...old, start_time: null })).remind).toBe(240)
+    await put({ remind: null })
+    expect((await save(old)).remind).toBe(null)
+  })
+  test('刪掉分類，那一類的行程改成「其他」，沒有「其他」就改成最後一類', async () => {
+    await save(draft({ category: 'sport' }))
+    await save(draft({ category: 'work' }))
+    await put({})
+    expect((await list()).map((e: any) => e.category).sort()).toEqual(['other', 'work'])
+    await put({ categories: [cat('kid'), cat('fun')] })
+    expect((await list()).map((e: any) => e.category)).toEqual(['fun', 'fun'])
+  })
+  test.each([['沒有分類', { categories: [] }], ['太多', { categories: Array.from({ length: 13 }, (_, i) => cat(`c${i}`)) }]])('擋下不合理的設定：%s', async (_, o) => {
+    await expect(put(o)).rejects.toMatchObject({ code: '23514' })
+  })
+})
+
+describe('歲數和週年', () => {
+  test('每年重複的才能有，改成不重複就清掉', async () => {
+    const { id } = await save(draft({ repeat: 'year', mark: 'age', since: 1967 }))
+    expect((await list())[0]).toMatchObject({ mark: 'age', since: 1967 })
+    await expect(save(draft({ mark: 'age', since: 1967 }))).rejects.toMatchObject({ code: '23514' })
+    await expect(save(draft({ repeat: 'year', mark: 'age' }))).rejects.toMatchObject({ code: '23514' })
+    const { mark: _m, since: _s, ...old } = draft({ repeat: 'year' })
+    expect(await save(old, id)).toMatchObject({ mark: 'age' })
+    expect(await save({ ...old, repeat: null }, id)).toMatchObject({ mark: null, since: null })
   })
 })

@@ -1,3 +1,4 @@
+import { DEFAULT } from '@/lib/prefs'
 import { toIcs } from '@/lib/ics'
 import { HOLIDAYS, officialHolidays } from '@/lib/holidays'
 import { weekday } from '@/lib/dates'
@@ -5,10 +6,10 @@ import type { CalEvent } from '@/lib/events'
 
 const ev = (o: Partial<CalEvent>): CalEvent => ({
   id: 'a1', title: '看牙醫', start_date: '2027-01-04', end_date: '2027-01-04', start_time: null, end_time: null,
-  category: 'life', note: '', repeat: null, repeat_every: 1, repeat_days: null, repeat_until: null, remind: null, skips: [], ...o,
+  category: 'life', note: '', repeat: null, repeat_every: 1, repeat_days: null, repeat_until: null, remind: null, mark: null, since: null, skips: [], ...o,
 })
 /** 把折行接回來，方便比對 */
-const lines = (...list: CalEvent[]) => toIcs(list, new Date('2027-01-02T03:04:05Z')).replace(/\r\n /g, '').split('\r\n')
+const lines = (...list: CalEvent[]) => toIcs(list, new Date('2027-01-02T03:04:05Z'), DEFAULT.categories).replace(/\r\n /g, '').split('\r\n')
 
 describe('匯出行事曆檔', () => {
   test('有時間的用台灣時間', () => {
@@ -33,7 +34,7 @@ describe('匯出行事曆檔', () => {
     expect(lines(ev({ title: 'a,b;c\\d', note: '第一行\n第二行' }))).toEqual(expect.arrayContaining(['SUMMARY:a\\,b\\;c\\\\d', 'DESCRIPTION:第一行\\n第二行']))
   })
   test('每行最多 75 個位元組，不會切壞中文', () => {
-    const out = toIcs([ev({ note: '很長的備註'.repeat(40) })], new Date())
+    const out = toIcs([ev({ note: '很長的備註'.repeat(40) })], new Date(), DEFAULT.categories)
     for (const l of out.split('\r\n')) expect(new TextEncoder().encode(l).length).toBeLessThanOrEqual(75)
     expect(out.replace(/\r\n /g, '')).toContain('很長的備註'.repeat(40))
   })

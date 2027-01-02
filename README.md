@@ -4,10 +4,11 @@
 
 | 部分 | 做什麼 | 在哪裡 |
 |---|---|---|
-| 網頁 App（PWA） | 月／週檢視、新增、修改、重複行程、搜尋、國定假日、匯出備份 | `src/` |
+| 網頁 App（PWA） | 月／週檢視、新增、修改、拖曳改日期、重複行程、生日、搜尋、篩選、最近刪除、自訂分類和主題、國定假日、匯出備份；沒有網路也能新增 | `src/` |
 | 行程提醒 | 到時間就通知手機（推播） | `src/lib/push.ts`、`src/app/api/remind`、`public/sw.js` |
 | 桌面小工具（Scriptable） | 大＝一個月、中＝一個禮拜、小＝接下來三個，點了打開 PWA | `public/widget.js` |
-| Claude 連接器 | 讓 Claude 讀行程（只能讀），給 Claude App 的桌面小工具用 | `src/app/api/mcp` |
+| Claude 連接器 | 給 Claude App 的桌面小工具讀行程；把海報或課表丟給 Claude，它可以加進行事曆（只能新增，不能改或刪） | `src/app/api/mcp` |
+| 行事曆訂閱 | 用專屬網址在 iPhone 內建行事曆看，只能看 | `src/app/api/calendar` |
 | 桌面小工具（Claude App） | 大＝一個月、中＝一個禮拜、小＝接下來的行程，不用裝別的 App | `claude-widget/` |
 | Siri | 「嘿 Siri，加行程」→「下週一下午三點看牙醫」 | `src/lib/speech.ts`、`src/app/api/siri` |
 | 資料庫 | Supabase，所有讀寫都經過檢查憑證的函式 | `supabase/migrations` |

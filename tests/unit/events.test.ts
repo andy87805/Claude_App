@@ -2,7 +2,7 @@ import { dueReminders, expand, layoutWeek, linesNeeded, moveSeries, nextUp, repe
 
 const ev = (o: Partial<CalEvent>): CalEvent => ({
   id: 'a', title: '測試', start_date: '2027-01-04', end_date: '2027-01-04', start_time: null, end_time: null,
-  category: 'other', note: '', repeat: null, repeat_every: 1, repeat_days: null, repeat_until: null, remind: null, skips: [], ...o,
+  category: 'other', note: '', repeat: null, repeat_every: 1, repeat_days: null, repeat_until: null, remind: null, mark: null, since: null, skips: [], ...o,
 })
 const days = (e: CalEvent, from: string, to: string) => expand([e], from, to).map((o) => o.start)
 
