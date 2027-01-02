@@ -1,0 +1,40 @@
+# 每週行程
+
+自己用的行程月曆：一眼看完一個月或一個禮拜。
+
+| 部分 | 做什麼 | 在哪裡 |
+|---|---|---|
+| 網頁 App（PWA） | 月／週檢視、新增、修改、重複行程 | `src/` |
+| 桌面小工具 | 大＝一個月、中＝一個禮拜、小＝接下來三個，點了打開 PWA | `public/widget.js`（用 Scriptable 執行） |
+| Siri | 「嘿 Siri，加行程」→「下週一下午三點看牙醫」 | `src/lib/speech.ts`、`src/app/api/siri` |
+| 資料庫 | Supabase，所有讀寫都經過檢查憑證的函式 | `supabase/migrations` |
+
+手機上的安裝步驟在 App 的「⋯」設定裡。為什麼這樣做，見 [docs/設計.md](docs/設計.md)。
+
+## 開發
+
+```sh
+npm install
+cp .env.example .env.local   # 填入 Supabase 網址和 publishable key
+npm run dev
+```
+
+檢查（都不需要網路，也不會碰到正式資料）：
+
+```sh
+npm run typecheck
+npm test                          # 日期、語音、資料庫權限
+npm run build && npm run test:e2e # 用瀏覽器走完整套流程，截圖在 test-results/
+```
+
+`每週行程` 分支推上 GitHub 後，Vercel 會自動上線。資料庫改動要另外套用到 Supabase。
+
+## 忘記密碼
+
+在 Supabase 的 SQL Editor 執行下面這段，會顯示一組一次性的代碼。打開 `https://網址/#setup=代碼` 就能設定新密碼，行程和金鑰都不受影響。
+
+```sql
+with c as (select encode(extensions.gen_random_bytes(16), 'hex') as code),
+     saved as (insert into private.setup select private.hash(code) from c)
+select code from c;
+```

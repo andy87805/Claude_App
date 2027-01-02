@@ -1,0 +1,142 @@
+import type { PGlite } from '@electric-sql/pglite'
+import { call, openDb } from './open'
+
+const PASSWORD = '測試用的密碼123'
+let db: PGlite
+let token: string
+const draft = (o = {}) => ({
+  title: '看牙醫', start_date: '2027-01-11', end_date: '2027-01-11', start_time: '15:00', end_time: null,
+  category: 'life', note: '', repeat: null, repeat_until: null, ...o,
+})
+const save = (event: object, id: string | null = null, t = token) => call(db, 'save_event', { token: t, event, event_id: id })
+const list = (t = token) => call(db, 'list_events', { token: t })
+
+beforeAll(async () => { db = await openDb() })
+afterAll(() => db.close())
+beforeEach(async () => {
+  await db.exec(`truncate private.setup, private.account, private.tokens, private.events`)
+  await db.query(`insert into private.setup (code_hash) values (private.hash('開通碼'))`)
+  token = (await call(db, 'set_up', { code: '開通碼', password: PASSWORD })).token
+})
+
+describe('開通和登入', () => {
+  test('開通碼只能用一次', async () => {
+    expect(token).toMatch(/^[0-9a-f]{64}$/)
+    expect(await call(db, 'set_up', { code: '開通碼', password: '另一個密碼12345' })).toEqual({ error: 'code' })
+    expect(await call(db, 'needs_setup')).toBe(false)
+  })
+  test('開通碼錯誤或密碼太短時不會開通', async () => {
+    await db.exec(`truncate private.account; insert into private.setup (code_hash) values (private.hash('新的碼'))`)
+    expect(await call(db, 'needs_setup')).toBe(true)
+    expect(await call(db, 'set_up', { code: '猜的', password: PASSWORD })).toEqual({ error: 'code' })
+    expect(await call(db, 'set_up', { code: '新的碼', password: '1234567' })).toEqual({ error: 'short' })
+    expect(await call(db, 'needs_setup')).toBe(true)
+  })
+  test('密碼對才給登入憑證，每次都不同', async () => {
+    const a = await call(db, 'sign_in', { password: PASSWORD })
+    expect(a.token).not.toBe(token)
+    expect(await list(a.token)).toEqual([])
+    expect(await call(db, 'sign_in', { password: '錯的' })).toEqual({ error: 'wrong' })
+  })
+  test('連續猜錯 10 次就鎖 15 分鐘，已登入的不受影響', async () => {
+    for (let i = 0; i < 10; i++) await call(db, 'sign_in', { password: '錯的' })
+    expect(await call(db, 'sign_in', { password: PASSWORD })).toEqual({ error: 'locked' })
+    expect(await list()).toEqual([])
+    await db.query(`update private.account set locked_until = now() - interval '1 second'`)
+    expect(await call(db, 'sign_in', { password: PASSWORD })).toHaveProperty('token')
+  })
+  test('登出後憑證失效', async () => {
+    await call(db, 'sign_out', { token })
+    await expect(list()).rejects.toMatchObject({ code: 'PT401' })
+  })
+  test('換密碼後，其他裝置要重新登入', async () => {
+    const other = (await call(db, 'sign_in', { password: PASSWORD })).token
+    expect(await call(db, 'change_password', { token, old_password: '錯的', new_password: '新的密碼99999' })).toEqual({ error: 'wrong' })
+    expect(await call(db, 'change_password', { token, old_password: PASSWORD, new_password: '新的密碼99999' })).toEqual({ ok: true })
+    await expect(list(other)).rejects.toMatchObject({ code: 'PT401' })
+    expect(await list()).toEqual([])
+    expect(await call(db, 'sign_in', { password: '新的密碼99999' })).toHaveProperty('token')
+  })
+})
+
+describe('權限', () => {
+  test('沒有憑證讀不到，也不能直接碰資料表', async () => {
+    await expect(list('亂猜')).rejects.toMatchObject({ code: 'PT401' })
+    await expect(db.transaction(async (tx) => {
+      await tx.query('set local role anon')
+      await tx.query('select * from private.events')
+    })).rejects.toThrow(/permission denied/)
+  })
+  test('資料庫裡找不到憑證和密碼的原文', async () => {
+    const { rows } = await db.query<{ t: string }>(`select (select string_agg(x::text, '') from private.tokens x) || (select string_agg(x::text, '') from private.account x) as t`)
+    expect(rows[0].t).not.toContain(token)
+    expect(rows[0].t).not.toContain(PASSWORD)
+  })
+  test('小工具的金鑰只能讀', async () => {
+    const { key } = await call(db, 'new_key', { token, kind: 'widget' })
+    await save(draft())
+    expect(await list(key)).toHaveLength(1)
+    await expect(save(draft(), null, key)).rejects.toMatchObject({ code: 'PT401' })
+    await expect(call(db, 'new_key', { token: key, kind: 'siri' })).rejects.toMatchObject({ code: 'PT401' })
+  })
+  test('Siri 的金鑰只能新增，不能讀、改、刪', async () => {
+    const { key } = await call(db, 'new_key', { token, kind: 'siri' })
+    const { id } = await save(draft(), null, key)
+    await expect(list(key)).rejects.toMatchObject({ code: 'PT401' })
+    await expect(save(draft({ title: '改掉' }), id, key)).rejects.toMatchObject({ code: 'PT401' })
+    await expect(call(db, 'delete_event', { token: key, event_id: id })).rejects.toMatchObject({ code: 'PT401' })
+  })
+  test('重新產生或停用金鑰後，舊的失效', async () => {
+    const old = (await call(db, 'new_key', { token, kind: 'widget' })).key
+    const key = (await call(db, 'new_key', { token, kind: 'widget' })).key
+    await expect(list(old)).rejects.toMatchObject({ code: 'PT401' })
+    expect((await call(db, 'list_keys', { token })).map((k: any) => k.kind)).toEqual(['widget'])
+    await call(db, 'revoke_key', { token, kind: 'widget' })
+    await expect(list(key)).rejects.toMatchObject({ code: 'PT401' })
+    expect(await call(db, 'list_keys', { token })).toEqual([])
+  })
+  test('不能用 new_key 產生登入憑證', async () => {
+    await expect(call(db, 'new_key', { token, kind: 'session' })).rejects.toThrow()
+  })
+})
+
+describe('行程', () => {
+  test('新增後讀回來一樣', async () => {
+    const saved = await save(draft({ note: '帶健保卡' }))
+    expect(saved).toEqual({ id: expect.any(String), skips: [], ...draft({ note: '帶健保卡' }) })
+    expect(await list()).toEqual([saved])
+  })
+  test('修改和刪除', async () => {
+    const { id } = await save(draft())
+    expect(await save(draft({ title: '洗牙', start_time: null }), id)).toMatchObject({ id, title: '洗牙', start_time: null })
+    await call(db, 'delete_event', { token, event_id: id })
+    expect(await list()).toEqual([])
+    await expect(save(draft(), id)).rejects.toMatchObject({ code: 'PT404' })
+  })
+  test.each([
+    ['沒有名稱', { title: '  ' }], ['結束早於開始', { end_date: '2027-01-10' }], ['同一天結束時間早於開始時間', { end_time: '14:00' }],
+    ['只有結束時間', { start_time: null, end_time: '14:00' }], ['分類不存在', { category: 'x' }], ['重複方式不存在', { repeat: 'hour' }],
+  ])('擋下不合理的資料：%s', async (_, o) => {
+    await expect(save(draft(o))).rejects.toMatchObject({ code: expect.stringMatching(/^23/) })
+  })
+  test('重複行程只刪一次', async () => {
+    const { id } = await save(draft({ repeat: 'week' }))
+    await call(db, 'skip_event', { token, event_id: id, on_date: '2027-01-18', replacement: null })
+    await call(db, 'skip_event', { token, event_id: id, on_date: '2027-01-18', replacement: null })
+    expect((await list())[0].skips).toEqual(['2027-01-18'])
+  })
+  test('重複行程只改一次：原本那次拿掉，另外新增一筆', async () => {
+    const { id } = await save(draft({ repeat: 'week' }))
+    await call(db, 'skip_event', { token, event_id: id, on_date: '2027-01-18', replacement: draft({ start_date: '2027-01-19', end_date: '2027-01-19', repeat: 'week' }) })
+    const all = await list()
+    expect(all).toHaveLength(2)
+    expect(all.find((e: any) => e.id === id).skips).toEqual(['2027-01-18'])
+    expect(all.find((e: any) => e.id !== id)).toMatchObject({ start_date: '2027-01-19', repeat: null })
+  })
+  test('整個系列換日期時，刪掉的那幾次跟著移動；改成不重複就清掉', async () => {
+    const { id } = await save(draft({ repeat: 'week' }))
+    await call(db, 'skip_event', { token, event_id: id, on_date: '2027-01-18', replacement: null })
+    expect(await save(draft({ repeat: 'week', start_date: '2027-01-12', end_date: '2027-01-12' }), id)).toMatchObject({ skips: ['2027-01-19'] })
+    expect(await save(draft(), id)).toMatchObject({ skips: [] })
+  })
+})
