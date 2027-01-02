@@ -65,3 +65,21 @@ test('AI 出錯時回 503，記錄裡沒有行程名稱', async () => {
   expect(JSON.stringify(log.mock.calls)).not.toContain(TITLE)
   log.mockRestore()
 })
+
+describe('選分類', () => {
+  const choices = ['工作', '生活', '家事', '其他']
+  test('只能從給的分類裡選', async () => {
+    run.mockResolvedValueOnce({ choices: [{ message: { content: '{"category":"家事"}' } }] })
+    const res = await send(await sign(good), { title: '整理陽台', choices, note: '秘密備註' })
+    expect(await res.text()).toBe('{"category":"家事"}')
+    const [, input] = run.mock.calls[0]
+    expect(input.response_format.json_schema.schema.properties.category.enum).toEqual(choices)
+    expect(input.messages.at(-1).content).toBe('分類清單：工作、生活、家事、其他\n行程名稱：整理陽台')
+    expect(JSON.stringify(input)).not.toContain('秘密備註')
+  })
+  test('清單不對就不問 AI', async () => {
+    const token = await sign(good)
+    for (const bad of [[], '工作', [1], [''], ['長'.repeat(9)], Array(41).fill('工作'), null]) expect((await send(token, { title: '整理陽台', choices: bad })).status).toBe(400)
+    expect(run).not.toHaveBeenCalled()
+  })
+})

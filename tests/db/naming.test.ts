@@ -93,6 +93,58 @@ test('用 Siri 新增也會縮短', async () => {
   expect(asked).toHaveLength(1)
   expect((await open()).names).toEqual({ [LONG]: ['學校運動會', '運動會'] })
 })
+describe('用 Siri 新增時，規則看不出分類就問 AI', () => {
+  const siri = async (text: string) => {
+    const { key } = await call(db, 'new_key', { token, kind: 'siri' })
+    const { POST } = await import('@/app/api/siri/route')
+    return (await POST(new Request('https://site.test', { method: 'POST', body: JSON.stringify({ key, text }) }))).text()
+  }
+  test('放到已經有的分類，只送名稱和分類名稱', async () => {
+    answer = says('{"category":"運動"}')
+    expect(await siri('明天下午三點練腿')).toMatch(/練腿。分類是運動。$/)
+    expect(asked).toHaveLength(1)
+    expect(asked[0].headers.authorization).toBe('Bearer proof')
+    expect(Object.keys(asked[0].body)).toEqual(['title', 'choices'])
+    expect(asked[0].body).toMatchObject({ title: '練腿', choices: expect.arrayContaining(['運動', '家事', '其他']) })
+    expect((await open()).data[0].category).toBe('sport')
+  })
+  test('沒有適合的就建新的', async () => {
+    answer = says('{"category":"家事"}')
+    expect(await siri('明天整理陽台')).toMatch(/新建了「家事」分類。$/)
+    expect((await open()).data[0].category).toBe('home')
+  })
+  test('太長的名稱只送前面 100 個字', async () => {
+    await siri(`明天${'整'.repeat(150)}`)
+    expect(asked[0].body.title).toBe('整'.repeat(100))
+  })
+  test('規則看得出來就不問', async () => {
+    expect(await siri('明天看牙醫')).toMatch(/分類是生活。$/)
+    expect(asked).toHaveLength(0)
+  })
+  test.each([
+    ['回答不在清單裡', says('{"category":"亂編"}')], ['不是 JSON', says('抱歉')], ['回答其他', says('{"category":"其他"}')],
+    ['額度用完', () => new Response(null, { status: 503 })], ['連不上', () => Promise.reject(new Error('整理陽台'))],
+  ])('%s：照樣新增到「其他」', async (_, bad) => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    answer = bad as typeof answer
+    expect(await siri('明天整理陽台')).toMatch(/^已新增.*分類是其他。$/)
+    expect((await open()).data).toHaveLength(1)
+    expect(JSON.stringify(log.mock.calls)).not.toContain('整理陽台')
+    log.mockRestore()
+  })
+  test('額度用完後先休息，不再問', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    answer = () => new Response(null, { status: 503 })
+    await siri('明天整理陽台'); await siri('明天整理房間')
+    expect(asked).toHaveLength(1)
+    log.mockRestore()
+  })
+  test('金鑰不對就不問', async () => {
+    const { POST } = await import('@/app/api/siri/route')
+    expect(await (await POST(new Request('https://site.test', { method: 'POST', body: JSON.stringify({ key: 'x', text: '明天整理陽台' }) }))).text()).toContain('金鑰失效')
+    expect(asked).toHaveLength(0)
+  })
+})
 test('資料庫：要有登入或金鑰，只收真的有的行程，格式不對就不收，已經有的不蓋掉', async () => {
   await save(LONG)
   const put = (names: unknown, t = token) => call(db, 'save_names', { token: t, names })

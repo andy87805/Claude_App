@@ -31,22 +31,36 @@ function colorFor(list: Category[], wish?: Color): Color {
   return wish && free.includes(wish) ? wish : free[0] ?? wish ?? 'gray'
 }
 
-/** 照名稱選分類。fresh 是還沒有、但很適合建的那一類；真的看不出來就放「其他」 */
-export function sort(title: string, list: Category[]): { category: string; fresh: Category | null } {
+/** 選到的分類。fresh 是還沒有、但很適合建的那一類，這時 category 先放「其他」 */
+export type Pick = { category: string; fresh: Category | null }
+
+/** 這種事可以放在哪個已經有的分類 */
+const ownOf = (t: Topic, list: Category[]) => list.find((c) => t.like.test(c.name)) ?? list.find((c) => c.id === t.id) ?? (t.life && list.find((c) => c.id === 'life'))
+const build = (t: Topic, list: Category[]): Pick => ({ category: fallback(list).id, fresh: { id: t.id, name: t.name, color: colorFor(list, t.color) } })
+
+/** 照名稱選分類。unsure 是真的看不出來，先放「其他」 */
+export function sort(title: string, list: Category[]): Pick & { unsure: boolean } {
   // 名稱裡直接有分類的名字（「孩子才藝課」）
   const named = list.find((c) => c.name.length > 1 && title.includes(c.name))
-  if (named) return { category: named.id, fresh: null }
+  if (named) return { category: named.id, fresh: null, unsure: false }
   const topics = TOPICS.filter((t) => t.words.test(title))
   for (const t of topics) {
-    const own = list.find((c) => t.like.test(c.name)) ?? list.find((c) => c.id === t.id) ?? (t.life && list.find((c) => c.id === 'life'))
-    if (own) return { category: own.id, fresh: null }
+    const own = ownOf(t, list)
+    if (own) return { category: own.id, fresh: null, unsure: false }
   }
-  const [t] = topics
-  return { category: fallback(list).id, fresh: t ? { id: t.id, name: t.name, color: colorFor(list, t.color) } : null }
+  return topics[0] ? { ...build(topics[0], list), unsure: false } : { category: fallback(list).id, fresh: null, unsure: true }
 }
 
+const NONE = '其他'
+/** 看不出來時給 AI 選的：已經有的，加上還沒有、可以建的。最後的「其他」是都不適合 */
+export const choicesFor = (list: Category[], canCreate: boolean): (Pick & { name: string })[] => [
+  ...list.filter((c) => c.name !== NONE).map((c) => ({ name: c.name, category: c.id, fresh: null })),
+  ...(canCreate ? TOPICS.filter((t) => !ownOf(t, list)).map((t) => ({ name: t.name, ...build(t, list) })) : []),
+  { name: NONE, category: fallback(list).id, fresh: null },
+]
+
 /** 說出來的分類名稱：有就用，沒有就是新的 */
-export function calledOut(name: string, list: Category[]): { category: string; fresh: Category | null } {
+export function calledOut(name: string, list: Category[]): Pick {
   const same = list.find((c) => c.name === name)
   if (same) return { category: same.id, fresh: null }
   const topic = TOPICS.find((t) => t.name === name && !list.some((c) => c.id === t.id))

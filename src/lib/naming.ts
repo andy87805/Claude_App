@@ -25,22 +25,38 @@ export function readNames(title: string, answer: string): string[] {
 }
 
 /** 問放在 Cloudflare 的小程式（naming-worker/worker.js）。Vercel 給的身分證明讓它知道是這個網站 */
-async function ask(title: string): Promise<string[]> {
+async function post(body: { title: string; choices?: string[] }, wait: number): Promise<string> {
   const res = await fetch(process.env.NAMING_URL!, {
-    method: 'POST', cache: 'no-store', signal: AbortSignal.timeout(15_000),
+    method: 'POST', cache: 'no-store', signal: AbortSignal.timeout(wait),
     headers: { authorization: `Bearer ${(await headers()).get('x-vercel-oidc-token') ?? ''}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ title }),
+    body: JSON.stringify(body),
   })
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
-  return readNames(title, await res.text())
+  return res.text()
 }
+/** 只記代碼，不記內容，裡面可能有行程名稱 */
+const note = (e: unknown) => console.error('naming', e instanceof Error && /^HTTP \d+$/.test(e.message) ? e.message : 'failed')
 
 const asking = new Set<string>()
 let rest = 0
+const off = () => !process.env.NAMING_URL || Date.now() < rest
+
+/** 請 AI 從幾個分類名稱裡選一個。Siri 正在等，所以只等四秒；問不到或亂答就是 null */
+export async function pickName(title: string, choices: string[]): Promise<string | null> {
+  if (off()) return null
+  try {
+    const got: unknown = JSON.parse(await post({ title: title.slice(0, 100), choices: [...new Set(choices)] }, 4_000))?.category
+    return choices.find((c) => c === got) ?? null
+  } catch (e) {
+    if (e instanceof Error && e.message.startsWith('HTTP')) rest = Date.now() + REST
+    note(e)
+    return null
+  }
+}
 
 /** 還沒問過、要問 AI 的名稱。沒有設定小程式的網址或正在休息時是空的 */
 export function unnamed(titles: string[], names: Names): string[] {
-  if (!process.env.NAMING_URL || Date.now() < rest) return []
+  if (off()) return []
   return [...new Set(titles)].filter((t) => !Object.hasOwn(names, t) && needsName(t)).slice(0, ONCE)
 }
 
@@ -50,9 +66,9 @@ export async function giveNames(token: string, titles: string[]): Promise<void> 
   for (const t of mine) asking.add(t)
   const found: Names = {}
   await Promise.all(mine.map(async (title) => {
-    try { found[title] = await ask(title) } catch (e) {
+    try { found[title] = readNames(title, await post({ title }, 15_000)) } catch (e) {
       rest = Date.now() + REST
-      console.error('naming', e instanceof Error && /^HTTP \d+$/.test(e.message) ? e.message : 'failed') // 不記內容，裡面可能有行程名稱
+      note(e)
     }
   }))
   if (Object.keys(found).length && (await rpc('save_names', { token, names: found })).status !== 200) rest = Date.now() + REST

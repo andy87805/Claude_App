@@ -149,8 +149,9 @@ function cleanTitle(raw: string): string {
 /** 把一句話變成行程。沒說日期就用 day（沒給就是今天）。聽不出名稱時回傳 null */
 export const parseSpeech = (input: string, now: Moment, day = now.date, prefs: Prefs = DEFAULT): Draft | null => hear(input, now, day, prefs)?.event ?? null
 
-/** 給 Siri 用：多一個 fresh，是沒有適合的分類時建議新建的那一類。這時 event 先放在「其他」 */
-export function hear(input: string, now: Moment, day = now.date, prefs: Prefs = DEFAULT, canCreate = false): { event: Draft; fresh: Category | null } | null {
+/** 給 Siri 用：多一個 fresh，是沒有適合的分類時建議新建的那一類。這時 event 先放在「其他」。unsure 是看不出分類 */
+type Heard = { event: Draft; fresh: Category | null; unsure: boolean }
+export function hear(input: string, now: Moment, day = now.date, prefs: Prefs = DEFAULT, canCreate = false): Heard | null {
   let text = input.normalize('NFKC').trim()
     .replace(/(?<=[\u4e00-\u9fff])\s+|\s+(?=[\u4e00-\u9fff])/g, '')
     .replace(/今晚/g, '今天晚上').replace(/明晚/g, '明天晚上').replace(/今早/g, '今天早上').replace(/明早/g, '明天早上')
@@ -168,12 +169,12 @@ export function hear(input: string, now: Moment, day = now.date, prefs: Prefs = 
     text = text.slice(0, weekly.at) + text.slice(weekly.end)
   }
 
-  const draft = (title: string, start: string, from: number | null, end = start, to: number | null = null): { event: Draft; fresh: Category | null } | null => {
+  const draft = (title: string, start: string, from: number | null, end = start, to: number | null = null): Heard | null => {
     const name = cleanTitle(title)
     if (!name) return null
     const shift = (d: string, m: number | null) => (m === null ? d : addDays(d, Math.floor(m / 1440)))
-    const { category, fresh } = picked ?? sort(name, prefs.categories)
-    return { fresh, event: {
+    const { category, fresh, unsure } = picked ? { ...picked, unsure: false } : sort(name, prefs.categories)
+    return { fresh, unsure, event: {
       title: name, start_date: shift(start, from), end_date: shift(end, to ?? from),
       start_time: from === null ? null : hhmm(from % 1440), end_time: to === null ? null : hhmm(to % 1440),
       category, note: '',

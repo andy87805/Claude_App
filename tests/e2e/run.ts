@@ -465,7 +465,7 @@ try {
     assert.match(await siri('後天下午五點帶狗狗洗澡'), /帶狗狗洗澡。新建了「寵物」分類。$/)
     assert.match(await siri('後天下午六點遛狗'), /遛狗。分類是寵物。$/)
     const ready = await fetch(siriUrl, { method: 'POST', body: JSON.stringify({ text: '後天下午七點剪指甲' }) }).then((r) => r.text()) // 做好的捷徑只送聽到的話
-    assert.match(ready, /^已新增：.*剪指甲/)
+    assert.match(ready, /^已新增：.*剪指甲。分類是生活。$/) // 規則看不出來，AI 選的
     assert.match(await siri('開會', '亂猜的'), /金鑰失效/)
     assert.match(await siri('明天下午三點'), /沒有行程名稱/)
     await page.reload()

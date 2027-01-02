@@ -1,5 +1,6 @@
 import { DEFAULT, type Category } from '@/lib/prefs'
 import { hear, parseSpeech } from '@/lib/speech'
+import { choicesFor } from '@/lib/topics'
 
 const now = { date: '2027-01-06', time: '10:00' }
 const cat = (id: string, name: string): Category => ({ id, name, color: 'red' })
@@ -70,4 +71,24 @@ describe('名稱只留重點', () => {
     ['明天要求加薪', '要求加薪'],
     ['明天我家聚餐', '我家聚餐'],
   ])('%s → %s', (text, title) => expect(parseSpeech(text, now)?.title).toBe(title))
+})
+
+describe('看不出來時給 AI 選的分類', () => {
+  const unsure = (text: string, categories = DEFAULT.categories) => hear(text, now, now.date, { ...DEFAULT, categories }, true)!.unsure
+  test('規則認得、自己說了分類、名稱裡有分類名字的都不用問', () => {
+    for (const t of ['明天看牙醫', '明天繳電費', '明天打電話放到工作分類', '明天打電話放到樂團分類', '明天整理工作桌']) expect(unsure(t), t).toBe(false)
+    for (const t of ['明天整理陽台', '明天練團']) expect(unsure(t), t).toBe(true)
+  })
+  test('先列已經有的，再列還沒有的，最後是「其他」；有得放的不重複列', () => {
+    const list = choicesFor(DEFAULT.categories, true)
+    expect(list.map((c) => c.name)).toEqual(['工作', '生活', '運動', '寵物', '學習', '財務', '節日', '家事', '車子', '購物', '辦事', '其他'])
+    expect(list.find((c) => c.name === '運動')).toEqual({ name: '運動', category: 'sport', fresh: null })
+    expect(list.find((c) => c.name === '家事')).toMatchObject({ category: 'other', fresh: { id: 'home', name: '家事' } })
+    expect(list.at(-1)).toEqual({ name: '其他', category: 'other', fresh: null })
+    expect(choicesFor([...DEFAULT.categories, cat('a1', '毛小孩')], true).map((c) => c.name)).not.toContain('寵物')
+  })
+  test('不能再建時只列已經有的', () => expect(choicesFor(DEFAULT.categories, false).map((c) => c.name)).toEqual(['工作', '生活', '運動', '其他']))
+  test('「其他」改過名字就兩個都列', () => expect(choicesFor([cat('work', '工作'), cat('other', '雜事')], false)).toEqual([
+    { name: '工作', category: 'work', fresh: null }, { name: '雜事', category: 'other', fresh: null }, { name: '其他', category: 'other', fresh: null },
+  ]))
 })
