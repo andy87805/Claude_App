@@ -20,7 +20,7 @@ const sunday = add(today, -new Date(`${today}T00:00Z`).getUTCDay())
 const say = (d: string) => `${Number(d.slice(5, 7))}月${Number(d.slice(8))}日`
 
 const backend = await startBackend(3106, CODE)
-const site = spawn('node_modules/.bin/next', ['start', '-p', '3105'], { env: { ...process.env, SUPABASE_URL: 'http://127.0.0.1:3106', SUPABASE_PUBLISHABLE_KEY: 'x', CLOUDFLARE_ACCOUNT_ID: 'x', CLOUDFLARE_API_TOKEN: 'x', NODE_OPTIONS: `--import ${new URL('ai.mjs', import.meta.url).href}` }, stdio: ['ignore', 'pipe', 'inherit'] })
+const site = spawn('node_modules/.bin/next', ['start', '-p', '3105'], { env: { ...process.env, SUPABASE_URL: 'http://127.0.0.1:3106', SUPABASE_PUBLISHABLE_KEY: 'x', NAMING_URL: 'https://naming.test/', NODE_OPTIONS: `--import ${new URL('ai.mjs', import.meta.url).href}` }, stdio: ['ignore', 'pipe', 'inherit'] })
 for (let i = 0; ; i++) {
   if (await fetch(SITE).then((r) => r.ok, () => false)) break
   assert(i < 100, '網站沒有啟動')
@@ -805,7 +805,7 @@ try {
     await button('月').click()
     if (await button('回到今天').isEnabled()) await button('回到今天').click()
   })
-  await test('固定規則縮不好的名稱，改用 AI 取的；亂編的不用', async () => {
+  await test('太長的名稱用 AI 取的；亂編的不用', async () => {
     const title = '期末報告小組討論與分工會議'
     await create(title, add(sunday, 15), { from: '09:00' })
     await page.locator('.bar span').getByText(/^(小組)?分工會議$/).first().waitFor({ timeout: 20_000 }) // 畫面會自己更新，不用重新整理

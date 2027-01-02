@@ -6,7 +6,7 @@ import { call, openDb } from './open'
 const jobs = vi.hoisted(() => [] as Promise<unknown>[])
 vi.mock('next/server', () => ({ after: (job: () => Promise<unknown>) => { jobs.push(job()) } }))
 let token = ''
-vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => ({ value: token }), set() {}, delete() {} }) }))
+vi.mock('next/headers', () => ({ headers: async () => new Headers({ 'x-vercel-oidc-token': 'proof' }), cookies: async () => ({ get: () => ({ value: token }), set() {}, delete() {} }) }))
 
 const LONG = '小朋友學校運動會與家長座談'
 const today = nowInTaipei().date
@@ -14,19 +14,18 @@ const draft = (title: string, o: object = {}) => ({ title, start_date: today, en
 let db: PGlite
 let asked: { url: string; headers: Record<string, string>; body: any }[]
 let answer: () => Response | Promise<Response>
-const says = (content: string) => () => Response.json({ success: true, result: { choices: [{ message: { content } }] } })
+const says = (content: string) => () => new Response(content)
 const settle = async () => { while (jobs.length) await jobs.shift() }
 
 beforeAll(async () => { db = await openDb() })
 afterAll(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); return db.close() })
 beforeEach(async () => {
   vi.resetModules() // 休息時間記在模組裡，每個測試重新開始
-  vi.stubEnv('CLOUDFLARE_ACCOUNT_ID', 'acc')
-  vi.stubEnv('CLOUDFLARE_API_TOKEN', 'key')
+  vi.stubEnv('NAMING_URL', 'https://naming.test')
   asked = []
   answer = says('{"medium":"學校運動會","short":"運動會"}')
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
-    if (url.startsWith('https://api.cloudflare.com/')) {
+    if (url === 'https://naming.test') {
       asked.push({ url, headers: init.headers as Record<string, string>, body: JSON.parse(String(init.body)) })
       return answer()
     }
@@ -47,8 +46,7 @@ test('打開 App 時把太長的名稱縮短一次，App 和小工具都拿得�
   expect(await open()).toMatchObject({ names: {}, naming: true })
   await settle()
   expect(asked).toHaveLength(1)
-  expect(asked[0].url).toBe('https://api.cloudflare.com/client/v4/accounts/acc/ai/run/@cf/google/gemma-4-26b-a4b-it')
-  expect(asked[0].headers.authorization).toBe('Bearer key')
+  expect(asked[0].headers.authorization).toBe('Bearer proof')
   expect(await open()).toMatchObject({ names: { [LONG]: ['學校運動會', '運動會'] }, naming: false })
   await settle()
   expect(asked).toHaveLength(1)
@@ -57,10 +55,7 @@ test('打開 App 時把太長的名稱縮短一次，App 和小工具都拿得�
 test('只送名稱，不送日期、備註和別的行程', async () => {
   await save(LONG, { note: '秘密備註' }); await save('看牙醫')
   await open(); await settle()
-  const sent = JSON.stringify(asked[0].body)
-  expect(sent).toContain(LONG)
-  for (const other of ['秘密備註', today]) expect(sent).not.toContain(other)
-  expect(asked[0].body.messages.at(-1).content).toBe(LONG)
+  expect(asked.map((a) => a.body)).toEqual([{ title: LONG }])
 })
 test('回答不合格就記下來，不再問，照舊用規則', async () => {
   answer = says('抱歉')
@@ -71,7 +66,7 @@ test('回答不合格就記下來，不再問，照舊用規則', async () => {
   expect(asked).toHaveLength(1)
   expect((await widget()).events[0].short[0]).toMatch(/^小朋友/)
 })
-test.each([['額度用完', () => new Response('{}', { status: 429 })], ['連不上', () => Promise.reject(new Error('x'))], ['不是 JSON', () => new Response('<html>')]])('%s：先休息，不影響行程，也不當成問過', async (_, bad) => {
+test.each([['額度用完', () => new Response('{}', { status: 429 })], ['連不上', () => Promise.reject(new Error('x'))]])('%s：先休息，不影響行程，也不當成問過', async (_, bad) => {
   const log = vi.spyOn(console, 'error').mockImplementation(() => {})
   answer = bad as typeof answer
   await save(LONG)
@@ -82,8 +77,8 @@ test.each([['額度用完', () => new Response('{}', { status: 429 })], ['連不
   expect(JSON.stringify(log.mock.calls)).not.toContain(LONG) // 記錄裡沒有行程內容
   log.mockRestore()
 })
-test('沒有設定金鑰就完全不問', async () => {
-  vi.stubEnv('CLOUDFLARE_API_TOKEN', '')
+test('沒有設定網址就完全不問', async () => {
+  vi.stubEnv('NAMING_URL', '')
   await save(LONG)
   expect(await open()).toMatchObject({ naming: false })
   expect(jobs).toHaveLength(0)
