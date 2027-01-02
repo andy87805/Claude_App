@@ -23,6 +23,9 @@ export type Draft = Omit<CalEvent, 'id' | 'skips'>
 /** 行程在某一天的一次。重複的行程會有很多次 */
 export type Occurrence = { event: CalEvent; start: string; end: string }
 
+/** 給小工具和 Claude 的精簡內容，不含備註 */
+export const brief = ({ event: e, start, end }: Occurrence) => ({ title: e.title, start, end, time: e.start_time, until: e.end_time, kind: e.category })
+
 function* starts(e: CalEvent, from: string, to: string): Generator<string> {
   if (!e.repeat) return yield e.start_date
   const last = e.repeat_until && e.repeat_until < to ? e.repeat_until : to

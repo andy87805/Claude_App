@@ -11,12 +11,15 @@
     "test:e2e": "node --no-warnings tests/e2e/run.ts"
   },
   "dependencies": {
+    "@modelcontextprotocol/server": "^2.6.0",
     "next": "^16.5.3",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.4",
+    "@modelcontextprotocol/client": "^2.6.0",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",

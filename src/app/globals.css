@@ -113,6 +113,7 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 
 .guide { border-top: 1px solid var(--line); padding: 16px 0 20px; user-select: text; -webkit-user-select: text; }
 .guide h3 { font-size: 17px; margin-bottom: 8px; }
+.guide p + ol { margin-top: 10px; }
 .guide ol { padding-left: 1.4em; display: grid; gap: 12px; }
 .guide a { color: var(--link); }
 .guide small, .note { display: block; font-size: 14px; color: var(--gray); margin-top: 6px; }

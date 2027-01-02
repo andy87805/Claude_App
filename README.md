@@ -5,7 +5,8 @@
 | 部分 | 做什麼 | 在哪裡 |
 |---|---|---|
 | 網頁 App（PWA） | 月／週檢視、新增、修改、重複行程 | `src/` |
-| 桌面小工具 | 大＝一個月、中＝一個禮拜、小＝接下來三個，點了打開 PWA | `public/widget.js`（用 Scriptable 執行） |
+| 桌面小工具（Scriptable） | 大＝一個月、中＝一個禮拜、小＝接下來三個，點了打開 PWA | `public/widget.js` |
+| Claude 連接器 | 讓 Claude 讀行程（只能讀），給 Claude App 的桌面小工具用 | `src/app/api/mcp` |
 | Siri | 「嘿 Siri，加行程」→「下週一下午三點看牙醫」 | `src/lib/speech.ts`、`src/app/api/siri` |
 | 資料庫 | Supabase，所有讀寫都經過檢查憑證的函式 | `supabase/migrations` |
 
@@ -23,7 +24,7 @@ npm run dev
 
 ```sh
 npm run typecheck
-npm test                          # 日期、語音、資料庫權限
+npm test                          # 日期、語音、資料庫權限、Claude 連接器
 npm run build && npm run test:e2e # 用瀏覽器走完整套流程，截圖在 test-results/
 ```
 

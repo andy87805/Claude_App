@@ -1,7 +1,8 @@
-/** 整套流程：開通 → 新增 → 修改 → 重複行程 → Siri → 小工具 → 離線 → 登出。先 npm run build 再執行 npm run test:e2e */
+/** 整套流程：開通 → 新增 → 修改 → 重複行程 → Siri → Claude 連接器 → 小工具 → 離線 → 登出。先 npm run build 再執行 npm run test:e2e */
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { mkdirSync, readFileSync } from 'node:fs'
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import { chromium, type Page } from 'playwright'
 import { startBackend } from './backend.ts'
 import { runWidget } from './scriptable.ts'
@@ -160,7 +161,9 @@ try {
 
   let key = ''
   let code = ''
-  await test('設定頁產生小工具程式碼和 Siri 金鑰', async () => {
+  let claude = ''
+  let connector = ''
+  await test('設定頁產生小工具程式碼、Siri 金鑰和 Claude 連接金鑰', async () => {
     await button('月').click()
     await button('設定').click()
     await button('產生小工具程式碼').click()
@@ -171,6 +174,12 @@ try {
     await button('複製金鑰').click()
     key = await page.evaluate(() => navigator.clipboard.readText())
     assert.match(key, /^[0-9a-f]{64}$/)
+    await button('產生連接金鑰').click()
+    await button('複製連接金鑰').click()
+    claude = await page.evaluate(() => navigator.clipboard.readText())
+    assert.match(claude, /^[0-9a-f]{64}$/)
+    await button('複製連接器網址').click()
+    connector = await page.evaluate(() => navigator.clipboard.readText())
     await page.getByRole('dialog').evaluate((d) => d.scrollTo(0, 0))
     await shot('設定')
     await button('完成').click()
@@ -184,6 +193,17 @@ try {
     await button(new RegExp(`^${say(add(today, 2))} `)).click()
     await page.getByRole('dialog').getByRole('button', { name: /14:00\s*技術分享/ }).waitFor()
     await button('關閉').click()
+  })
+
+  await test('Claude 連接器讀得到行程，沒有金鑰就不行', async () => {
+    const open = (key: string) => {
+      const client = new Client({ name: 'e2e', version: '1' })
+      return client.connect(new StreamableHTTPClientTransport(new URL(connector), { requestInit: { headers: { authorization: `Bearer ${key}` } } })).then(() => client)
+    }
+    const { content } = await (await open(claude)).callTool({ name: 'list_events' })
+    const { events } = JSON.parse((content as { text: string }[])[0].text)
+    assert(events.some((e: { title: string; start: string; end: string }) => e.title === '台南旅行' && e.start === add(sunday, 11) && e.end === add(sunday, 13)))
+    await assert.rejects(open('x'))
   })
 
   const fonts = readFileSync('tests/e2e/widget.css', 'utf8')

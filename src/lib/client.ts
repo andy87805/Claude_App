@@ -1,6 +1,7 @@
 import type { CalEvent, Draft } from '@/lib/events'
 
 const SAVED = 'events'
+export type KeyKind = 'widget' | 'siri' | 'claude'
 
 export class ApiError extends Error {
   constructor(public status: number, public reason: string, public setup = false) { super(reason) }
@@ -36,9 +37,9 @@ export const api = {
     await send('DELETE', '/api/session')
     localStorage.removeItem(SAVED)
   },
-  keys: () => send<{ kind: 'widget' | 'siri'; created_at: string; used_at: string | null }[]>('GET', '/api/keys'),
-  newKey: (kind: 'widget' | 'siri') => send<{ key: string }>('POST', '/api/keys', { kind }).then((r) => r.key),
-  revokeKey: (kind: 'widget' | 'siri') => send('DELETE', '/api/keys', { kind }),
+  keys: () => send<{ kind: KeyKind; created_at: string; used_at: string | null }[]>('GET', '/api/keys'),
+  newKey: (kind: KeyKind) => send<{ key: string }>('POST', '/api/keys', { kind }).then((r) => r.key),
+  revokeKey: (kind: KeyKind) => send('DELETE', '/api/keys', { kind }),
 }
 
 /** 上次存在手機裡的行程，離線或剛打開時先顯示 */

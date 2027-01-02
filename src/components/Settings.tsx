@@ -1,6 +1,6 @@
 'use client'
 import { useEffect, useState } from 'react'
-import { api, explain } from '@/lib/client'
+import { api, explain, type KeyKind } from '@/lib/client'
 import { Sheet } from './Sheet'
 
 function Copy({ text, children }: { text: string; children: React.ReactNode }) {
@@ -19,14 +19,14 @@ function Copy({ text, children }: { text: string; children: React.ReactNode }) {
 }
 
 /** 產生一把新金鑰。已經有的話先說明舊的會失效 */
-function NewKey({ kind, used, label, onKey }: { kind: 'widget' | 'siri'; used: boolean; label: string; onKey: (key: string) => void }) {
+function NewKey({ kind, used, label, onKey }: { kind: KeyKind; used: boolean; label: string; onKey: (key: string) => void }) {
   const [sure, setSure] = useState(false)
   const [error, setError] = useState('')
   const make = () => api.newKey(kind).then((k) => { setSure(false); onKey(k) }).catch((e) => setError(explain(e)))
   return (
     <>
       <button type="button" className="main" onClick={() => (used && !sure ? setSure(true) : make())}>{sure ? '確定，重新產生' : label}</button>
-      {sure && <p className="note">重新產生後，手機上現在用的那一份會失效，要換成新的。</p>}
+      {sure && <p className="note">重新產生後，現在用的那一份會失效，要換成新的。</p>}
       {error && <p className="error" role="alert">{error}</p>}
     </>
   )
@@ -36,6 +36,7 @@ export function Settings({ onClose, onSignedOut }: { onClose: () => void; onSign
   const [have, setHave] = useState<string[]>([])
   const [code, setCode] = useState('')
   const [siri, setSiri] = useState('')
+  const [claude, setClaude] = useState('')
   const [open, setOpen] = useState<'app' | 'safari'>('app')
   const [message, setMessage] = useState('')
   const [standalone, setStandalone] = useState(true)
@@ -74,7 +75,21 @@ export function Settings({ onClose, onSignedOut }: { onClose: () => void; onSign
       )}
 
       <section className="guide">
-        <h3>桌面小工具</h3>
+        <h3>桌面小工具：用 Claude App</h3>
+        <p>不用另外裝 App。需要 iOS 26.4 以上，以及 Claude 的 Pro、Max 或 Ultra 方案。</p>
+        <ol>
+          <li>{claude ? <span>金鑰已產生，第 4 步會用到。離開這個畫面就看不到了。<Copy text={claude}>複製連接金鑰</Copy></span> : <NewKey kind="claude" used={have.includes('claude')} label="產生連接金鑰" onKey={(k) => { setClaude(k); fresh() }} />}</li>
+          <li>打開 <a href="https://claude.ai/customize/connectors" target="_blank" rel="noreferrer">Claude 的連接器頁面</a>，按「＋新增」→「新增自訂連接器」。</li>
+          <li><span>貼上連接器網址，按「繼續」，名稱改成 <code>Schedule</code>。</span><Copy text={`${site}/api/mcp`}>複製連接器網址</Copy></li>
+          <li>「登入方法」選「API 金鑰」，貼上連接金鑰；「傳送為」選「授權：Bearer」，再按「新增」。</li>
+          <li>在 Claude 的對話裡說「用 Schedule 連接器幫我做月曆小工具」。</li>
+        </ol>
+        <p className="note">Claude 只能看行程的名稱、時間和分類，不能新增或修改，也看不到備註。</p>
+      </section>
+
+      <section className="guide">
+        <h3>桌面小工具：用 Scriptable</h3>
+        <p>點小工具可以直接打開這個 App。</p>
         <ol>
           <li>安裝免費的 <a href="https://apps.apple.com/tw/app/scriptable/id1405459188" target="_blank" rel="noreferrer">Scriptable</a>。</li>
           <li>
