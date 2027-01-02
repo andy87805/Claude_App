@@ -62,8 +62,8 @@ export const holidayOccs = (holidays: Record<string, string>, from: string, to: 
   }))
 
 /** 給小工具和 Claude 的精簡內容，不含備註。名稱太長時多給幾個短的（short），讓小工具挑放得下的 */
-export const brief = ({ event: e, start, end, title }: Occurrence) => {
-  const short = shorts(title)
+export const brief = ({ event: e, start, end, title }: Occurrence, names: Record<string, string[]> = {}) => {
+  const short = shorts(title, names[title])
   return { title, start, end, time: e.start_time, until: e.end_time, kind: e.category, ...(short.length ? { short } : {}) }
 }
 
@@ -119,13 +119,14 @@ export const ems = (text: string) => [...text].reduce((sum, c) => sum + wide(c),
 const ROOMS = [12, 9, 6, 4, 3] // 小工具一格一行放得下三到四個中文字，跨日或有空位時更多
 const known = new Map<string, string[]>() // 重複的行程名稱一樣，不用每次重算
 
-/** 長名稱的幾個短版，由長到短。本來就短的是空的 */
-export function shorts(title: string): string[] {
-  let list = known.get(title)
+/** 長名稱的幾個短版，由長到短。本來就短的是空的。names 是 AI 取的 */
+export function shorts(title: string, names: string[] = []): string[] {
+  const key = [title, ...names].join('\n')
+  let list = known.get(key)
   if (!list) {
-    list = [...new Set(ROOMS.map((room) => shorten(title, (s) => ems(s) <= room)))].filter((s) => s !== title)
+    list = [...new Set(ROOMS.map((room) => shorten(title, (s) => ems(s) <= room, names)))].filter((s) => s !== title)
     if (known.size > 1000) known.clear()
-    known.set(title, list)
+    known.set(key, list)
   }
   return list
 }

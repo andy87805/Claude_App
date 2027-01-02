@@ -64,7 +64,7 @@ afterAll(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks()
 beforeEach(async () => {
   sent.length = 0
   answer = 201
-  await db.exec(`truncate private.setup, private.account, private.tokens, private.events, private.push, private.devices, private.reminded, private.prefs; insert into private.setup (code_hash) values (private.hash('開通碼'))`)
+  await db.exec(`truncate private.setup, private.account, private.tokens, private.events, private.names, private.push, private.devices, private.reminded, private.prefs; insert into private.setup (code_hash) values (private.hash('開通碼'))`)
   token = (await call(db, 'set_up', { code: '開通碼', password: '測試用的密碼123' })).token
   await call(db, 'push_key', { token, ...newPushKeys() })
   secret = (await db.query<{ secret: string }>('select secret from private.push')).rows[0].secret

@@ -6,6 +6,7 @@ import { noteLinks } from '@/lib/links'
 import { categoryOf, DEFAULT, readPrefs, type Category } from '@/lib/prefs'
 import { lengthLabel } from '@/lib/events'
 import { parseSpeech } from '@/lib/speech'
+import { plist, workflow } from '../../scripts/shortcut.mjs'
 
 const draft = (o: Partial<Draft> = {}): Draft => ({
   title: '測試', start_date: '2027-01-04', end_date: '2027-01-04', start_time: null, end_time: null,
@@ -146,4 +147,11 @@ describe('多久', () => {
     [on('15:00', '15:25'), '25 分'], [on('15:00', '16:30'), '1.5 小時'], [on('15:00', '16:25'), '1 小時 25 分'], [on('23:00', '01:00', '2027-01-05'), '2 小時'],
     [on('09:30', '10:30', '2027-01-07'), '3 天 1 小時'], [on('15:00', null), ''], [on('15:00', '15:00'), ''], [on(null, null), '1 天'], [on(null, null, '2027-01-06'), '3 天'],
   ])('%s', (got, want) => expect(got).toBe(want))
+})
+
+test('捷徑樣板會交給別人簽署，裡面只能是空白的；網址問的是第一個動作', () => {
+  expect(plist.match(/https?:\/\/[^"<]+/g)).toEqual(['http://www.apple.com/DTDs/PropertyList-1.0.dtd'])
+  expect(plist).not.toMatch(/[0-9a-f]{32}/)
+  const [ask] = workflow.WFWorkflowImportQuestions
+  expect(workflow.WFWorkflowActions[ask.ActionIndex].WFWorkflowActionParameters).toMatchObject({ [ask.ParameterKey]: '' })
 })

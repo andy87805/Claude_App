@@ -14,10 +14,11 @@ import { Arrow, Calendar } from '@/components/When'
 import { Toast } from '@/components/Toast'
 import { useDrag } from '@/components/useDrag'
 import { added, applyChange, single, undo, type Change } from '@/lib/changes'
-import { api, ApiError, explain, holidays as latestHolidays, push, savedEvents, savedPhoto, savedPrefs, waiting } from '@/lib/client'
+import { api, ApiError, explain, holidays as latestHolidays, push, savedEvents, savedNames, savedPhoto, savedPrefs, waiting } from '@/lib/client'
 import { addDays, addMonths, dayOfMonth, diffDays, gridWeeks, nowInTaipei, WEEKDAYS, weekday, weekStart, type Moment } from '@/lib/dates'
 import { clashes, ems, expand, linesNeeded, moveSeries, moveTo, nextUp, occurrenceOn, type CalEvent, type Occurrence } from '@/lib/events'
 import { HOLIDAYS } from '@/lib/holidays'
+import type { Names } from '@/lib/naming'
 import { DEFAULT, type Prefs } from '@/lib/prefs'
 
 const GEAR = 'M10.1 5.2L10.4 2.7L13.6 2.7L13.9 5.2L15.5 5.8L17.4 4.3L19.7 6.6L18.2 8.5L18.8 10.1L21.3 10.4L21.3 13.6L18.8 13.9L18.2 15.5L19.7 17.4L17.4 19.7L15.5 18.2L13.9 18.8L13.6 21.3L10.4 21.3L10.1 18.8L8.5 18.2L6.6 19.7L4.3 17.4L5.8 15.5L5.2 13.9L2.7 13.6L2.7 10.4L5.2 10.1L5.8 8.5L4.3 6.6L6.6 4.3L8.5 5.8Z'
@@ -46,16 +47,22 @@ export default function Page() {
   const [query, setQuery] = useState('')
   const [toast, setToast] = useState<(Saved & { back?: Change[] }) | null>(null)
   const [prefs, setPrefs] = useState<Prefs>(DEFAULT)
+  const [names, setNames] = useState<Names>({}) // AI 取的短名稱
+  const again = useRef<ReturnType<typeof setTimeout>>(undefined)
   const [photo, setPhoto] = useState<string | null>(null)
   const [only, setOnly] = useState<string | null>(null) // 只看哪一類
   const [pending, setPending] = useState(0) // 還沒上傳的變更
   const [visit, setVisit] = useState(0) // 每次回到今天就加一，讓畫面重新捲到今天
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async function read(_?: unknown, left = 3) {
     try {
       const got = await api.events()
       if (got.events) setEvents(got.events)
       if (got.prefs) setPrefs(got.prefs)
+      if (got.names) setNames(got.names)
+      // 有名稱正在縮短，過幾秒再拿一次；連續三次還沒好就等下次打開
+      clearTimeout(again.current)
+      if (got.naming && left > 0) again.current = setTimeout(read, 5000, undefined, left - 1)
       if (got.lost.length) setToast({ text: `有 ${got.lost.length} 個離線時的變更沒有成功，那個行程可能已經刪掉了。` })
       setOffline(false)
       setGate('in')
@@ -81,6 +88,7 @@ export default function Page() {
     const wake = () => { if (document.visibilityState === 'visible') { tick(); refresh() } }
     tick()
     setPrefs(savedPrefs())
+    setNames(savedNames())
     savedPhoto().then(setPhoto).catch(() => {})
     const saved = savedEvents()
     if (saved.length) { setEvents(saved); setGate('in') }
@@ -100,7 +108,7 @@ export default function Page() {
     if ('serviceWorker' in navigator && process.env.NODE_ENV === 'production') {
       navigator.serviceWorker.register('/sw.js').then(() => navigator.serviceWorker.ready).then((r) => r.active?.postMessage('save')).catch(() => {})
     }
-    return () => { clearInterval(timer); navigator.serviceWorker?.removeEventListener('message', fromPush); document.removeEventListener('visibilitychange', wake); removeEventListener('online', refresh) }
+    return () => { clearInterval(timer); clearTimeout(again.current); navigator.serviceWorker?.removeEventListener('message', fromPush); document.removeEventListener('visibilitychange', wake); removeEventListener('online', refresh) }
   }, [refresh])
 
   useEffect(() => { if (gate === 'in') push.renew().catch(() => {}) }, [gate])
@@ -227,7 +235,7 @@ export default function Page() {
         onTouchStart={(e) => { touch.current = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null }}
         onTouchEnd={(e) => swipe(e.changedTouches[0].clientX, e.changedTouches[0].clientY)}>
         {view === 'month'
-          ? <MonthView events={shown} holidays={holidays} cursor={cursor} now={now} onDay={(day) => open({ kind: 'day', day })} />
+          ? <MonthView events={shown} names={names} holidays={holidays} cursor={cursor} now={now} onDay={(day) => open({ kind: 'day', day })} />
           : <WeekView events={shown} holidays={holidays} cursor={cursor} now={now} onPick={(o) => edit(o)} onAdd={(d) => add(d)} />}
       </main>
 

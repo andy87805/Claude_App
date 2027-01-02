@@ -20,7 +20,7 @@ const sunday = add(today, -new Date(`${today}T00:00Z`).getUTCDay())
 const say = (d: string) => `${Number(d.slice(5, 7))}月${Number(d.slice(8))}日`
 
 const backend = await startBackend(3106, CODE)
-const site = spawn('node_modules/.bin/next', ['start', '-p', '3105'], { env: { ...process.env, SUPABASE_URL: 'http://127.0.0.1:3106', SUPABASE_PUBLISHABLE_KEY: 'x' }, stdio: ['ignore', 'pipe', 'inherit'] })
+const site = spawn('node_modules/.bin/next', ['start', '-p', '3105'], { env: { ...process.env, SUPABASE_URL: 'http://127.0.0.1:3106', SUPABASE_PUBLISHABLE_KEY: 'x', CLOUDFLARE_ACCOUNT_ID: 'x', CLOUDFLARE_API_TOKEN: 'x', NODE_OPTIONS: `--import ${new URL('ai.mjs', import.meta.url).href}` }, stdio: ['ignore', 'pipe', 'inherit'] })
 for (let i = 0; ; i++) {
   if (await fetch(SITE).then((r) => r.ok, () => false)) break
   assert(i < 100, '網站沒有啟動')
@@ -360,6 +360,7 @@ try {
   })
 
   let key = ''
+  let siriUrl = ''
   let code = ''
   let claude = ''
   let connector = ''
@@ -372,10 +373,17 @@ try {
     await button('複製小工具程式碼').click()
     code = await page.evaluate(() => navigator.clipboard.readText())
     assert(!code.includes('__SITE__') && !code.includes('__KEY__') && !code.includes('__OPEN__'))
-    await button('產生 Siri 金鑰').click()
-    await button('複製金鑰').click()
-    key = await page.evaluate(() => navigator.clipboard.readText())
+    await button('準備捷徑').click()
+    const [shortcut] = await Promise.all([page.waitForEvent('download'), button('複製網址並加入捷徑').click()])
+    assert.equal(shortcut.suggestedFilename(), '加行程.shortcut')
+    assert.equal(readFileSync(await shortcut.path()).subarray(0, 4).toString(), 'AEA1') // 簽署過的 iPhone 才收
+    siriUrl = await page.evaluate(() => navigator.clipboard.readText())
+    assert(siriUrl.startsWith(`${SITE}/api/siri?key=`))
+    key = siriUrl.split('key=')[1]
     assert.match(key, /^[0-9a-f]{64}$/)
+    await page.getByText('沒有反應，或沒有問網址').click()
+    await page.getByRole('heading', { name: '用 Siri 新增' }).scrollIntoViewIfNeeded()
+    await shot('設定-Siri')
     await button('產生連接金鑰').click()
     await button('複製連接金鑰').click()
     claude = await page.evaluate(() => navigator.clipboard.readText())
@@ -456,6 +464,8 @@ try {
     assert.match(await siri('後天下午兩點到四點技術分享'), /^已新增：後天\d+月\d+日週.，下午2點到下午4點，技術分享。分類是工作。$/)
     assert.match(await siri('後天下午五點帶狗狗洗澡'), /帶狗狗洗澡。新建了「寵物」分類。$/)
     assert.match(await siri('後天下午六點遛狗'), /遛狗。分類是寵物。$/)
+    const ready = await fetch(siriUrl, { method: 'POST', body: JSON.stringify({ text: '後天下午七點剪指甲' }) }).then((r) => r.text()) // 做好的捷徑只送聽到的話
+    assert.match(ready, /^已新增：.*剪指甲/)
     assert.match(await siri('開會', '亂猜的'), /金鑰失效/)
     assert.match(await siri('明天下午三點'), /沒有行程名稱/)
     await page.reload()
@@ -795,6 +805,16 @@ try {
     await button('月').click()
     if (await button('回到今天').isEnabled()) await button('回到今天').click()
   })
+  await test('固定規則縮不好的名稱，改用 AI 取的；亂編的不用', async () => {
+    const title = '期末報告小組討論與分工會議'
+    await create(title, add(sunday, 15), { from: '09:00' })
+    await page.locator('.bar span').getByText(/^(小組)?分工會議$/).first().waitFor({ timeout: 20_000 }) // 畫面會自己更新，不用重新整理
+    assert.equal(await page.locator('.bar span').getByText('亂編').count(), 0)
+    const then = new Date(Date.parse(`${add(sunday, 15)}T02:30:00Z`))
+    const { texts } = await draw('中-AI名稱', { family: 'medium', size: [342, 162], now: then })
+    assert(texts.includes('分工會議'), `小工具沒有用 AI 取的名稱：${texts}`)
+    assert(!texts.some((t) => t.includes('亂編')))
+  })
   await test('行程很多的週，打開就看到今天；今天還沒開始的排前面', async () => {
     await page.evaluate(() => navigator.serviceWorker.getRegistrations().then((all) => Promise.all(all.map((r) => r.unregister()))))
     for (let i = 0; i < 4; i++) await create(`每日${'甲乙丙丁'[i]}`, sunday, { from: `00:0${i}`, to: `00:0${i}`, repeat: '每天' })
@@ -861,6 +881,12 @@ try {
   await test('深色模式和小螢幕', async () => {
     await page.emulateMedia({ colorScheme: 'dark' })
     await shot('月-深色')
+    await button('設定').click()
+    await page.getByRole('heading', { name: '分類', exact: true }).click()
+    const color = await page.locator('.swatch').first().evaluate((el) => getComputedStyle(el).backgroundColor)
+    assert.equal(color, 'rgb(255, 138, 125)') // 分類的圓點用鮮明色，不是色塊的暗底
+    await shot('分類-深色')
+    await button('完成').click()
     await page.setViewportSize({ width: 375, height: 667 })
     await shot('月-小螢幕')
     await button('週').click()

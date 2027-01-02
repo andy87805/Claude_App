@@ -25,16 +25,20 @@ const clock = `${two(now.getHours())}:${two(now.getMinutes())}`
 
 // ---- 顏色（淺色、深色）----
 const color = (light, dark, alpha = 1) => Color.dynamic(new Color(light, alpha), new Color(dark, alpha))
-const PAPER = color("#ffffff", "#1c1c1e")
+const PAPER = color("#ffffff", "#000000")
+const TILE = color("#f2f2ee", "#1c1c1e")
 const INK = color("#111111", "#f5f5f5")
-const GRAY = color("#8a8a8a", "#98989f")
+const GRAY = color("#6a6a6c", "#98989f")
 const FAINT = color("#c2c2c2", "#5a5a5e")
 const RED = color("#c8321f", "#ff7a68")
-// 分類的顏色照網頁的設定，讀不到才用這些
-let FILL = { work: ["#f8d3ce", "#5a302d"], life: ["#d3dffb", "#2c3a5e"], sport: ["#c9ecce", "#264a2e"], other: ["#f9e0ae", "#55431f"] }
+// 分類的顏色照網頁的設定，讀不到才用這些。色塊、直條和字都從同一個顏色調出來，跟網頁一樣
+let MARK = { work: ["#c8453a", "#ff8a7d"], life: ["#2f62c8", "#8fb2ff"], sport: ["#23803f", "#7fd99a"], other: ["#a96a00", "#f0be62"] }
 let HOLIDAYS = {}
-const fill = (kind, past) => color(...(FILL[kind] || FILL.other || Object.values(FILL).pop()), past ? 0.5 : 1)
-const ink = (past) => color("#1b1b1b", "#f5f5f5", past ? 0.5 : 1)
+const mix = (a, b, share) => "#" + [1, 3, 5].map((i) => hex2(parseInt(a.slice(i, i + 2), 16) * share + parseInt(b.slice(i, i + 2), 16) * (1 - share))).join("")
+const hex2 = (n) => Math.round(n).toString(16).padStart(2, "0")
+const mark = (kind) => MARK[kind] || MARK.other || Object.values(MARK).pop()
+const fill = (kind, past) => color(mix(mark(kind)[0], "#ffffff", past ? 0.1 : 0.16), mix(mark(kind)[1], "#000000", past ? 0.1 : 0.25))
+const ink = (kind, past) => (past ? GRAY : color(mix(mark(kind)[0], "#111111", 0.5), mix(mark(kind)[1], "#f5f5f5", 0.5)))
 
 // ---- 資料 ----
 async function load() {
@@ -115,7 +119,7 @@ function fit(title, width, size) {
 const named = (e, width, size) => [e.title, ...(e.short || [])].find((s) => fit(s, width, size) === s) || fit(e.title, width, size)
 
 /** 讓一格剛好放得下四個中文字的字級 */
-const fourWords = (cw) => Math.min(10.5, (cw - 5) / 4)
+const fourWords = (cw) => Math.min(10.5, (cw - 7.5) / 4)
 
 function label(stack, text, size, tint, weight = "regular") {
   const t = stack.addText(text)
@@ -138,6 +142,14 @@ function centered(parent, width, height, text, size, tint, weight) {
   label(s, text, size, tint, weight)
   s.addSpacer()
   return s
+}
+
+/** 色塊左邊的直條 */
+function strip(parent, e, width, height) {
+  const s = box(parent, width, height)
+  s.backgroundColor = color(...mark(e.kind), isPast(e) ? 0.45 : 1)
+  s.cornerRadius = width / 2
+  s.addSpacer()
 }
 
 /** 日期數字。今天是實心圓，放不下的寫「+2」 */
@@ -175,9 +187,11 @@ function barRow(parent, row, cw, height, size) {
     slot.addSpacer()
     const bar = box(slot, wide - 1.5, height)
     bar.backgroundColor = fill(e.kind, isPast(e))
-    bar.cornerRadius = 3
-    bar.addSpacer(2.5)
-    label(bar, named(e, wide - 5, size), size, ink(isPast(e)))
+    bar.cornerRadius = 4
+    bar.addSpacer(1.5)
+    strip(bar, e, 2, height - 6)
+    bar.addSpacer(2)
+    label(bar, named(e, wide - 7.5, size), size, ink(e.kind, isPast(e)))
     bar.addSpacer()
     slot.addSpacer()
   }
@@ -203,23 +217,27 @@ function weekdays(parent, cw, height) {
 }
 
 function drawMonth(w, events, size, stale) {
-  const pad = 9
+  const pad = 8
   const cw = (size.width - pad * 2) / 7
   w.setPadding(pad + 1, pad, pad - 2, pad)
   const month = today.slice(0, 7)
-  const head = box(w, size.width - pad * 2, 18)
-  head.addSpacer(5)
-  label(head, `${now.getFullYear()}年${now.getMonth() + 1}月`, 13.5, INK, "bold")
+  const head = box(w, size.width - pad * 2, 20)
+  head.backgroundColor = TILE
+  head.cornerRadius = 10
   head.addSpacer()
-  if (stale) label(head, `離線，${stale} 的資料`, 9.5, GRAY)
-  head.addSpacer(5)
+  label(head, `${now.getFullYear()}年${now.getMonth() + 1}月`, 13.5, INK, "bold")
+  if (stale) {
+    head.addSpacer(6)
+    label(head, `離線，${stale} 的資料`, 9.5, GRAY)
+  }
+  head.addSpacer()
   weekdays(w, cw, 13)
 
   const first = `${month}-01`
   const weeks = []
   const next = new Date(Date.UTC(now.getFullYear(), now.getMonth() + 1, 1)).toISOString().slice(0, 10)
   for (let s = weekOf(first); s < next; s = add(s, 7)) weeks.push(s)
-  const rowH = Math.floor((size.height - pad * 2 - 1 - 31) / weeks.length)
+  const rowH = Math.floor((size.height - pad * 2 - 1 - 33) / weeks.length)
   const numH = 15.5
   const lanes = Math.max(1, Math.floor((rowH - numH) / 15.5))
   const barH = Math.min(17, (rowH - numH - 2) / lanes - 1.5)
@@ -235,7 +253,7 @@ function drawMonth(w, events, size, stale) {
 }
 
 function drawWeek(w, events, size) {
-  const pad = 9
+  const pad = 8
   const cw = (size.width - pad * 2) / 7
   w.setPadding(pad, pad, pad - 2, pad)
   weekdays(w, cw, 13)
@@ -280,13 +298,16 @@ function drawWeekRows(w, events, size) {
       for (const e of list.slice(k, Math.min(k + perLine, shown))) {
         const slot = box(line, bw, 20)
         const bar = box(slot, bw - 2, 19)
-        bar.backgroundColor = fill(e.kind, isPast(e))
-        bar.cornerRadius = 4
-        bar.addSpacer(6)
-        const time = e.time && e.start === day ? e.time : "全天"
-        label(bar, time, 10, color("#6a6a6a", "#b5b5ba", isPast(e) ? 0.6 : 1))
-        bar.addSpacer(6)
-        label(bar, named(e, bw - 50, 11.5), 11.5, ink(isPast(e)))
+        const past = isPast(e)
+        bar.backgroundColor = TILE
+        bar.cornerRadius = 6
+        bar.addSpacer(7)
+        const time = box(bar, 31, 19)
+        label(time, e.time && e.start === day ? e.time : "全天", 10.5, past ? GRAY : INK, "bold")
+        time.addSpacer()
+        strip(bar, e, 3, 12)
+        bar.addSpacer(5)
+        label(bar, named(e, bw - 54, 11.5), 11.5, past ? GRAY : INK, past ? "regular" : "bold")
         bar.addSpacer()
         slot.addSpacer()
       }
@@ -310,14 +331,13 @@ function drawNext(w, events, size) {
     const bar = w.addStack()
     bar.size = new Size(wide, 34)
     bar.centerAlignContent()
-    bar.backgroundColor = fill(e.kind, false)
-    bar.cornerRadius = 6
+    strip(bar, e, 4, 28)
     bar.addSpacer(7)
     const text = bar.addStack()
     text.layoutVertically()
-    label(text, named(e, wide - 14, 12.5), 12.5, ink(false), "medium")
+    label(text, named(e, wide - 14, 12.5), 12.5, INK, "bold")
     const day = e.start <= today ? "今天" : e.start === add(today, 1) ? "明天" : `${Number(e.start.slice(5, 7))}/${Number(e.start.slice(8))} 週${NAMES[weekday(e.start)]}`
-    label(text, `${day} ${e.time || "全天"}`, 10, color("#6a6a6a", "#b5b5ba"))
+    label(text, `${day} ${e.time || "全天"}`, 10, GRAY)
     bar.addSpacer()
     w.addSpacer(3)
   }
@@ -335,7 +355,7 @@ w.refreshAfterDate = new Date(Math.min(now.getTime() + 20 * 60000, midnight.getT
 const { events, stale, problem, holidays, kinds, monday } = await load()
 if (monday) FIRST = 1
 if (holidays) HOLIDAYS = holidays
-if (kinds) FILL = Object.fromEntries(Object.entries(kinds).map(([id, k]) => [id, k.fill]))
+if (kinds) MARK = Object.fromEntries(Object.entries(kinds).map(([id, k]) => [id, k.mark]))
 const size = widgetSize()
 if (problem) {
   w.setPadding(16, 16, 16, 16)

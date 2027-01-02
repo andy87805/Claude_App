@@ -10,7 +10,7 @@
 | Claude 連接器 | 給 Claude App 的桌面小工具讀行程；把海報或課表丟給 Claude，它可以加進行事曆（只能新增，不能改或刪） | `src/app/api/mcp` |
 | 行事曆訂閱 | 用專屬網址在 iPhone 內建行事曆看，只能看 | `src/app/api/calendar` |
 | 桌面小工具（Claude App） | 大＝一個月、中＝一個禮拜、小＝接下來的行程，不用裝別的 App | `claude-widget/` |
-| Siri | 「嘿 Siri，加行程」→「下週一下午三點看牙醫」 | `src/lib/speech.ts`、`src/app/api/siri` |
+| Siri | 「嘿 Siri，加行程」→「下週一下午三點看牙醫」 | `src/lib/speech.ts`、`src/app/api/siri`；捷徑檔用 `scripts/shortcut.mjs` 產生 |
 | 資料庫 | Supabase，所有讀寫都經過檢查憑證的函式 | `supabase/migrations` |
 
 手機上的安裝步驟在 App 右上角的齒輪裡。為什麼這樣做，見 [docs/設計.md](docs/設計.md)。

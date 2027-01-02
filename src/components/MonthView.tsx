@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { addDays, dayOfMonth, gridWeeks, WEEKDAYS, weekday, weekOrder, type Moment } from '@/lib/dates'
 import { expand, holidayOccs, isHoliday, isPast, layoutWeek, linesNeeded, type CalEvent, type Occurrence } from '@/lib/events'
 import { brief } from '@/lib/brief'
+import type { Names } from '@/lib/naming'
 import { usePaint, usePrefs } from './prefs'
 
 const TOP = 30 // 日期數字的高度
@@ -15,8 +16,8 @@ const MIN = TOP + ONE + MORE + 3 // 一週最少這麼高，放不下整個月�
 /** 有寫時間、當天結束的，有空位就把時間寫出來 */
 const timed = (o: Occurrence) => !!o.event.start_time && o.start === o.end
 
-type Props = { events: CalEvent[]; holidays: Record<string, string>; cursor: string; now: Moment; onDay: (day: string) => void }
-export function MonthView({ events, holidays, cursor, now, onDay }: Props) {
+type Props = { events: CalEvent[]; names: Names; holidays: Record<string, string>; cursor: string; now: Moment; onDay: (day: string) => void }
+export function MonthView({ events, names, holidays, cursor, now, onDay }: Props) {
   const box = useRef<HTMLDivElement>(null)
   const [{ width, height }, setSize] = useState({ width: 0, height: 0 })
   useLayoutEffect(() => {
@@ -36,7 +37,7 @@ export function MonthView({ events, holidays, cursor, now, onDay }: Props) {
   const room = Math.max(MIN, height / weeks.length) - TOP
   const lines = (o: Occurrence, span: number, name: string) => linesNeeded(name, (span / 7) * width - 7.5, 12)
   /** 月曆上的名稱最多兩行，太長就縮短；完整的在週檢視和點開以後 */
-  const short = (o: Occurrence, span: number, most = 2) => brief(o.title, (name) => lines(o, span, name) <= most)
+  const short = (o: Occurrence, span: number, most = 2) => brief(o.title, (name) => lines(o, span, name) <= most, names[o.title])
   /** 有空位就先把名稱寫完，再寫時間 */
   const sizes = (o: Occurrence, span: number) => {
     const all = Array.from({ length: isHoliday(o) ? 1 : lines(o, span, short(o, span)) }, (_, i) => (i + 1) * LINE + EDGE)

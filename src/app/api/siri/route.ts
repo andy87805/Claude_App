@@ -1,4 +1,6 @@
+import { after } from 'next/server'
 import { nowInTaipei } from '@/lib/dates'
+import { giveNames, unnamed } from '@/lib/naming'
 import { categoryOf, MOST_CATEGORIES, readPrefs, type Category } from '@/lib/prefs'
 import { body, rpc } from '@/lib/server'
 import { describeEvent, hear } from '@/lib/speech'
@@ -9,7 +11,7 @@ export async function POST(req: Request): Promise<Response> {
   const { key, text } = await body(req)
   if (typeof text !== 'string' || !text.trim()) return say('沒有聽到內容，沒有新增。')
   const now = nowInTaipei()
-  const token = String(key ?? '').trim()
+  const token = String(key ?? new URL(req.url).searchParams.get('key') ?? '').trim() // 做好的捷徑把金鑰放在網址，自己組的放在內容
   const got = await rpc('get_prefs', { token })
   if (got.status === 401) return say('金鑰失效了，沒有新增。請到行程網頁的設定重新產生 Siri 金鑰。')
   const prefs = readPrefs(got.data)
@@ -28,5 +30,7 @@ export async function POST(req: Request): Promise<Response> {
   const { status } = await rpc('save_event', { token, event, event_id: null })
   if (status === 401) return say('金鑰失效了，沒有新增。請到行程網頁的設定重新產生 Siri 金鑰。')
   if (status !== 200) return say('現在連不上資料庫，沒有新增，請稍後再試。')
+  const todo = unnamed([event.title], {})
+  if (todo.length) after(() => giveNames(token, todo))
   return say(`已新增：${describeEvent(event, now.date)}。${built ? `新建了「${built.name}」分類` : `分類是${categoryOf(categories, event.category).name}`}。`)
 }

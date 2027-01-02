@@ -90,7 +90,8 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .bar.tone::before { content: ""; position: absolute; left: 1.5px; top: 3px; bottom: 3px; width: 2px; border-radius: 1px; background: var(--mark); }
 .bar small { display: block; font-size: 10.5px; line-height: 13px; font-variant-numeric: tabular-nums; opacity: .8; }
 .bar .tall { display: -webkit-box !important; -webkit-box-orient: vertical; overflow: hidden; white-space: normal; overflow-wrap: anywhere; }
-.chip, .swatch, .only, .again i { background: var(--fill); }
+.chip, .only { background: var(--fill); }
+.swatch, .again i { background: var(--mark); }
 .bar.past { background: color-mix(in srgb, var(--mark) 10%, var(--paper)); color: var(--gray); }
 .past::before, .past .name::before { opacity: .45; }
 .bar.holiday { text-align: center; padding: 2px 0; color: var(--red); font-size: 11.5px; }
@@ -313,7 +314,8 @@ button.hint { min-height: 44px; margin-top: 10px; padding: 0 22px; border-radius
 details[open] > summary { margin-bottom: 4px; }
 .guide details { margin-bottom: 20px; }
 .found h3 { font-size: 13px; font-weight: 400; color: var(--gray); padding-top: 6px; }
-.guide ol { padding-left: 1.4em; display: grid; gap: 12px; }
+.guide ol, .help ul { padding-left: 1.4em; display: grid; gap: 12px; }
+.guide .help { margin: 24px 0 0; }
 .guide a { color: var(--link); }
 .guide small, .note { display: block; font-size: 14px; color: var(--gray); margin-top: 6px; }
 .guide form { display: grid; gap: 10px; margin-bottom: 12px; }

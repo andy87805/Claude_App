@@ -25,6 +25,9 @@ function Copy({ text, children }: { text: string; children: React.ReactNode }) {
   )
 }
 
+/** 簽署好的捷徑，用 scripts/shortcut.mjs 產生。檔名就是捷徑的名字 */
+const SHORTCUT = `/${encodeURIComponent('加行程')}.shortcut`
+
 /** 產生一把新金鑰。已經有的話先說明舊的會失效 */
 function NewKey({ kind, used, label, onKey }: { kind: KeyKind; used: boolean; label: string; onKey: (key: string) => void }) {
   const [sure, setSure] = useState(false)
@@ -83,6 +86,11 @@ export function Settings({ events, prefs, photo, onPrefs, onPhoto, onRestore, on
     } catch (err) { setMessage(explain(err)) }
   }
 
+  /** 先複製再開檔案，捷徑 App 問網址時直接貼上 */
+  const addShortcut = async () => {
+    await navigator.clipboard.writeText(siri).catch(() => window.prompt('請長按全選後拷貝', siri))
+    location.href = SHORTCUT
+  }
   const backUp = () => {
     const now = new Date()
     const day = new Date(now.getTime() + 8 * 3_600_000).toISOString().slice(0, 10)
@@ -147,20 +155,24 @@ export function Settings({ events, prefs, photo, onPrefs, onPhoto, onRestore, on
       </Guide>
 
       <Guide title="用 Siri 新增" done={have.includes('siri')}>
+        <p>捷徑已經做好，加進 iPhone 就能用。</p>
         <ol>
-          <li>{siri ? <span>金鑰已產生，第 4 步會用到。離開這個畫面就看不到了。</span> : <NewKey kind="siri" used={have.includes('siri')} label="產生 Siri 金鑰" onKey={(k) => { setSiri(k); fresh() }} />}</li>
-          <li>打開「捷徑」App，按「＋」，名稱改成「加行程」。</li>
-          <li>加入動作「聽寫文字」，語言選「中文（台灣）」。</li>
-          <li>
-            加入動作「取得 URL 內容」，貼上網址後展開：方法選 POST，要求本文選 JSON，新增兩個「文字」欄位：
-            <span className="pair"><code>key</code>填金鑰{siri && <Copy text={siri}>複製金鑰</Copy>}</span>
-            <span className="pair"><code>text</code>選變數「聽寫的文字」</span>
-            <Copy text={`${site}/api/siri`}>複製網址</Copy>
-          </li>
-          <li>加入動作「朗讀文字」，內容選「URL 的內容」。</li>
-          <li>說「嘿 Siri，加行程」，等它開始聽，再說「下週一下午三點看牙醫」。</li>
+          <li>{siri
+            ? <button type="button" className="main" onClick={addShortcut}>複製網址並加入捷徑</button>
+            : <NewKey kind="siri" used={have.includes('siri')} label="準備捷徑" onKey={(k) => { setSiri(`${site}/api/siri?key=${k}`); fresh() }} />}</li>
+          <li>捷徑 App 打開後，按「設定捷徑」，在空格貼上，再按「加入捷徑」。如果先看到「下載」，按下載，再點下載好的檔案。</li>
+          <li>說「嘿 Siri，加行程」，等它開始聽，再說「下週一下午三點看牙醫」。第一次會問能不能使用聽寫和連線，選允許。</li>
         </ol>
-        <p className="note">日期、時間、名稱和分類會自動分好。沒有適合的分類就建一個，也可以自己說「放到寵物分類」。</p>
+        <p className="note">日期、時間、名稱和分類會自動分好。沒有適合的分類就建一個，也可以自己說「放到寵物分類」。網址等於鑰匙，只能用來新增行程，不要傳給別人。</p>
+        {siri && (
+          <details className="help">
+            <summary>沒有反應，或沒有問網址</summary>
+            <ul>
+              <li>捷徑 App 沒有打開：把檔案網址貼到 Safari。<Copy text={`${site}${SHORTCUT}`}>複製檔案網址</Copy></li>
+              <li>沒有問網址：在捷徑 App 按「加行程」右上角的「⋯」，貼到最上面的 URL。<Copy text={siri}>複製我的網址</Copy></li>
+            </ul>
+          </details>
+        )}
       </Guide>
 
       <Guide title="在 iPhone 內建行事曆看" done={have.includes('feed')}>

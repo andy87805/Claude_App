@@ -1,4 +1,4 @@
-/** 長名稱的縮短步驟，照順序做，放得下就停。只用固定規則，不用 AI */
+/** 長名稱的縮短步驟，照順序做，放得下就停 */
 const STEPS: ((text: string) => string)[] = [
   (s) => s.replace(/[（(［[【].*?[）)］\]】]/g, ''), // 括號裡的補充
   (s) => s.split(/[，。；;！!？?\n]|,\s|\s[-–—|/]\s/)[0], // 後半句
@@ -20,14 +20,23 @@ const fill = (parts: string[], fits: (text: string) => boolean) => {
   return out.trim()
 }
 
-/** 把名稱縮到 fits 說放得下為止。原本就放得下的不動 */
-export function brief(text: string, fits: (text: string) => boolean): string {
+/** 照步驟縮短，不硬截，所以結果可能還是放不下 */
+export function trim(text: string, fits: (text: string) => boolean): string {
   let now = text
   for (const step of STEPS) {
     if (fits(now)) return now
     const next = step(now).trim()
     if ([...next].length >= 2) now = next
   }
+  return now
+}
+
+/** 把名稱縮到 fits 說放得下為止。原本就放得下的不動；names 是 AI 取的短名稱，由長到短，先用這個 */
+export function brief(text: string, fits: (text: string) => boolean, names: string[] = []): string {
+  if (fits(text)) return text
+  const named = names.find(fits)
+  if (named) return named
+  const now = trim(names.at(-1) ?? text, fits)
   if (fits(now)) return now
   // 還是太長：在詞的交界處停，不留下半個詞和結尾的虛字
   const whole = fill(words(now), fits).replace(/(?<=..)(?:[的和跟與及去到在給問改接拿買做]|\s(?:with|and|for|to|at|of|the|in|on))$/i, '').trim()

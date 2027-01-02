@@ -100,7 +100,7 @@
 .card header svg { width: 16px; }
 .card p { display: flex; align-items: center; gap: 10px; height: 38px; }
 .card p em { margin-left: auto; color: var(--gray); font-size: 14px; }
-.card p > i { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 13px; background: var(--fill); }
+.card p > i { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 13px; background: var(--mark); }
 .card p > .gray { background: var(--soft); }
 .card p svg { width: 15px; }
 .card footer { position: relative; display: flex; gap: 8px; margin-top: 8px; }
@@ -136,7 +136,7 @@
 .meter { width: 100%; height: 5px; margin-top: 10px; border-radius: 3px; background: color-mix(in srgb, var(--ink) 9%, transparent); overflow: hidden; }
 .meter i { display: block; height: 100%; border-radius: 3px; background: var(--pop); transition: width .6s var(--glide); }
 .stack { display: flex; margin-bottom: 10px; }
-.stack i { display: grid; place-items: center; width: 33px; height: 33px; margin: 0 -7px; border-radius: 18px; border: 3px solid var(--soft); background: var(--fill); font-style: normal; animation: pop .6s var(--spring); }
+.stack i { display: grid; place-items: center; width: 33px; height: 33px; margin: 0 -7px; border-radius: 18px; border: 3px solid var(--soft); background: var(--mark); font-style: normal; animation: pop .6s var(--spring); }
 .stack .plus-one { background: var(--raise); box-shadow: var(--lift); }
 
 .toasty { display: flex; align-items: center; gap: 10px; align-self: center; width: 100%; height: 54px; padding: 0 18px 0 10px; border-radius: 27px; background: var(--raise); box-shadow: var(--lift); overflow: hidden; white-space: nowrap; transition: width .6s var(--glide), padding .5s; }

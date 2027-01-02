@@ -1,9 +1,11 @@
 import { applyChange, type Change } from '@/lib/changes'
 import type { CalEvent } from '@/lib/events'
+import type { Names } from '@/lib/naming'
 import { readPrefs, type Prefs } from '@/lib/prefs'
 
 const SAVED = 'events'
 const PREFS = 'prefs'
+const NAMES = 'names'
 export type KeyKind = 'widget' | 'siri' | 'claude' | 'feed'
 
 export class ApiError extends Error {
@@ -68,15 +70,16 @@ async function flush(): Promise<Change[]> {
 }
 
 export const api = {
-  /** events 是 null 代表讀到一半又有新的變更，這次讀到的不算 */
-  async events(): Promise<{ events: CalEvent[] | null; prefs: Prefs | null; lost: Change[] }> {
+  /** events 是 null 代表讀到一半又有新的變更，這次讀到的不算。naming 是有名稱正在請 AI 縮短，過幾秒再讀一次就有 */
+  async events(): Promise<{ events: CalEvent[] | null; prefs: Prefs | null; names: Names | null; naming: boolean; lost: Change[] }> {
     const lost = await inTurn(flush)
     const at = version
-    const { data, prefs } = await ask<{ data: CalEvent[]; prefs?: unknown }>('GET', '/api/events')
-    if (at !== version) return { events: null, prefs: null, lost }
+    const { data, prefs, names = null, naming = false } = await ask<{ data: CalEvent[]; prefs?: unknown; names?: Names; naming?: boolean }>('GET', '/api/events')
+    if (names) store(NAMES, names)
+    if (at !== version) return { events: null, prefs: null, names, naming, lost }
     store(SAVED, data)
     if (prefs) store(PREFS, prefs)
-    return { events: data, prefs: prefs ? readPrefs(prefs) : null, lost }
+    return { events: data, prefs: prefs ? readPrefs(prefs) : null, names, naming, lost }
   },
   /** 回傳 false 代表沒有網路，先存在這台裝置 */
   change: (c: Change) => inTurn(async () => {
@@ -98,7 +101,7 @@ export const api = {
     await inTurn(flush) // 還沒上傳的先送完，送不完就先不登出
     await push.off().catch(() => {}) // 登出後不再收到這個帳號的提醒
     await send('DELETE', '/api/session')
-    for (const name of [SAVED, QUEUE]) localStorage.removeItem(name)
+    for (const name of [SAVED, QUEUE, NAMES]) localStorage.removeItem(name)
   },
   keys: () => send<{ kind: KeyKind; created_at: string; used_at: string | null }[]>('GET', '/api/keys'),
   newKey: (kind: KeyKind) => send<{ key: string }>('POST', '/api/keys', { kind }).then((r) => r.key),
@@ -152,6 +155,7 @@ export async function giveFile(file: File): Promise<void> {
 
 /** 上次存在手機裡的行程，加上還沒上傳的變更。離線或剛打開時先顯示 */
 export const savedEvents = (): CalEvent[] => waiting().reduce(applyChange, read<CalEvent[]>(SAVED, []))
+export const savedNames = (): Names => read(NAMES, {})
 export const savedPrefs = (): Prefs => readPrefs(read(PREFS, null))
 
 // ---- 背景照片：只存在這台裝置，不上傳 ----

@@ -1,8 +1,10 @@
+import { after } from 'next/server'
 import { createMcpHandler, McpServer } from '@modelcontextprotocol/server'
 import { z } from 'zod'
 import { addDays, diffDays, firstOn, gridWeeks, nowInTaipei } from '@/lib/dates'
 import { brief, clashes, expand, type CalEvent, type Draft } from '@/lib/events'
 import { allHolidays } from '@/lib/holidays'
+import { giveNames, unnamed, type Names } from '@/lib/naming'
 import { fallback, kinds, readPrefs, type Prefs } from '@/lib/prefs'
 import { json, rpc } from '@/lib/server'
 
@@ -10,7 +12,7 @@ const MOST = 500
 const say = (data: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(data) }] })
 const wrong = (text: string) => ({ isError: true, content: [{ type: 'text' as const, text }] })
 
-function connector(token: string, events: CalEvent[], prefs: Prefs): McpServer {
+function connector(token: string, events: CalEvent[], prefs: Prefs, names: Names): McpServer {
   const list = prefs.categories.map((c) => `${c.id} ${c.name}`).join('、')
   const server = new McpServer({ name: 'weekly-schedule', title: '每週行程', version: '1.1.0' }, { capabilities: { tools: { listChanged: false } } })
   server.registerTool('list_events', {
@@ -29,7 +31,7 @@ function connector(token: string, events: CalEvent[], prefs: Prefs): McpServer {
     if (diffDays(from, to) > 366) return wrong('一次最多查一年')
     const found = expand(events, from, to)
     const holidays = Object.fromEntries(Object.entries(await allHolidays()).filter(([d]) => d >= from && d <= to))
-    return say({ events: found.slice(0, MOST).map(brief), more: found.length > MOST, holidays, monday: prefs.monday, kinds: kinds(prefs) })
+    return say({ events: found.slice(0, MOST).map((o) => brief(o, names)), more: found.length > MOST, holidays, monday: prefs.monday, kinds: kinds(prefs) })
   })
 
   const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)
@@ -69,12 +71,14 @@ function connector(token: string, events: CalEvent[], prefs: Prefs): McpServer {
       }
       // Claude 重試或同一張圖傳兩次，不要變成兩筆
       if (now.some((e) => e.title === event.title && e.start_date === event.start_date && e.start_time === event.start_time && e.repeat === event.repeat)) { out.same.push(event.title); continue }
-      const overlaps = clashes(now, { ...event, remind: null }).slice(0, 3).map(brief)
+      const overlaps = clashes(now, { ...event, remind: null }).slice(0, 3).map((o) => brief(o, names))
       const { status, data } = await rpc<CalEvent>('save_event', { token, event, event_id: null }) // 沒送 remind，資料庫會用預設的提醒
       if (status !== 200 || !data) { out.failed.push({ title: event.title, reason: status === 400 ? '日期或時間不合理，例如結束早於開始' : '連不上資料庫，可以再試一次' }); continue }
       now.push(data)
       out.added.push({ title: data.title, start: data.start_date, end: data.end_date, time: data.start_time, until: data.end_time, kind: data.category, repeat: data.repeat, ...(overlaps.length && { overlaps }) })
     }
+    const todo = unnamed(now.slice(events.length).map((e) => e.title), names)
+    if (todo.length) after(() => giveNames(token, todo))
     return { ...say(out), ...(!out.added.length && !out.same.length && { isError: true }) }
   })
   return server
@@ -83,8 +87,8 @@ function connector(token: string, events: CalEvent[], prefs: Prefs): McpServer {
 /** 給 Claude 的連接器（MCP），可以看和新增，不能改或刪。每次請求都先用金鑰把行程讀出來，金鑰不對就連不上 */
 export async function POST(req: Request): Promise<Response> {
   const token = (req.headers.get('authorization') ?? req.headers.get('x-api-key') ?? '').replace(/^Bearer\s+/i, '').trim()
-  const [{ status, data }, prefs] = await Promise.all([rpc<CalEvent[]>('list_events', { token }), rpc('get_prefs', { token })])
+  const [{ status, data }, prefs, names] = await Promise.all([rpc<CalEvent[]>('list_events', { token }), rpc('get_prefs', { token }), rpc<Names>('get_names', { token })])
   if (status === 401) return Response.json({ error: 401 }, { status, headers: { 'www-authenticate': 'Bearer' } })
   if (status !== 200 || !data) return json({ error: status }, 502)
-  return createMcpHandler(() => connector(token, data, readPrefs(prefs.data))).fetch(req)
+  return createMcpHandler(() => connector(token, data, readPrefs(prefs.data), names.data ?? {})).fetch(req)
 }
