@@ -772,6 +772,15 @@ try {
     for (const title of ['討論新版首頁', '爸爸生日聚餐訂位', '產品規劃簡報']) await page.locator('.bar span').getByText(title, { exact: true }).first().waitFor()
     const bottom = await page.locator('.next span').evaluate((e) => [e.textContent, e.scrollHeight - e.clientHeight, e.scrollWidth - e.clientWidth])
     assert.deepEqual(bottom, ['準備下一季的產品規劃簡報和預算表', 0, 0])
+    const plain = await page.locator('.bar.tone').evaluateAll((all) => all.filter((e) => getComputedStyle(e, '::before').width !== '2px').map((e) => e.textContent))
+    assert.deepEqual(plain, [], '有行程前面沒有直條')
+    const then = new Date(Date.parse(`${add(sunday, 17)}T02:30:00Z`))
+    for (const [name, o] of [['大-長名稱', { family: 'large', size: [342, 358] }], ['中-長名稱', { family: 'medium', size: [342, 162] }]] as const) {
+      const { texts } = await draw(name, { ...o, size: [...o.size], now: then })
+      for (const t of ['討論新版', '宜蘭泡溫泉']) assert(texts.includes(t), `小工具（${name}）沒有「${t}」：${texts}`)
+    }
+    const rows = await draw('大-週-長名稱', { family: 'large', parameter: '週', size: [342, 358], now: then })
+    for (const t of [long[0], '帶爸媽去宜蘭泡溫泉順便逛夜市']) assert(rows.texts.includes(t), `一天一列的小工具應該寫完整的「${t}」`)
     await shot('月-長名稱')
     await page.emulateMedia({ colorScheme: 'dark' })
     await shot('月-長名稱-深色')

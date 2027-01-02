@@ -17,7 +17,7 @@ function connector(token: string, events: CalEvent[], prefs: Prefs): McpServer {
     title: '看行程',
     description:
       '列出使用者「每週行程」裡某段日期的行程，重複的行程每一次都會列出來。日期和時間都是台灣時間。' +
-      `time 是 null 代表全天；kind 是分類：${list}；more 是 true 代表這段日期還有更多，請縮短範圍再查。` +
+      `time 是 null 代表全天；short 是長名稱的幾個短版，只給月曆的小格子用，回答使用者時用 title；kind 是分類：${list}；more 是 true 代表這段日期還有更多，請縮短範圍再查。` +
       'holidays 是這段日期的國定假日；monday 是 true 代表使用者的一週從週一開始；kinds 是每個分類的名稱和 [淺色, 深色] 顏色。',
     inputSchema: z.object({
       from: z.iso.date().optional().describe('第一天，YYYY-MM-DD。沒給就從這個月的月曆第一格（週日）開始'),

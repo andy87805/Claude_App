@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { brief } from '@/lib/brief'
-import { ems } from '@/lib/events'
+import { ems, shorts } from '@/lib/events'
 
 const cut = (text: string, room = 8) => brief(text, (s) => ems(s) <= room)
 
@@ -21,6 +21,10 @@ test('只有一行時縮得更短', () => {
   expect(cut('部門週會改線上', 4)).toBe('部門週會')
   expect(cut('產品規劃簡報和預算表', 4)).toBe('產品規劃')
 })
+test('「回診」是一個詞，不會拆開；也不會只剩一個字', () => {
+  expect(cut('陪奶奶回診拿藥', 5)).toBe('陪奶奶回診')
+  expect([...cut('繳信用卡費', 3)].length).toBeGreaterThan(1)
+})
 test('英文照單字截，不會截在字的中間', () => {
   expect(cut('Dentist appointment with Dr. Chen', 12)).toBe('Dentist appointment')
 })
@@ -30,4 +34,14 @@ test('怎麼樣都不會變成空的，也一定放得下', () => {
     expect(short.trim()).not.toBe('')
     expect(ems(short)).toBeLessThanOrEqual(room)
   }
+})
+test('給小工具的幾種短名稱：由長到短，都比原本短，而且不重複', () => {
+  expect(shorts('剪髮')).toEqual([])
+  expect(shorts('看牙醫')).toEqual([])
+  const list = shorts('帶爸媽去宜蘭泡溫泉順便逛夜市')
+  expect(list[0]).toBe('帶爸媽去宜蘭泡溫泉')
+  expect(list).toContain('宜蘭泡溫泉')
+  expect(ems(list.at(-1)!)).toBeLessThanOrEqual(3)
+  expect(new Set(list).size).toBe(list.length)
+  for (let i = 1; i < list.length; i++) expect(ems(list[i])).toBeLessThan(ems(list[i - 1]))
 })

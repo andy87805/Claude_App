@@ -35,9 +35,8 @@
   :root[data-theme=lavender], [data-theme=lavender] { --paper: #110d1a; --raise: #221b31; --soft: #2f2643; --line: #2f2643; --accent: #c3a9ff; --gray: #a299b5; }
   [data-theme=white] { --paper: #000; --soft: #2a2a2d; --accent: #f5f5f5; }
 }
-/* --solid 是整天行程的實心色塊，--on 是上面的字 */
-.tone { --fill: var(--l); --mark: var(--ml); --solid: var(--l); --wash: 16%; --on: color-mix(in srgb, var(--ml) 42%, #111); }
-@media (prefers-color-scheme: dark) { .tone { --fill: var(--d); --mark: var(--md); --solid: var(--md); --wash: 25%; --on: #17171a; } }
+.tone { --fill: var(--l); --mark: var(--ml); --wash: 16%; }
+@media (prefers-color-scheme: dark) { .tone { --fill: var(--d); --mark: var(--md); --wash: 25%; } }
 .sheet, .wall { --soft: var(--tile); --raise: var(--piece); }
 * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
 html, body { height: 100%; overscroll-behavior: none; }
@@ -87,9 +86,8 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .cell:active { background: var(--soft); border-radius: 8px; }
 .bar { position: absolute; line-height: 14px; border-radius: 6px; padding: 2px 0 2px 4px; font-size: 12px; overflow: hidden; white-space: nowrap; pointer-events: none; }
 .bar span { display: block; }
-.bar.solid { background: var(--solid); color: var(--on); font-weight: 500; }
-.bar.timed { padding-left: 5.5px; background: color-mix(in srgb, var(--mark) var(--wash), var(--paper)); color: color-mix(in srgb, var(--mark) 50%, var(--ink)); }
-.bar.timed::before { content: ""; position: absolute; left: 1.5px; top: 3px; bottom: 3px; width: 2px; border-radius: 1px; background: var(--mark); }
+.bar.tone { padding-left: 5.5px; background: color-mix(in srgb, var(--mark) var(--wash), var(--paper)); color: color-mix(in srgb, var(--mark) 50%, var(--ink)); }
+.bar.tone::before { content: ""; position: absolute; left: 1.5px; top: 3px; bottom: 3px; width: 2px; border-radius: 1px; background: var(--mark); }
 .bar small { display: block; font-size: 10.5px; line-height: 13px; font-variant-numeric: tabular-nums; opacity: .8; }
 .bar .tall { display: -webkit-box !important; -webkit-box-orient: vertical; overflow: hidden; white-space: normal; overflow-wrap: anywhere; }
 .chip, .swatch, .only, .again i { background: var(--fill); }

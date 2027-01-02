@@ -1,3 +1,4 @@
+import { brief as shorten } from './brief'
 import { addDays, addMinutes, dayOfMonth, diffDays, firstOn, makeDate, WEEKDAYS, weekday, weekStart, type Moment } from '@/lib/dates'
 
 export type Repeat = 'day' | 'week' | 'month' | 'year'
@@ -60,8 +61,11 @@ export const holidayOccs = (holidays: Record<string, string>, from: string, to: 
     event: { id: HOLIDAY, title, start_date: d, end_date: d, start_time: null, end_time: null, category: 'other', note: '', repeat: null, repeat_every: 1, repeat_days: null, repeat_until: null, remind: null, mark: null, since: null, skips: [] },
   }))
 
-/** 給小工具和 Claude 的精簡內容，不含備註 */
-export const brief = ({ event: e, start, end, title }: Occurrence) => ({ title, start, end, time: e.start_time, until: e.end_time, kind: e.category })
+/** 給小工具和 Claude 的精簡內容，不含備註。名稱太長時多給幾個短的（short），讓小工具挑放得下的 */
+export const brief = ({ event: e, start, end, title }: Occurrence) => {
+  const short = shorts(title)
+  return { title, start, end, time: e.start_time, until: e.end_time, kind: e.category, ...(short.length ? { short } : {}) }
+}
 
 function* starts(e: CalEvent, from: string, to: string): Generator<string> {
   if (!e.repeat) return yield e.start_date
@@ -111,6 +115,20 @@ const wide = (c: string) => (c > '\u{1f000}' ? 1.25 : c >= '\u2e80' ? 1 : /[A-Zm
 
 /** 一段字大約是幾個中文字寬 */
 export const ems = (text: string) => [...text].reduce((sum, c) => sum + wide(c), 0)
+
+const ROOMS = [12, 9, 6, 4, 3] // 小工具一格一行放得下三到四個中文字，跨日或有空位時更多
+const known = new Map<string, string[]>() // 重複的行程名稱一樣，不用每次重算
+
+/** 長名稱的幾個短版，由長到短。本來就短的是空的 */
+export function shorts(title: string): string[] {
+  let list = known.get(title)
+  if (!list) {
+    list = [...new Set(ROOMS.map((room) => shorten(title, (s) => ems(s) <= room)))].filter((s) => s !== title)
+    if (known.size > 1000) known.clear()
+    known.set(title, list)
+  }
+  return list
+}
 
 /** 一段字在這個寬度下要排幾行。字寬是估的，寧可多算 */
 export function linesNeeded(text: string, width: number, size: number): number {

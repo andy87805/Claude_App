@@ -111,6 +111,9 @@ function fit(title, width, size) {
   return out
 }
 
+/** 放得下就寫完整的名稱，放不下就用網站縮短好的，挑放得下的裡面最長的 */
+const named = (e, width, size) => [e.title, ...(e.short || [])].find((s) => fit(s, width, size) === s) || fit(e.title, width, size)
+
 /** 讓一格剛好放得下四個中文字的字級 */
 const fourWords = (cw) => Math.min(10.5, (cw - 5) / 4)
 
@@ -174,7 +177,7 @@ function barRow(parent, row, cw, height, size) {
     bar.backgroundColor = fill(e.kind, isPast(e))
     bar.cornerRadius = 3
     bar.addSpacer(2.5)
-    label(bar, fit(e.title, wide - 5, size), size, ink(isPast(e)))
+    label(bar, named(e, wide - 5, size), size, ink(isPast(e)))
     bar.addSpacer()
     slot.addSpacer()
   }
@@ -283,7 +286,7 @@ function drawWeekRows(w, events, size) {
         const time = e.time && e.start === day ? e.time : "全天"
         label(bar, time, 10, color("#6a6a6a", "#b5b5ba", isPast(e) ? 0.6 : 1))
         bar.addSpacer(6)
-        label(bar, fit(e.title, bw - 50, 11.5), 11.5, ink(isPast(e)))
+        label(bar, named(e, bw - 50, 11.5), 11.5, ink(isPast(e)))
         bar.addSpacer()
         slot.addSpacer()
       }
@@ -312,7 +315,7 @@ function drawNext(w, events, size) {
     bar.addSpacer(7)
     const text = bar.addStack()
     text.layoutVertically()
-    label(text, fit(e.title, wide - 14, 12.5), 12.5, ink(false), "medium")
+    label(text, named(e, wide - 14, 12.5), 12.5, ink(false), "medium")
     const day = e.start <= today ? "今天" : e.start === add(today, 1) ? "明天" : `${Number(e.start.slice(5, 7))}/${Number(e.start.slice(8))} 週${NAMES[weekday(e.start)]}`
     label(text, `${day} ${e.time || "全天"}`, 10, color("#6a6a6a", "#b5b5ba"))
     bar.addSpacer()

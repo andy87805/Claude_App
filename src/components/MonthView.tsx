@@ -12,7 +12,7 @@ const EDGE = 6 // 色塊上下留白，加上跟下一個的間距
 const ONE = LINE + EDGE // 最矮的行程
 const MORE = 15 // 「+2」的高度
 const MIN = TOP + ONE + MORE + 3 // 一週最少這麼高，放不下整個月就上下捲（手機橫放時）
-/** 有寫時間、當天結束的。其他的是整天或跨日，用實心的色塊 */
+/** 有寫時間、當天結束的，有空位就把時間寫出來 */
 const timed = (o: Occurrence) => !!o.event.start_time && o.start === o.end
 
 type Props = { events: CalEvent[]; holidays: Record<string, string>; cursor: string; now: Moment; onDay: (day: string) => void }
@@ -34,7 +34,7 @@ export function MonthView({ events, holidays, cursor, now, onDay }: Props) {
   const fill = usePaint()
   const weeks = gridWeeks(cursor, first)
   const room = Math.max(MIN, height / weeks.length) - TOP
-  const lines = (o: Occurrence, span: number, name: string) => linesNeeded(name, (span / 7) * width - 2 - (timed(o) ? 5.5 : 4), 12)
+  const lines = (o: Occurrence, span: number, name: string) => linesNeeded(name, (span / 7) * width - 7.5, 12)
   /** 月曆上的名稱最多兩行，太長就縮短；完整的在週檢視和點開以後 */
   const short = (o: Occurrence, span: number, most = 2) => brief(o.title, (name) => lines(o, span, name) <= most)
   /** 有空位就先把名稱寫完，再寫時間 */
@@ -75,7 +75,7 @@ export function MonthView({ events, holidays, cursor, now, onDay }: Props) {
                 const shown = isHoliday(occ) ? 1 : lines(occ, span, name)
                 const time = timed(occ) && rows === sizes(occ, span).at(-1)
                 return (
-                  <div key={`${occ.event.id}${occ.start}`} className={`bar ${isHoliday(occ) ? 'holiday' : `tone ${timed(occ) ? 'timed' : 'solid'}${isPast(occ, now) ? ' past' : ''}`}`} aria-hidden="true" {...(!isHoliday(occ) && { 'data-id': occ.event.id, 'data-start': occ.start })}
+                  <div key={`${occ.event.id}${occ.start}`} className={`bar ${isHoliday(occ) ? 'holiday' : `tone${isPast(occ, now) ? ' past' : ''}`}`} aria-hidden="true" {...(!isHoliday(occ) && { 'data-id': occ.event.id, 'data-start': occ.start })}
                     style={{ ...(!isHoliday(occ) && fill(occ.event.category)), left: `calc(${(col / 7) * 100}% + 1px)`, width: `calc(${(span / 7) * 100}% - 2px)`, top: TOP + lane, height: rows - 2 }}>
                     <span className={shown > 1 ? 'tall' : undefined} style={shown > 1 ? { WebkitLineClamp: shown } : undefined}>{name}</span>
                     {time && <small>{occ.event.start_time}</small>}

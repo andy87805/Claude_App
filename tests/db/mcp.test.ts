@@ -63,11 +63,11 @@ describe('Claude 連接器', () => {
     expect(tools.map((t) => t.annotations)).toMatchObject([{ readOnlyHint: true }, { readOnlyHint: false, destructiveHint: false }])
   })
   test('沒給日期時，從這個月的月曆開始列，重複的每次都列，備註不送出', async () => {
-    await save({ title: '部門週會', start_time: '09:30', end_time: '10:30', category: 'work', repeat: 'week', note: '私人備註' })
+    await save({ title: '和設計團隊討論新版首頁', start_time: '09:30', end_time: '10:30', category: 'work', repeat: 'week', note: '私人備註' })
     await save({ title: '明年的事', start_date: addDays(today, 300), end_date: addDays(today, 300) })
     const { events, more } = await list(await connect('auto'))
     expect(more).toBe(false)
-    expect(events[0]).toEqual({ title: '部門週會', start: today, end: today, time: '09:30', until: '10:30', kind: 'work' })
+    expect(events[0]).toEqual({ title: '和設計團隊討論新版首頁', start: today, end: today, time: '09:30', until: '10:30', kind: 'work', short: ['討論新版首頁', '討論新版', '討論'] })
     expect(events[1].start).toBe(addDays(today, 7))
     expect(JSON.stringify(events)).not.toMatch(/私人備註|明年的事/)
   })

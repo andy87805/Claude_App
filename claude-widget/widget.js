@@ -44,7 +44,8 @@ const EVERY = 30;
 const isTime = v => typeof v === "string" && /^\d{2}:\d{2}$/.test(v);
 const eventOf = e => {
   const start = dayOf(e && e.start), end = dayOf(e && e.end), time = isTime(e && e.time) ? e.time : null;
-  return { title: (typeof (e && e.title) === "string" && e.title.trim() ? e.title.trim() : "沒有名稱").slice(0, 40), start, end: end >= start ? end : start, time, until: time && isTime(e.until) ? e.until : null, kind: typeof (e && e.kind) === "string" ? e.kind.slice(0, 16) : "other" };
+  const short = (Array.isArray(e && e.short) ? e.short : []).filter(s => typeof s === "string" && s.trim()).slice(0, 5).map(s => s.slice(0, 24));
+  return { title: (typeof (e && e.title) === "string" && e.title.trim() ? e.title.trim() : "沒有名稱").slice(0, 40), start, end: end >= start ? end : start, time, until: time && isTime(e.until) ? e.until : null, kind: typeof (e && e.kind) === "string" ? e.kind.slice(0, 16) : "other", ...(short.length ? { short } : {}) };
 };
 // 沒寫結束時間的，當作一小時
 const lastOf = e => !e.time ? "24:00" : e.until || (e.start === e.end ? String(+e.time.slice(0, 2) + 1).padStart(2, "0") + e.time.slice(2) : "24:00");
@@ -78,6 +79,12 @@ const fitted = (title, width, most = 2, size = 12) => {
   }
   return { text: text.replaceAll("\u200b", "").trimEnd(), lines };
 };
+/** 放得下就寫完整的名稱，放不下就用網站縮短好的，挑放得下的裡面最長的 */
+const named = (e, width, most) => {
+  const bare = s => s.replace(/\s/g, "");
+  for (const s of [e.title, ...(e.short ?? [])]) { const f = fitted(s, width, most); if (bare(f.text) === bare(s)) return f; }
+  return fitted(e.short?.length ? e.short[e.short.length - 1] : e.title, width, most);
+};
 /** 排一週：跨日的先排，單日的往下放。有空位就多給幾行寫名稱和時間，放不下的算進 more。假日名稱最後排，沒位子就不寫 */
 const plan = (events, first, lanes, width, names) => {
   const busy = daysFrom(0, 7).map(() => Array(lanes).fill(false)), more = Array(7).fill(0), bars = [];
@@ -87,7 +94,7 @@ const plan = (events, first, lanes, width, names) => {
   for (const x of list.filter(x => x.b > x.a)) {
     const cols = daysFrom(x.a, x.b - x.a + 1), lane = daysFrom(0, lanes).find(l => cols.every(c => !busy[c][l]));
     if (lane === undefined) { cols.forEach(c => more[c]++); continue; }
-    const need = fitted(x.e.title, cols.length * (width + 4) - 4, lanes).lines;
+    const need = named(x.e, cols.length * (width + 4) - 4, lanes).lines;
     let n = 1;
     while (n < need && lane + n < lanes && cols.every(c => spares[c] > 0 && !busy[c][lane + n])) { cols.forEach(c => spares[c]--); n++; }
     for (let l = 0; l < n; l++) cols.forEach(c => (busy[c][lane + l] = true));
@@ -97,7 +104,7 @@ const plan = (events, first, lanes, width, names) => {
     const mine = list.filter(x => x.a === c && x.b === c), free = busy[c].filter(b => !b).length, shown = mine.slice(0, free).sort((x, y) => !!y.e.holiday - !!x.e.holiday);
     more[c] += mine.slice(free).filter(x => !x.e.holiday).length;
     let spare = free - shown.length, lane = 0;
-    const name = shown.map(x => fitted(x.e.title, width, lanes).lines), rows = shown.map(() => 1);
+    const name = shown.map(x => named(x.e, width, lanes).lines), rows = shown.map(() => 1);
     for (const goal of [i => name[i], i => name[i] + (shown[i].e.time ? 1 : 0)]) shown.forEach((_, i) => { while (spare && rows[i] < goal(i)) { rows[i]++; spare--; } });
     shown.forEach((x, i) => {
       while (busy[c][lane]) lane++;
@@ -127,7 +134,7 @@ const grid = (ctx, weeks, w, h) => {
         }
         const past = see.isPast(e), color = past ? gray : ink;
         const plate = { width: (b - a + 1) * cw - 1, height: rows * lh - 0.5, frameAlign: "leading", background: past ? FILL.past : see.tone(e).fill, cornerRadius: 4, offset: { x: a * cw + 0.5, y: top + 0.5 + lane * lh }, padding: { leading: 4 } };
-        const words = o => t(fitted(e.title, (b - a + 1) * cw - 4, name).text, 12, "regular", { color, privacy: true, lineLimit: name, lineGap: 0, textAlign: "leading", ...o });
+        const words = o => t(named(e, (b - a + 1) * cw - 4, name).text, 12, "regular", { color, privacy: true, lineLimit: name, lineGap: 0, textAlign: "leading", ...o });
         return rows > name ? VStack({ align: "leading", spacing: 0, ...plate }, t(e.time, 12, "regular", { color: gray }), words()) : words(plate);
       }));
   };
@@ -208,6 +215,7 @@ widget = {
     for (const d in names) names[d] = names[d].slice(0, 8);
     for (const k in colors) colors[k] = { fill: colors[k].fill, mark: colors[k].mark };
     Object.assign(ctx.state, { from, to, at: ctx.now, holidays: names, monday: monday === true, kinds: colors });
+    while (ctx.state.events.length > 20 && [...JSON.stringify(ctx.state)].reduce((n, c) => n + (c > "\u07ff" ? 3 : 1), 0) > 60000) ctx.state.events.length -= 20;   // 最多存 64 KB
   },
   // 換日、行程開始前一小時、開始、結束時換畫面
   timeline(ctx) {
