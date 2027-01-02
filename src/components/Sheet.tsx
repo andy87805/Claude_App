@@ -8,10 +8,12 @@ export function Sheet({ label, tall, onClose, children }: { label: string; tall?
   useEffect(() => {
     const d = ref.current!
     if (!d.open) d.showModal()
+    // 瀏覽器會自己選到第一個按鈕，在 iPhone 上會多一個框
+    ;(d.querySelector<HTMLElement>('[data-first]') ?? d).focus()
     return () => d.close()
   }, [])
   return (
-    <dialog ref={ref} className={tall ? 'sheet tall' : 'sheet'} aria-label={label}
+    <dialog ref={ref} tabIndex={-1} className={tall ? 'sheet tall' : 'sheet'} aria-label={label}
       onCancel={(e) => { e.preventDefault(); onClose() }}
       // 放開才關，同一下才不會按到底下的按鈕；從裡面拖到外面放開的不算
       onPointerDown={(e) => { outside.current = e.target === e.currentTarget }}

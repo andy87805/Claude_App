@@ -1,6 +1,34 @@
 'use client'
 import type { CSSProperties } from 'react'
+import type { Color } from '@/lib/prefs'
+import { dot, paint } from './prefs'
 import { Unfold } from './Unfold'
+
+export const ICONS = {
+  bell: 'M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15zM10 21h4', clock: 'M12 7v5l3 2M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18z', close: 'M7 7l10 10M17 7L7 17', plus: 'M12 5v14M5 12h14',
+  repeat: 'M4 11V9a3 3 0 0 1 3-3h12M16 3l3 3-3 3M20 13v2a3 3 0 0 1-3 3H5M8 15l-3 3 3 3', note: 'M5 6h14M5 11h14M5 16h8', copy: 'M9 9h11v11H9zM5 15H4V4h11v1', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5',
+}
+export const Icon = ({ d }: { d: string }) => <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" d={d} /></svg>
+
+/** 分類標籤：選到的填滿顏色，小圓點變成勾 */
+export const Tags = ({ items, on, onPick }: { items: { id: string; name: string; color: Color }[]; on: string[]; onPick?: (id: string) => void }) => (
+  <div className="tags" role="radiogroup" aria-label="分類">
+    {items.map(({ id, name, color }) => (
+      <button type="button" role="radio" key={id} aria-checked={on.includes(id)} className="chip tone" style={paint(color)} onClick={() => onPick?.(id)}>
+        <i className="tone" style={dot(color)} aria-hidden="true">{on.includes(id) && <Check />}</i>{name}
+      </button>
+    ))}
+  </div>
+)
+
+type FaceProps = { icon: string; label: string; name: string; value: string; on: boolean; open: boolean; onOpen: () => void }
+/** 半格的設定卡：圖示、名稱、現在的值。on 是有設定，圖示會亮起來 */
+export const Face = ({ icon, label, name, value, on, open, onOpen }: FaceProps) => (
+  <button type="button" className="face fold" value={value} aria-expanded={open} aria-label={`${label}：${name}`} onClick={onOpen}>
+    <span className={on ? 'disc lit' : 'disc'}><Icon d={icon} /></span><i aria-hidden="true" />
+    <small>{label}</small><b key={name}>{name}</b>
+  </button>
+)
 
 /** 數字像轉盤一樣滾到新的值。給眼睛看的，外層要有 aria-label 或別的文字 */
 export function Roll({ text }: { text: string }) {

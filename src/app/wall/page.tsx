@@ -1,6 +1,6 @@
 'use client'
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
-import { Check, Options, Roll, Seg } from '@/components/kit'
+import { Check, Icon, ICONS, Options, Roll, Seg, Tags } from '@/components/kit'
 import { paint } from '@/components/prefs'
 import { Calendar, Clock, When } from '@/components/When'
 import type { CalEvent, Draft } from '@/lib/events'
@@ -29,8 +29,7 @@ function Tile({ name, rows, wide, look = '', children }: { name: string; rows: n
   return <figure aria-label={name} className={`tile ${wide ? 'wide' : ''} ${look}`} style={{ '--rows': rows } as CSSProperties}><div inert>{children}</div></figure>
 }
 const Pair = ({ left, right }: { left: ReactNode; right: ReactNode }) => <div className="duo"><div>{left}</div><div>{right}</div></div>
-const Icon = ({ d }: { d: string }) => <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" d={d} /></svg>
-const BELL = 'M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15zM10 21h4'
+const BELL = ICONS.bell
 const FIND = 'M10.5 4a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zM15.5 15.5L20 20'
 const MIC = 'M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM6 11a6 6 0 0 0 12 0M12 17v4'
 
@@ -95,7 +94,7 @@ function TodayTile() {
 }
 function KindsTile() {
   const on = [[0], [0, 2], [2], [1, 2], [1]][useStep(5, 1300, 200)]
-  return <Tile name="分類多選" rows={2} wide><div className="tags">{DEFAULT.categories.map((c, i) => <span key={c.id} className={on.includes(i) ? 'chip tone on' : 'chip tone'} style={paint(c.color)}><i>{on.includes(i) && <Check />}</i>{c.name}</span>)}</div></Tile>
+  return <Tile name="分類多選" rows={2} wide><Tags items={DEFAULT.categories} on={DEFAULT.categories.filter((_, i) => on.includes(i)).map((c) => c.id)} /></Tile>
 }
 function CodeTile() {
   const i = useStep(11, 420, 600)

@@ -30,7 +30,6 @@
 .tile .caret { width: 2px; height: 20px; margin-left: 1px; background: var(--ink); animation: blink 1s steps(2) infinite; }
 @keyframes blink { 50% { opacity: 0; } }
 .tile .spin { width: 20px; height: 20px; border-radius: 10px; border: 2.5px solid #ffffff40; border-top-color: #fff; animation: spin .8s linear infinite; }
-@keyframes spin { to { rotate: 1turn; } }
 
 .note-line { display: flex; align-items: center; gap: 9px; margin-top: auto; min-height: 42px; padding: 0 14px; border-radius: 14px; background: var(--soft); }
 .tile.white > div > .note-line { flex: none; }
@@ -70,12 +69,6 @@
 .leaf { width: 88px; padding: 9px 0 10px; border-radius: 22px; background: var(--raise); box-shadow: var(--lift); }
 .leaf small { color: var(--red); font-weight: 600; }
 .leaf strong { display: block; font-size: 40px; line-height: 1.1; letter-spacing: -.02em; }
-.tags { display: flex; gap: 8px; }
-.tags .chip { flex: 1; display: flex; align-items: center; justify-content: center; white-space: nowrap; background: var(--raise); box-shadow: var(--lift); transition: background .3s; }
-.tags .chip.on { background: var(--fill); font-weight: 600; }
-.tags i { display: inline-grid; place-items: center; width: 0; height: 18px; transition: width .5s var(--glide); }
-.tags .on i { width: 21px; }
-.tags svg { width: 15px; }
 .code { display: flex; justify-content: space-between; gap: 8px; }
 .code span { flex: 1; display: grid; place-items: center; height: 54px; border-radius: 15px; background: var(--raise); box-shadow: var(--lift); font-size: 22px; transition: box-shadow .2s; }
 .code .now { box-shadow: 0 0 0 2px var(--ink); }

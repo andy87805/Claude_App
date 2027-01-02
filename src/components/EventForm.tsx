@@ -11,7 +11,7 @@ import { NoteLinks } from './NoteLinks'
 import { paint, usePrefs } from './prefs'
 import { PushSwitch } from './PushSwitch'
 import { Sheet } from './Sheet'
-import { Drop } from './kit'
+import { Check, Face, Icon, ICONS, Options, Tags } from './kit'
 import { Unfold } from './Unfold'
 import { Calendar, hhmm as clock, mins, shortDay, When, type Field } from './When'
 
@@ -160,15 +160,18 @@ export function EventForm({ occ, events, holidays, day, now, onClose, onChange }
   const old = occ || d.title.trim() === used || (hint && timed) ? [] : suggest(events, v.title).filter((e) => !hint || e.title !== v.title)
   const days = { events, holidays, today: now.date }
   const color = categoryOf(prefs.categories, v.category).color
-  const reminders = REMINDERS[v.start_time ? 'timed' : 'allDay']
+  const repeats: [string, string][] = [['', '不重複'], ...Object.entries(REPEATS)]
+  const repeat = v.repeat === 'week' && v.repeat_every === 2 ? 'week2' : v.mark ?? v.repeat ?? ''
+  const reminders: [string, string][] = [['', '不提醒'], ...REMINDERS[v.start_time ? 'timed' : 'allDay'].map(([m, name]): [string, string] => [String(m), name])]
+  const remind = String(v.remind ?? '')
   const firstDay = v.repeat === 'week' ? firstOn(v.start_date, v.repeat_days) : v.start_date
   return (
     <Sheet label={occ ? '修改行程' : '新增行程'} tall onClose={leave}>
       <form onSubmit={(e) => e.preventDefault()}>
         <header className="bar-top">
-          <button type="button" onClick={onClose}>取消</button>
+          <button type="button" className="round" aria-label="取消" onClick={onClose}><Icon d={ICONS.close} /></button>
           <h2>{occ ? '修改行程' : '新增行程'}</h2>
-          <button type="button" className="strong" disabled={busy} onClick={() => save()}>{busy ? '儲存中' : '儲存'}</button>
+          <button type="button" className="strong" disabled={busy} aria-label={busy ? '儲存中' : '儲存'} onClick={() => save()}>{busy ? <i className="spin" /> : '儲存'}</button>
         </header>
         {error && <p className="error" role="alert" ref={problem}>{error}</p>}
         {ask === 'leave' && (
@@ -191,14 +194,16 @@ export function EventForm({ occ, events, holidays, day, now, onClose, onChange }
             <button type="button" onClick={() => setAsk(null)}>先不要</button>
           </Ask>
         )}
-        <label className="field"><span className="hide">名稱</span>
-          <input className="title" value={d.title} maxLength={100} autoFocus={!occ} placeholder="名稱，或「下週一下午三點看牙醫」" enterKeyHint="done" onChange={(e) => { setD({ ...d, title: e.target.value }); setError('') }}
+        <div className="group name">
+        <label className="title"><span className="hide">名稱</span>
+          <input value={d.title} maxLength={100} data-first={occ ? undefined : ''} placeholder="名稱，或「下週一下午三點看牙醫」" enterKeyHint="done" onChange={(e) => { setD({ ...d, title: e.target.value }); setError('') }}
             onKeyDown={(e) => { // 鍵盤的「完成」只是打完字，要按上面的「儲存」才會存。選字時的 Enter 不算
               if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
               e.preventDefault()
               apply(v)
               e.currentTarget.blur()
             }} />
+          {hint && !timed && <i className="done" aria-hidden="true"><Check /></i>}
         </label>
         {hint && (timed
           ? <button type="button" className="hint" onClick={() => apply(filled(hint))}>套用：{describeEvent(filled(hint), now.date)}</button>
@@ -208,20 +213,21 @@ export function EventForm({ occ, events, holidays, day, now, onClose, onChange }
             {old.map((e) => <button type="button" key={e.id} onClick={() => reuse(e)}><i className="tone" style={paint(categoryOf(prefs.categories, e.category).color)} aria-hidden="true" /><span>{e.title}</span><small>{timeRange(e).join('–')}</small></button>)}
           </div>
         )}
-        <div className="chips" role="radiogroup" aria-label="分類">
-          {prefs.categories.map((c) => (
-            <button type="button" key={c.id} role="radio" aria-checked={categoryOf(prefs.categories, v.category).id === c.id} className="chip tone" style={paint(c.color)} onClick={() => { setPicked(true); set({ category: c.id }) }}>{c.name}</button>
-          ))}
+        <Tags items={prefs.categories} on={[categoryOf(prefs.categories, v.category).id]} onPick={(category) => { setPicked(true); set({ category }) }} />
         </div>
         <div className="group">
-          <label className="line">全天<input type="checkbox" className="switch" role="switch" checked={!v.start_time} onChange={(e) => setAllDay(e.target.checked)} /></label>
+          <label className="line"><span className={v.start_time ? 'disc' : 'disc lit'}><Icon d={ICONS.clock} /></span><b>全天</b><input type="checkbox" className="switch" role="switch" checked={!v.start_time} onChange={(e) => setAllDay(e.target.checked)} /></label>
           <When {...days} v={v} open={open} onOpen={setOpen} color={color} onStart={moveStart} onEnd={(end_date) => { rolled.current = false; setWhen({ end_date }) }}
             onFrom={moveTime} onTo={moveEnd} onTimed={() => setAllDay(false)} onLength={setLength} />
           {v.start_time && v.start_date !== v.end_date && timeRange(v)[1] && <p className="note in">結束在隔天</p>}
         </div>
-        <div className="group">
-          <Drop label="重複" items={[['', '不重複'], ...Object.entries(REPEATS)]} value={v.repeat === 'week' && v.repeat_every === 2 ? 'week2' : v.mark ?? v.repeat ?? ''}
-            open={open === 'repeat'} onOpen={() => setOpen(open === 'repeat' ? null : 'repeat')} onPick={(r) => { setRepeat(r); setOpen(null) }} />
+        <div className="duo">
+          <Face icon={ICONS.repeat} label="重複" name={repeats.find(([r]) => r === repeat)![1]} value={repeat} on={!!repeat} open={open === 'repeat'} onOpen={() => setOpen(open === 'repeat' ? null : 'repeat')} />
+          <Face icon={ICONS.bell} label="提醒" name={reminders.find(([m]) => m === remind)?.[1] ?? '已設定'} value={remind} on={!!remind} open={open === 'remind'} onOpen={() => setOpen(open === 'remind' ? null : 'remind')} />
+        </div>
+        {open === 'repeat' && <Unfold><div className="group"><Options label="重複" items={repeats} value={repeat} onPick={(r) => { setRepeat(r); setOpen(null) }} /></div></Unfold>}
+        {open === 'remind' && <Unfold><div className="group"><Options label="提醒" items={reminders} value={remind} onPick={(m) => { set({ remind: m === '' ? null : Number(m) }); setOpen(null) }} /></div></Unfold>}
+        {v.repeat && <div className="group">
           {v.repeat === 'week' && (
             <div className="line days" role="group" aria-label="星期幾">
               {weekOrder(prefs.monday ? 1 : 0).map((n) => <button type="button" key={n} aria-label={`週${WEEKDAYS[n]}`} aria-pressed={v.repeat_days!.includes(n)} onClick={() => toggleDay(n)}>{WEEKDAYS[n]}</button>)}
@@ -230,29 +236,26 @@ export function EventForm({ occ, events, holidays, day, now, onClose, onChange }
           {v.mark && <label className="line">{v.mark === 'age' ? '哪一年出生' : '從哪一年開始'}<input type="number" inputMode="numeric" min={1800} max={2200} placeholder="西元年" value={v.since ?? ''} onChange={(e) => set({ since: e.target.value ? Number(e.target.value) : null })} /></label>}
           {titleOn(v, v.start_date) !== v.title && v.title.trim() && v.since! >= 1800 && <p className="note in">{v.start_date.slice(0, 4)} 年會顯示「{titleOn({ ...v, title: v.title.trim() }, v.start_date)}」</p>}
           {firstDay !== v.start_date && !occ && <p className="note in">第一次是 {sayDay(firstDay)}</p>}
-          {v.repeat && <div className="line">重複到<button type="button" className="pick" aria-expanded={open === 'until'} aria-label={`重複到：${v.repeat_until ? shortDay(v.repeat_until, now.date) : '不限'}`} onClick={() => setOpen(open === 'until' ? null : 'until')}>{v.repeat_until ? shortDay(v.repeat_until, now.date) : '不限'}</button></div>}
-          {v.repeat && open === 'until' && (
+          <div className="line">重複到<button type="button" className="pick" aria-expanded={open === 'until'} aria-label={`重複到：${v.repeat_until ? shortDay(v.repeat_until, now.date) : '不限'}`} onClick={() => setOpen(open === 'until' ? null : 'until')}>{v.repeat_until ? shortDay(v.repeat_until, now.date) : '不限'}</button></div>
+          {open === 'until' && (
             <Unfold>
               <div className="lengths"><button type="button" aria-pressed={!v.repeat_until} onClick={() => { set({ repeat_until: null }); setOpen(null) }}>不限，一直重複</button></div>
               <Calendar {...days} value={v.repeat_until ?? v.start_date} min={v.start_date} range={[v.start_date, v.repeat_until ?? v.start_date]} color={color} onPick={(repeat_until) => set({ repeat_until })} />
             </Unfold>
           )}
-        </div>
-        <div className="group">
-          <Drop label="提醒" items={[['', '不提醒'], ...reminders.map(([m, name]): [string, string] => [String(m), name])]} value={String(v.remind ?? '')}
-            open={open === 'remind'} onOpen={() => setOpen(open === 'remind' ? null : 'remind')} onPick={(m) => { set({ remind: m === '' ? null : Number(m) }); setOpen(null) }} />
-          {v.remind !== null && <PushSwitch quiet />}
-        </div>
-        <label className="field"><span className="hide">備註</span><textarea rows={3} maxLength={2000} placeholder="備註" value={v.note} onChange={(e) => set({ note: e.target.value })} /></label>
+        </div>}
+        {v.remind !== null && <PushSwitch quiet />}
+        <label className="group memo"><span className="disc"><Icon d={ICONS.note} /></span><span className="hide">備註</span><textarea rows={2} maxLength={2000} placeholder="備註" value={v.note} onChange={(e) => set({ note: e.target.value })} /></label>
         <NoteLinks note={v.note} />
-        {occ && JSON.stringify(d) === JSON.stringify(first) && (ask === 'copy'
+        {occ && <div className="acts">{JSON.stringify(d) === JSON.stringify(first) && (ask === 'copy'
           ? <Ask text="複製到哪一天？時間和備註會一起帶過去。">
               <Calendar {...days} value={copyTo} onPick={setCopyTo} />
               <button type="button" className="strong" disabled={busy} onClick={copy}>複製到 {shortDay(copyTo, now.date)}</button>
               <button type="button" onClick={() => setAsk(null)}>先不要</button>
             </Ask>
-          : <button type="button" className="again-copy" disabled={busy} onClick={() => setAsk('copy')}>複製到別天</button>)}
-        {occ && ask !== 'delete' && <button type="button" className="delete" disabled={busy} onClick={() => remove()}>刪除行程</button>}
+          : <button type="button" disabled={busy} onClick={() => setAsk('copy')}><Icon d={ICONS.copy} />複製到別天</button>)}
+          {ask !== 'delete' && <button type="button" className="red" disabled={busy} onClick={() => remove()}><Icon d={ICONS.trash} />刪除行程</button>}
+        </div>}
       </form>
     </Sheet>
   )

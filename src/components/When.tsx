@@ -1,10 +1,10 @@
 'use client'
-import { useState, type CSSProperties } from 'react'
+import { useState } from 'react'
 import { addDays, addMonths, dayOfMonth, diffDays, gridWeeks, WEEKDAYS, weekday, weekOrder } from '@/lib/dates'
 import { expand, lengthLabel, type CalEvent, type Draft } from '@/lib/events'
-import { categoryOf, COLORS, type Color } from '@/lib/prefs'
-import { Mark, Roll } from './kit'
-import { paint, usePrefs } from './prefs'
+import { categoryOf, type Color } from '@/lib/prefs'
+import { Icon, ICONS, Mark, Roll } from './kit'
+import { dot, paint, usePrefs } from './prefs'
 import { Unfold } from './Unfold'
 
 const mins = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3))
@@ -13,7 +13,6 @@ const hhmm = (m: number) => `${two(Math.floor(m / 60) % 24)}:${two(m % 60)}`
 /** 不是今年才寫年份 */
 export const shortDay = (d: string, today: string) => `${d.slice(0, 4) === today.slice(0, 4) ? `${Number(d.slice(5, 7))}月${dayOfMonth(d)}日` : `${d.slice(0, 4)}/${Number(d.slice(5, 7))}/${dayOfMonth(d)}`} 週${WEEKDAYS[weekday(d)]}`
 const fullDay = (d: string) => `${Number(d.slice(0, 4))}年${Number(d.slice(5, 7))}月${dayOfMonth(d)}日 週${WEEKDAYS[weekday(d)]}`
-const dot = (c: Color) => ({ '--l': COLORS[c].mark[0], '--d': COLORS[c].mark[1] }) as CSSProperties
 
 const Arrow = ({ back }: { back?: boolean }) => <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" d={back ? 'M15 5l-7 7 7 7' : 'M9 5l7 7-7 7'} /></svg>
 
@@ -107,9 +106,16 @@ type Props = Days & {
 }
 /** 開始和結束並排，中間的色條寫多久。點哪一個就在下面展開來選 */
 export function When({ v, open, onOpen, color, onStart, onEnd, onFrom, onTo, onTimed, onLength, ...days }: Props) {
+  /** 全天的時候日期就是主角，像日曆那樣放大 */
+  const leaf = (day: string) => <><small>{day.slice(0, 4) !== days.today.slice(0, 4) && `${day.slice(0, 4)}年`}{Number(day.slice(5, 7))}月 週{WEEKDAYS[weekday(day)]}</small><Roll text={String(dayOfMonth(day))} /></>
+  const show = (f: Field, text: string, value: string, empty: boolean) => {
+    if (empty) return <><Icon d={ICONS.plus} />{text}</>
+    if (f.endsWith('time')) return <Roll text={text} />
+    return v.start_time ? text : leaf(value)
+  }
   const field = (f: Field, name: string, text: string, value: string, empty = false) => (
     <button type="button" className={`${f.endsWith('time') ? 'at' : 'on'}${empty ? ' empty' : ''}`} value={value} aria-label={`${name}：${text}`} aria-expanded={open === f}
-      onClick={() => { if (!v.start_time && f.endsWith('time')) onTimed(); onOpen(open === f ? null : f) }}>{f.endsWith('time') && !empty ? <Roll text={text} /> : text}</button>
+      onClick={() => { if (!v.start_time && f.endsWith('time')) onTimed(); onOpen(open === f ? null : f) }}>{show(f, text, value, empty)}</button>
   )
   const length = lengthLabel(v)
   const spent = v.start_time && v.end_time ? (Date.parse(`${v.end_date}T${v.end_time}Z`) - Date.parse(`${v.start_date}T${v.start_time}Z`)) / 60_000 : 0
@@ -120,7 +126,7 @@ export function When({ v, open, onOpen, color, onStart, onEnd, onFrom, onTo, onT
         {field('start_date', '開始日期', shortDay(v.start_date, days.today), v.start_date)}
         {field('end_date', '結束日期', shortDay(v.end_date, days.today), v.end_date)}
         {field('start_time', '開始時間', v.start_time ?? '加時間', v.start_time ?? '', !v.start_time)}
-        {field('end_time', '結束時間', v.end_time ?? '加時間', v.end_time ?? '', !v.end_time)}
+        {v.start_time && field('end_time', '結束時間', v.end_time ?? '加時間', v.end_time ?? '', !v.end_time)}
         <i className="tone" style={paint(color)}><span key={length}>{length}</span></i>
       </div>
       {open === 'start_date' && <Unfold key="a"><Calendar {...days} value={v.start_date} range={[v.start_date, v.end_date]} color={color} onPick={onStart} /></Unfold>}
